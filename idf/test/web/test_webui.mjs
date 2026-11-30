@@ -343,3 +343,45 @@ test("the fixtures of the mock agree with the full configuration", () => {
     const files = fixture("GET /api/files").files.map((f) => f.name);
     for (const k of ["ca_file", "cert_file", "key_file"]) assert.ok(files.includes(doc.mqtt.tls[k]), k);
 });
+
+// Known gaps of #191 in index.html. Each test fails today: "todo" lets node --test report it
+// without a failed run. Remove "todo" from a test when the page has the fix.
+const GAP = "known gap of #191: index.html has no field for this error";
+
+for (const [what, change, path] of [
+    ["a duplicate channel in local_io.run_hours", (j) => { j.local_io.run_hours = ["DI/1", "DI/1"]; },
+        "local_io.run_hours[1]"],
+    ["a duplicate alarm in local_io.buzzer.alarms", (j) => { j.local_io.buzzer.alarms = ["mqtt_down", "mqtt_down"]; },
+        "local_io.buzzer.alarms[1]"],
+    ["a DI out of range in local_io.fast_counters", (j) => { j.local_io.fast_counters[0].di = 9; },
+        "local_io.fast_counters[0].di"],
+]) {
+    test(`the error of ${what} shows at a field (#191)`, { todo: GAP }, async () => {
+        await open();
+        await tab("json");
+        const j = await rawJson();
+        change(j);
+        await page.fill("#raw", JSON.stringify(j, null, 2));
+        await tab("config");
+        await page.click("#b-check");
+        await page.locator("#msg").getByText(/^(1 error: |Error 400: )/).waitFor();
+        const r = mock.requests.filter((x) => x.method === "PUT").at(-1);
+        assert.ok(r, "the page sent the document");
+        assert.match(await page.textContent("#msg"), /^1 error: /, `the error at ${path} shows only in the bar`);
+        assert.equal(await page.locator("#tab-config .ferr").count(), 1, "no error below a field");
+        assert.equal(await page.locator("#tab-config .ferr").isVisible(), true);
+    });
+}
+
+test("an error sent from the JSON tab links to its field also before a view of the form (#191)",
+    { todo: "known gap of #191: the link needs the form of the Configuration tab" }, async () => {
+        await open();
+        await tab("json");
+        const j = await rawJson();
+        j.rs485.baud = 5;
+        await page.fill("#raw", JSON.stringify(j, null, 2));
+        await page.click("#b-check");
+        await page.locator("#msg").getByText(/^Error 400: rs485\.baud/).waitFor();
+        assert.equal(await page.locator("#msg a").getByText("Show in the form").count(), 1,
+            "no link to the field");
+    });

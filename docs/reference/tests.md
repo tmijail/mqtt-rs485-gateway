@@ -350,6 +350,15 @@ The test reads `index.html`, takes the source of each function and runs it in a 
 
 Each test also fails when the page writes an error to the console or has an error that it does not catch.
 
+### The known gaps
+
+Four tests have the option `todo` of `node --test`. Each one examines a known gap of #191 in `index.html`, and each one fails now. `node --test` shows a failed `todo` test as `# TODO`, and the run does not fail. When a change of the page corrects a gap, remove the option `todo` from its test.
+
+| Test | The gap |
+|---|---|
+| The errors of `local_io.run_hours[n]`, `local_io.buzzer.alarms[n]` and `local_io.fast_counters[n].di` | The page has no field for these JSON paths. The error shows only in the bar |
+| An error sent from the JSON tab before a view of the Configuration tab | The page gives the link "Show in the form" only after the form was made |
+
 The tests find a control with the attributes of the page: `data-p` (the key), `data-perr` (a control or a group of controls of one key, for example a cell of a table), and `data-dpar` with `data-pn` (a device parameter). The lists of `local_io` are tables with a row for each channel. Thus an item of `run_hours`, `rules`, `fast_counters` or `buzzer.alarms` has the control of its channel.
 
 ### The mock of the REST API
