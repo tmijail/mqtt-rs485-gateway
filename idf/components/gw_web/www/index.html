@@ -1504,7 +1504,7 @@ $("#b-import").onchange=async e=>{const f=e.target.files[0];if(!f)return;const t
 $("#f-pfx").onclick=e=>{const t=e.target.dataset;if(!(t.addLvl||t.delLvl))return;readForms();
  if(t.addLvl)pfx.push("");else pfx.splice(+t.delLvl,1);
  renderPrefix();readPrefix();const ins=document.querySelectorAll("[data-lvl]");if(t.addLvl&&ins.length)ins[ins.length-1].focus()};
-$("#add-dev").onclick=()=>{readForms();(cfg.devices=cfg.devices||[]).push({name:"Dev"+(cfg.devices.length+1),unit_id:cfg.devices.length+1,poll_ms:1000,offline_after:3,tags:[{name:"Tag1",area:"holding",address:0,type:"uint16"}]});renderForms()};
+$("#add-dev").onclick=()=>{readForms();(cfg.devices=cfg.devices||[]).push({name:"Dev"+(cfg.devices.length+1),unit_id:(u=>{let n=1;while(u.has(n)&&n<247)n++;return n})(new Set(cfg.devices.map(d=>+d.unit_id))),poll_ms:1000,offline_after:3,tags:[{name:"Tag1",area:"holding",address:0,type:"uint16"}]});renderForms()};
 /* #213: a new type opens */
 $("#add-dt").onclick=()=>{readForms();const a=cfg.device_types=Array.isArray(cfg.device_types)?cfg.device_types:[],ns=dtNames();let k=a.length+1;while(ns.includes("Type"+k))k++;
  a.push({name:"Type"+k,tags:[{name:"Tag1",area:"holding",address:0,type:"uint16"}]});typeOpen.add("Type"+k);typeSave();renderForms()};

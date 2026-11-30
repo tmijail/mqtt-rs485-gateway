@@ -9107,6 +9107,20 @@ def run_web(args, work):
           f"dry run {st_w}: {warns[:3]} (count {j_w.get('warning_count')}); UMH preset {st_u} "
           f"{j_u.get('path')}: {j_u.get('error')}")
 
+    # Issue #289: a device with the unit_id of an earlier device: a warning at its unit_id, not
+    # an error (through gw_web and its chunked answer, not only gw_config_lint)
+    dup = json.loads(json.dumps(doc))
+    dup["devices"][1]["unit_id"] = dup["devices"][0]["unit_id"]
+    st_d, _, b_d = http("PUT", "/api/config?dry_run=1", dup)
+    j_d = as_json(b_d) or {}
+    dwarns = j_d.get("warnings") or []
+    check("CFG issue #289: the dry run gives a warning at devices[1].unit_id for the unit_id of "
+          "devices[0] (valid, not saved)",
+          st_d == 200 and j_d.get("saved") is False
+          and any(w.get("path") == "devices[1].unit_id"
+                  and dup["devices"][0]["name"] in w.get("message", "") for w in dwarns),
+          f"dry run {st_d}: {dwarns[:3]} (count {j_d.get('warning_count')})")
+
     new = json.loads(json.dumps(doc))
     new["sparkplug"]["edge_node_id"] = node2
     # Issue #172: a device prefix of five levels; the device_id of Meter1 has 62 characters

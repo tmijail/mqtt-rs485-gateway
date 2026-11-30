@@ -392,8 +392,7 @@ The validation finds the names that UMH Core and other UNS hosts change with no 
 - These items also give a warning:
   - a `primary_host_id` that is not empty;
   - a device `type`;
-  - a tag of the type `bytes`;
-  - a device `unit_id` that is also the `unit_id` of an earlier device. This warning is not for UMH Core. Refer to [Two devices on one unit](#two-devices-on-one-unit).
+  - a tag of the type `bytes`.
 
 With `"naming": "umh"`, the name rules become errors. The other warnings stay warnings. The preset also changes some metrics. Refer to [UMH names and topics](umh-names-and-topics.md) and [Sparkplug messages and metrics](sparkplug-messages-and-metrics.md#the-umh-preset).
 
