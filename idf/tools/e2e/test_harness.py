@@ -9,6 +9,7 @@ the CI host-tests job:
 import argparse
 import contextlib
 import io
+import json
 import pathlib
 import socket
 import ssl
@@ -1179,6 +1180,38 @@ class SecureVariant(unittest.TestCase):
         for name in ("issue #94 OTA to NVS encryption", "FW-2 OTA signature"):
             self.assertIn(name, e2e.SINGLE_TCG_SCENARIOS)
             self.assertIn(name, scenarios.SECURE_VARIANT_SCENARIOS)
+
+
+class WebuiApiShape(unittest.TestCase):
+    """Issue #310: api_shape_diff compares a mock answer of the browser tests with the firmware."""
+
+    def test_same_keys_and_types_agree(self):
+        mock = {"a": 1, "b": "x", "c": [{"d": True}], "e": {"f": 2.5}}
+        real = {"a": 7, "b": "y", "c": [{"d": False, "g": 1}], "e": {"f": 3}, "h": "extra"}
+        self.assertEqual(e2e.api_shape_diff(mock, real), [])
+
+    def test_a_missing_key_or_another_type_is_a_difference(self):
+        mock = {"a": 1, "b": {"c": "x"}, "d": [{"e": 1}]}
+        real = {"a": "1", "b": {}, "d": [{"e": True}]}
+        self.assertEqual(e2e.api_shape_diff(mock, real), [
+            "$.a: number in the mock, string in the firmware",
+            "$.b.c: not in the answer of the firmware",
+            "$.d[0].e: number in the mock, bool in the firmware"])
+
+    def test_null_optional_keys_and_empty_arrays(self):
+        mock = {"temperature_c": 41.5, "pending": None, "card": {"state": "x"}, "lines": ["a"],
+                "files": []}
+        real = {"temperature_c": None, "pending": {"source": "new"}, "lines": [], "files": [{"x": 1}]}
+        self.assertEqual(e2e.api_shape_diff(mock, real), [])
+
+    def test_the_fixtures_name_routes_that_the_web_ui_reads(self):
+        routes = json.loads(e2e.WEBUI_API.read_text())
+        routes.pop("_comment")
+        page = (e2e.HERE.parent.parent / "components" / "gw_web" / "www" / "index.html").read_text()
+        for r in routes:
+            method, path = r.split(" ", 1)
+            self.assertEqual(method, "GET", r)
+            self.assertIn(f'"{path}', page, r)
 
 
 class TckResults(unittest.TestCase):

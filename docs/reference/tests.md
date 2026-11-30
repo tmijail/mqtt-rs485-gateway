@@ -20,6 +20,7 @@ This document gives the test suites of the firmware, what each suite examines, t
 | Code scanning (#232) | The flow of data from a source to a `memcpy`, an array index or a length, with CodeQL `security-extended` on the host build | `.github/workflows/codeql.yml` | Each alert in the Security tab is corrected or closed with a reason |
 | Documentation site | The links and the anchors of `docs/`, with a build of the site (Zensical `--strict`) | `.github/workflows/docs.yml`, job `docs` | No warning |
 | Web UI unit test (#226) | The IPv4 normalization of the Configuration tab, in Node.js without a browser | `idf/test/web/test_ip4norm.mjs`, CI job `host-tests` | All tests pass |
+| Browser tests of the web UI (#310) | The three tabs of `index.html` in Chromium: the load and the save of the configuration, the errors at their fields, the explainers, the JSON tab, and a control for each key | `idf/test/web/test_webui.mjs` with Playwright and a mock of the REST API, CI job `host-tests` | All tests pass |
 | Install tool unit test (#219) | The logic of the install tool of the documentation site: the access data, the reader of the board and its times, the releases, the manifest and MD5 | `idf/test/web/test_flash_tool.mjs`, CI job `host-tests` | All tests pass |
 | Harness self-test | The retry, hang and progress logic of the E2E harness, with fake clocks | `idf/tools/e2e/test_harness.py` | All tests pass |
 | Release script self-test (#279) | The manifest of a good build and each refusal of `make_manifest.py`, with a small fake build | `idf/tools/release/test_make_manifest.py`, CI job `host-tests` | All tests pass |
@@ -51,6 +52,7 @@ The host tests build `gw_core` and its tests with the host compiler. Platform ca
 | `test_sfcfg_packed` (#145) | The cases of `test_sfcfg` again, with `-fpack-struct -fshort-enums` |
 | `sfcfg_guard` (#145) | The build stops when a field of the spill hash has no initializer |
 | `check_set_config` (#58) | `gw_edge.c` calls `esp_mqtt_set_config()` only through its guarded wrapper `set_config()`, because esp-mqtt 1.1.0 leaks `network.if_name` |
+| `check_webui_fixture` (#310) | The full configuration of the browser tests (`idf/test/web/fixtures/config-full.json`) has each key that `gw_config.c` accepts. Refer to [Browser tests of the web UI](#browser-tests-of-the-web-ui) |
 | `check_web_lists` (#167) | The option lists of the configuration form in `index.html` hold each value that `gw_config.c` accepts |
 | `check_kconfig_names` and `check_kconfig_names_selftest` (#227) | Each `CONFIG_GW_` name is an option of a `Kconfig` file |
 | `check_noalloc` and `check_noalloc_selftest` (#228, REL-2) | No allocation, no cJSON and no JSON lock in the polling, encoding or publish path. Refer to [The rule checks](#the-rule-checks) |
@@ -328,6 +330,44 @@ The pages of the web UI have their JavaScript in an inline `<script>`. The build
 
 The test reads `index.html`, takes the source of each function and runs it in a separate V8 context (`node:vm`). The test also makes sure that the page calls `ip4Blur` on `focusout`. Refer to [`network`](configuration.md#network) for the rule.
 
+## Browser tests of the web UI
+
+`idf/test/web/test_webui.mjs` opens `index.html` in Chromium with Playwright, and runs with `node --test` (#310). The page is the source file, not the compressed file of the build. Playwright is pinned in `idf/test/web/package-lock.json`. To run the tests, refer to [Run the browser tests of the web UI](../how-to/run-the-tests.md#run-the-browser-tests-of-the-web-ui).
+
+### What the tests examine
+
+| Test | Pass criterion |
+|---|---|
+| The three tabs | Each tab shows its section. The Status tab has no save bar and no Export or Import. The JSON tab shows the loaded document |
+| The load | The fields show the values of the loaded document. Each secret shows the mask `********` |
+| A control for each key (#221) | Each key of the full configuration has a control in the Configuration tab, and the control shows the value of the key |
+| The JSON tab and the Configuration tab | A view of the form changes nothing in the document. A change in the form goes to the JSON tab, and a change in the JSON tab goes to the form. A JSON text that is not valid stays in the JSON tab |
+| Validate | The page sends a dry run (`?dry_run=1`) with the loaded document. Each warning shows at its field |
+| Save and restart | The page sends the changed document, with the mask of each secret. After a load of the page again, the form shows the saved values |
+| The error at its field (#191) | The error of the validation shows below its field, and the field gets `aria-invalid`. The header of the card shows the number of errors. A closed card and a closed device row open. An error from the JSON tab gives a link to its field in the form |
+| The explainers (#190) | Each (?) button of the Status tab and of the Configuration tab has a text. A button opens its explainer, and Escape or a second button closes it |
+| The fixtures | The names of the devices and of the PEM files in the answers of the mock agree with the full configuration |
+
+Each test also fails when the page writes an error to the console or has an error that it does not catch.
+
+The tests find a control with the attributes of the page: `data-p` (the key), `data-perr` (a control or a group of controls of one key, for example a cell of a table), and `data-dpar` with `data-pn` (a device parameter). The lists of `local_io` are tables with a row for each channel. Thus an item of `run_hours`, `rules`, `fast_counters` or `buzzer.alarms` has the control of its channel.
+
+### The mock of the REST API
+
+The tests use a mock of the REST API on the host (`idf/test/web/mock_api.mjs`), not the gateway in QEMU. This is the decision of #310:
+
+- The tests run in the CI job `host-tests` on `ubuntu-24.04`, in some seconds. A test in QEMU needs a boot of the gateway for each state of the page.
+- The mock can give each state of the page in each test: a stored document, an error of the validation and a warning.
+- The E2E image (`ghcr.io/tmijail/gw-e2e`) has no Node.js and no Chromium.
+
+Three measures keep the mock in agreement with the firmware:
+
+- `GET /api/config` and `PUT /api/config` run `cfg_api` of the host build (`idf/test/host/cfg_api.c`). It uses the validation, the warnings, the split of the secrets and the export of `gw_core`. Thus the messages and the JSON paths of the errors are the messages and the paths of the firmware.
+- The other answers come from `idf/test/web/fixtures/api.json`. The E2E scenario `web` compares each answer with the answer of the gateway in QEMU (refer to [web](e2e-scenarios.md#web)).
+- `cfg_api probe` makes sure that `fixtures/config-full.json` has each key that the parser accepts. It adds each string of `gw_config.c` to each object of the document, and it finds the keys that the parser does not refuse as unknown. The CTest test `check_webui_fixture` runs it.
+
+The mock does not examine the PEM files that the document names (`gw_pem_check_config()` is in `gw_storage`, not in `gw_core`). It also does not examine the authentication and the size of a body. The E2E scenario `web` examines these items on the gateway.
+
 ## Install tool unit test
 
 The install tool of the documentation site is in `docs/flash/` (#219). Refer to [Flash the firmware from the browser](../how-to/flash-the-firmware-from-the-browser.md). `idf/test/web/test_flash_tool.mjs` imports its modules without the DOM, and tests them with `node --test`:
@@ -345,7 +385,7 @@ The test does not use Web Serial, esptool-js or a board. For a check of the page
 
 | Job | What it does |
 |---|---|
-| `host-tests` | Builds the host tests with `-O2` and runs them. Decodes the `spb_dump` payloads (`spb_decode.py --check`). Runs `test_spb_decode.py`, `test_harness.py`, `test_make_manifest.py`, `test_site_releases.py`, the linters, the unit test of the web UI and the unit test of the install tool |
+| `host-tests` | Builds the host tests with `-O2` and runs them. Decodes the `spb_dump` payloads (`spb_decode.py --check`). Runs `test_spb_decode.py`, `test_harness.py`, `test_make_manifest.py`, `test_site_releases.py`, the linters, the unit test of the web UI and the unit test of the install tool. Installs Playwright and its Chromium, and runs the browser tests of the web UI (#310) |
 | `host-tests-sanitizers` | Builds the host tests with `-DGW_SANITIZE=ON` and runs them. Decodes the payloads of the sanitized `spb_dump` |
 | `fuzz` | Installs `clang-18` and `libclang-rt-18-dev`, builds `idf/test/fuzz` and runs each target for 60 s, 4 at a time (`run_fuzz.sh`). The start is the corpus of the weekly job (from `actions/cache`, read only) and the seeds. A finding stops the job, and the artifact `fuzz-findings` has the input and the logs. The job runs at the same time as the other jobs |
 | `clang-tidy` | Installs `clang-18` and `clang-tidy-18`. Makes sure that each `NOLINT` comment names its check and gives a reason. Configures the host build with clang and runs `run-clang-tidy-18` on `gw_core` and the host tests. A result stops the job |

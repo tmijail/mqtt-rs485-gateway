@@ -164,6 +164,11 @@ git ls-files -z '*.sh' | xargs -0 ~/e2e/bin/shellcheck  # all shell scripts
 npm ci --prefix idf/tools/lint && idf/tools/lint/node_modules/.bin/eslint --config idf/tools/lint/eslint.config.mjs idf/components/gw_web/www/ docs/flash/
 node --test idf/test/web/test_ip4norm.mjs             # the IPv4 normalization of the web UI (#226; CI job host-tests)
 node --test idf/test/web/test_flash_tool.mjs          # the logic of the install tool of the site, docs/flash/ (#219; CI job host-tests)
+# Browser tests of the web UI (#310; CI job host-tests): Chromium with Playwright (pinned in idf/test/web/package-lock.json)
+# against the mock REST API of idf/test/web/mock_api.mjs. The mock runs build-host/cfg_api (the validation and the export
+# of gw_core); the E2E scenario web compares fixtures/api.json with the firmware. GW_HOST_BUILD=<dir>, GW_CHROMIUM=<exe>
+npm ci --prefix idf/test/web && idf/test/web/node_modules/.bin/playwright install chromium
+node --test idf/test/web/test_webui.mjs
 
 # The documentation site (zensical.toml, docs/how-to/build-the-documentation-site.md; CI workflow docs.yml)
 python3 -m venv ~/docs-venv && ~/docs-venv/bin/pip install -r idf/tools/docs/requirements-site.txt

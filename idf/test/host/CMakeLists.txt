@@ -147,6 +147,16 @@ target_include_directories(spb_dump PRIVATE ${CMAKE_CURRENT_LIST_DIR})
 target_compile_definitions(spb_dump PRIVATE
     GW_SPEC_EXAMPLE="${CMAKE_CURRENT_LIST_DIR}/spec_example.json")
 
+# Issue #310: the configuration side of the REST API (validation, warnings and export of
+# gw_core) for the mock server of the browser tests of the web UI (idf/test/web/), and the probe
+# that makes sure that their full configuration has each key of the parser.
+add_executable(cfg_api cfg_api.c)
+target_link_libraries(cfg_api PRIVATE gw_core)
+target_compile_options(cfg_api PRIVATE ${GW_HOST_WARNING_FLAGS})
+add_test(NAME check_webui_fixture
+         COMMAND cfg_api probe ${IDF_PROJECT_DIR}/test/web/fixtures/config-full.json
+                 ${IDF_PROJECT_DIR}/components/gw_core/src/gw_config.c)
+
 # Issue #58: esp-mqtt 1.1.0 leaks network.if_name in esp_mqtt_set_config(); gw_edge must call it
 # only through its guarded wrapper set_config().
 add_test(NAME check_set_config
