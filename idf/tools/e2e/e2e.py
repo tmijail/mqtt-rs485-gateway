@@ -9045,7 +9045,8 @@ def run_web(args, work):
     # Issue #290 (#191): Save and restart sends the dry run first; an error stops at its field
     # without a dialog; then the confirmation, the dialogs of #194 and #193, and the PUT of the
     # same document. Discard replaces Validate. The browser test is in tools/docs_shots.py
-    # (save_flow_290); here the served page must hold that code.
+    # (save_dialog, discard_dialog, and the chains of dialogs of web_password_remove and
+    # web_off); here the served page must hold that code.
     sv_items = {"no Validate": 'id="b-check"' not in page_text and 'id="b-disc"' in page_text,
                 "dry run first": 'api("PUT","/api/config?dry_run=1",b)' in page_text
                 and "if(!j.ok){err290(r,j);return}" in page_text,
@@ -9053,7 +9054,8 @@ def run_web(args, work):
                 "confirmation": "and restart?`:\"Save the configuration and restart?\"" in page_text,
                 "discard dialog": "Discard the changes" in page_text
                 and "The forms and the editor get the saved configuration again." in page_text,
-                "bar only with a change": "on=n!==0||pin290||busy290" in page_text}
+                "bar only with a change": "on=n!==0||pin290||busy290||rec290()" in page_text,
+                "no input while busy": '$("main").inert=on' in page_text}
     check("Issue #290: Save and restart validates first (an error stops at its field, then a "
           "confirmation and the PUT of the same document), and Discard replaces Validate",
           st_p == 200 and all(sv_items.values()),

@@ -807,8 +807,8 @@ def save_dialog(page):
     page.fill(POLL, "2000")
     page.wait_for_selector("#b-chg:has-text('1 change, not saved')")
     puts = config_puts(page)
-    page.click("#b-save")
-    page.click("#b-save", force=True, no_wait_after=True, timeout=2000)
+    # two calls of the handler in the same task: a disabled button alone does not test busy290
+    page.evaluate("() => { const b = document.querySelector('#b-save'); b.onclick(); b.onclick() }")
     page.wait_for_selector("#dlg[open] #dlg-t:has-text('Save the 1 change and restart?')")
     if puts != ["dry"]:
         raise SystemExit(f"issue #290: two clicks on Save and restart sent {puts}")

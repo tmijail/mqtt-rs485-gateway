@@ -71,12 +71,14 @@ When a field gets an error or a warning after **Save and restart**, its card and
 
 The bar shows in the Configuration tab and in the JSON tab only when there is at least 1 change that is not saved. It shows the number of changes. The web UI compares the document with the document that it loaded or saved last. Thus the bar goes away after a reload of the page, and after an import of the same document. After a save, the bar stays until the page loads again.
 
+In recovery mode, the bar always shows, also with no change. Then **Save and restart** saves the same document again. Use it, for example, after you load a PEM file that the configuration needs.
+
 The bar has two buttons:
 
 - **Discard** loads the saved configuration again into the forms and into the JSON tab. It asks for a confirmation first.
 - **Save and restart** sends the document to the gateway for a validation (`?dry_run=1`). If the document has an error, the gateway does not save it, and the web UI shows no dialog. Else the web UI asks for a confirmation. Then it sends the same document to the gateway for the save.
 
-While **Save and restart** operates, the button is disabled. A second click thus does not send a second request.
+While **Save and restart** operates, the button is disabled, and the forms and the JSON tab take no input. Thus a second click does not send a second request, and the gateway saves the document that it validated.
 
 | Message in the bar | Meaning |
 |---|---|
