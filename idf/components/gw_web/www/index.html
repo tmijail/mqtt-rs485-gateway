@@ -1397,7 +1397,9 @@ function ask(o){const d=$("#dlg"),ok=$("#dlg-ok"),no=$("#dlg-no"),i=$("#dlg-i"),
  return new Promise(res=>{const end=v=>{d.onclose=null;if(d.open)d.close();res(v)};
   ok.onclick=()=>{if(!n){end(true);return}const v=n.value.trim(),er=f.check?f.check(v):null;
    if(er){n.classList.add("err");n.setAttribute("aria-invalid","true");h.className="ferr";h.textContent=er;n.focus();return}end(v)};
-  no.onclick=()=>end(false);d.onclose=()=>end(false);
+  /* #290: the close event of the dialog before (a chain of confirmations) arrives late: it is
+     not for this dialog while the dialog is open */
+  no.onclick=()=>end(false);d.onclose=()=>{if(!d.open)end(false)};
   d.showModal();(o.word?i:n||no).focus()})}
 // #192: a refusal of the pre-flight check ("pre-flight check: image <version> refused: <reason>; <reason>;
 // force installs it into recovery mode", gw_fw.c check_image; "; " is only between the reasons) as a box
