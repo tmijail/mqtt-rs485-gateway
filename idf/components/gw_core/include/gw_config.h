@@ -515,7 +515,8 @@ typedef bool (*gw_lint_cb_t)(void *ctx, gw_lint_level_t level, const char *path,
                              const char *msg);
 
 /**
- * #169: the name checks for UMH Core and other UNS hosts, on a parsed configuration. It calls
+ * #169: the name checks for UMH Core and other UNS hosts, on a parsed configuration, and the
+ * other warnings of the validation (#289: a unit_id of two devices). It calls
  * @p cb (NULL: none) once for each finding, and returns the count of all findings, also of
  * those after @p cb returned false. It runs at the validation, never in the publish path, and
  * allocates nothing. With the UMH preset, gw_config_parse() refuses the first GW_LINT_ERROR.

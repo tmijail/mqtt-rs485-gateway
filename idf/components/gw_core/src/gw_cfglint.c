@@ -1,5 +1,6 @@
 /*
- * #169: name checks for UMH Core and other UNS hosts (gw_config_lint).
+ * The warnings of the validation (gw_config_lint): #169, the name checks for UMH Core and other
+ * UNS hosts, and #289, two devices on one unit.
  *
  * Sparkplug permits these names, so the validation accepts them. But UMH Core (benthos-umh
  * v0.16.2) changes them with no error, and the data goes to a wrong place in the UNS:
@@ -18,6 +19,11 @@
  *
  * With the preset only, one more error: a device name that would make the node metric
  * Devices/<name>/Online of another device also a folder (#173).
+ *
+ * #289: one more warning, not about names: a device whose unit_id is also the unit_id of an
+ * earlier device. Two devices on one unit can be correct (one slave as two Sparkplug devices,
+ * for example with a different poll_ms), but usually it is a mistake. A disabled device counts
+ * too: the validation examines it as any other device.
  *
  * It runs only at the validation, on the parsed structure: no allocation, and the message
  * buffers are on the stack of the caller of the callback.
@@ -178,6 +184,16 @@ size_t gw_config_lint(const gw_config_t *cfg, gw_lint_cb_t cb, void *ctx)
                        "the node metric Devices/%s/Online of devices[%u] would also be a folder "
                        "of the metric of this device: use another level than 'Online'", a,
                        (unsigned)j);
+            }
+        }
+        /* #289: the first earlier device on the same unit: one warning for each later device */
+        for (uint16_t j = 0; j < i; j++) {
+            if (cfg->devices[j].unit_id == d->unit_id) {
+                snprintf(path, sizeof(path), "devices[%u].unit_id", (unsigned)i);
+                report(&l, GW_LINT_WARNING, path,
+                       "unit %u is also the Unit ID of the device %s (devices[%u])",
+                       (unsigned)d->unit_id, cfg->devices[j].name, (unsigned)j);
+                break;
             }
         }
         if (d->type[0] != '\0' && !umh) {   /* #174: the preset publishes plain metrics */

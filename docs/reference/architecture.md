@@ -61,7 +61,7 @@ The source is in [`idf/components/gw_core/src/`](https://github.com/tmijail/mqtt
 | | `gw_ident` | The time and the pattern of Identify, on the LED and the buzzer (#207) |
 | | `gw_button` | The gestures of the BOOT button (CFG-5, NET-5) |
 | Configuration | `gw_config` | The parser and the validation of the configuration JSON (`docs/SPEC.md` §6) |
-| | `gw_cfglint` | The name checks for UMH Core and other UNS hosts (#169) |
+| | `gw_cfglint` | The warnings of the validation: the name checks for UMH Core and other UNS hosts (#169), and two devices on one unit (#289) |
 | | `gw_cfgdoc` | The configuration document, with the secrets kept separately: the masked export, the import and the migration. Also a reader for JSON that you paste in the console (CFG-4, CFG-6, CFG-7) |
 | | `gw_cfgschema`, `gw_lkgnet` | The "since" schema of the configuration, and the recovery network in a format that accepts new fields (#144) |
 | | `gw_cfgprev` | The configuration from before an update: its record, the capture, the restore decision of a downgrade, and the JSON paths that are different (#146) |

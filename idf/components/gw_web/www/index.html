@@ -529,7 +529,7 @@ const HELP={
  webpw:"8 to 63 characters: letters A-Z and a-z, digits, spaces and the symbols of a keyboard. It is also the Wi-Fi password of the access point GW-Setup-XXXXXX.\n~Empty = the commissioning password of the console.",
  en:"Clear it to keep a device in the configuration, but stop it. Example: a slave that is not connected yet, during the commissioning.\nThe gateway does not poll a disabled device and does not send its DBIRTH. The device uses no time of the bus. The validation still examines its keys.\n~Default: on.",
  name:"The name of the device in Sparkplug. The device ID is the device prefix, ':' and this name. Example: Pump1.\nFor UMH Core, put ':' between the last levels of the location. Do not use `/`, `+` or `#`.\n~1 to 39 bytes. Necessary.",
- unit:"The Modbus address of the device on the RS485 bus (the slave ID). The manual or the display of the device gives it. Use the Modbus test read to find out if the device answers.\n~1 to 247. Necessary.",
+ unit:"The Modbus address of the device on the RS485 bus (the slave ID). The manual or the display of the device gives it. Use the Modbus test read to find out if the device answers.\nTwo devices with the same Unit ID give a warning. Use the same Unit ID only for one slave that you divide into two Sparkplug devices, for example with a different poll interval.\n~1 to 247. Necessary.",
  poll:"The time between two reads of the tags of the device. Example: 1000 = one read each second.\n~50 to 3 600 000 ms. Default: 1000.",
  off:"The number of failed poll cycles in sequence before the device is offline. The gateway then sends a DDEATH for the device, and the hosts show its tags as stale.\nThe first cycle that reads all the tags makes the device online again (DBIRTH).\n~1 to 1000. Default: 3.",
  type:"The device gets the tags of this type. A device with a type has no tags of its own: edit the tags in the card Device types.\n(none) = the device has its own tags, in the table below its fields.\n~Default: (none). The list shows the types of the card Device types.",
@@ -1087,7 +1087,8 @@ function keep194(b){const w=JSON.parse(b).web||{};if(!(base191&&base191.web&&bas
  return ask({title:"Remove the web password?",action:"Remove the password",danger:true,fact:`web.password: ${"password" in w?"empty":"not in the document"}`,
   html:"<p>After the restart, the gateway accepts only the user admin with the commissioning password. Only the serial console shows this password.</p><p>The Wi-Fi password of the access point also becomes the commissioning password. A push of BOOT then opens the claim window: a person at the panel can set a new web password and keep this configuration.</p>"})}
 function body(){if(!sync(tab==="json"?"json":"forms"))return null;return JSON.stringify(cfg,null,2)}
-/* #169: the warnings of an accepted document (names that UMH Core and other UNS hosts change) */
+/* #169, #289: the warnings of an accepted document (names that UMH Core and other UNS hosts change,
+   a unit of two devices) */
 function pathSel(path){const p=path.replace(/\[(\d+)\]/g,".$1");return `[data-p="${p}"],[data-perr="${p}"]`}
 // #191: the result of Validate and Save below its field, and the bar with the number of changes,
 // the result, Validate and Save. base191: the document that was loaded or saved last.
@@ -1135,10 +1136,10 @@ async function put(dry){
   ws.forEach(w=>{const e=form&&fld191(w.path);if(e){note191(e,bare191(w.message,w.path),"wrn");first=first||e}else off.push(`${w.path}: ${w.message}`)});
   msg(dry?"The configuration is valid.":"Saved. The gateway restarts; this page loads again in 15 s.",ws.length?"warn":"ok");
   if(ws.length){
-   m.append(` ${j.warning_count} warning(s) for UNS hosts such as UMH Core`+(first?`: ${where191(first)} `:"."));
+   m.append(` ${j.warning_count} warning(s)`+(first?`: ${where191(first)} `:"."));
    if(first)m.append(link191("Go to the field",()=>goto191(first)));
    if(off.length)m.append("\n"+off.join("\n")+(j.warning_count>ws.length?"\n…":""));
-   m.title='With "naming": "umh" these names are errors.';
+   m.title='A warning does not stop a save. With "naming": "umh", the name warnings are errors.';
    if(first)goto191(first);
   }
  }else{

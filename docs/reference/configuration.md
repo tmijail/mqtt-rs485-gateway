@@ -53,7 +53,7 @@ The top-level sections are `gateway`, `network`, `ntp`, `mqtt`, `sparkplug`, `rs
 - The maximum size of the document is 128 KiB.
 - A maximum of 16 devices, 64 tags for each device, and 256 tags in total. A device with a device type counts the tags of its type.
 - An error gives the JSON path of the value, for example `devices[1].tags[2].type`. A JSON syntax error gives the line and the column.
-- A warning does not stop a save. The warnings are the name checks of [UMH names](#name-checks-for-umh-core).
+- A warning does not stop a save. The warnings are the name checks of [UMH names](#name-checks-for-umh-core) and the check of [two devices on one unit](#two-devices-on-one-unit).
 - These rules are the configuration schema of `docs/SPEC.md` §6.
 - The Configuration tab of the web UI has a control for each key. This document gives the card of each section.
 - A list of values in the web UI shows the default value of an optional key with the text "(default)", for example **3.1.1 (default)**. When the key is not in the document, the list shows its default value. A save then does not add the key, if you keep the default value. When you select a different value, the web UI writes it. When the key is in the document, the web UI writes the selected value, also the default value. A checkbox of an optional key has the same rule. The JSON tab and `PUT /api/config` keep each key as you write it.
@@ -392,7 +392,8 @@ The validation finds the names that UMH Core and other UNS hosts change with no 
 - These items also give a warning:
   - a `primary_host_id` that is not empty;
   - a device `type`;
-  - a tag of the type `bytes`.
+  - a tag of the type `bytes`;
+  - a device `unit_id` that is also the `unit_id` of an earlier device. This warning is not for UMH Core. Refer to [Two devices on one unit](#two-devices-on-one-unit).
 
 With `"naming": "umh"`, the name rules become errors. The other warnings stay warnings. The preset also changes some metrics. Refer to [UMH names and topics](umh-names-and-topics.md) and [Sparkplug messages and metrics](sparkplug-messages-and-metrics.md#the-umh-preset).
 
@@ -454,7 +455,7 @@ An array of up to 16 devices. In the web UI, the devices are in the card **Devic
 |---|---|---|---|
 | `enabled` | bool | `true` | `false` = the device stays in the configuration, but the gateway does not poll it. Refer to [A disabled device](#a-disabled-device) |
 | `name` | text | — | Necessary. 1 to 39 bytes |
-| `unit_id` | integer | — | Necessary. 1 to 247 |
+| `unit_id` | integer | — | Necessary. 1 to 247. If an earlier device has the same `unit_id`, the validation gives a warning. Refer to [Two devices on one unit](#two-devices-on-one-unit) |
 | `poll_ms` | integer | `1000` | 50 to 3 600 000 |
 | `offline_after` | integer | `3` | 1 to 1000. After this number of failed cycles in sequence, the device is offline (DDEATH). The first cycle that reads all the blocks makes it online again (DBIRTH) |
 | `slow_poll_ms` | integer | 10 × `poll_ms` (maximum 3 600 000) | 50 to 3 600 000, and not less than `poll_ms`. The poll interval of the tags with `scan: "slow"` |
@@ -477,12 +478,28 @@ In the web UI, `slow_poll_ms`, `block_reads`, `max_gap` and `write_multiple` are
 
 - The gateway sends no request to a disabled device. The device uses no time of the bus.
 - The device has no DBIRTH, no DDATA and no DDEATH. The gateway discards a DCMD for it.
-- The validation examines a disabled device as any other device. Its name, its tags and the device limits count.
+- The validation examines a disabled device as any other device. Its name, its `unit_id`, its tags and the device limits count.
 - A disabled device does not count as offline: it does not set the Modbus fault of the LED or the buzzer alarm `device_offline`.
 - The Status tab of the web UI and the shell command `devices` show the state `disabled`. In `GET /api/status`, the device has `"enabled":false`.
 - Modbus TCP requests to its unit still go to the bus.
 
 Use it, for example, for a slave that is not connected yet during the commissioning.
+
+### Two devices on one unit
+
+```json
+{ "name": "Boiler",      "unit_id": 4, "poll_ms": 1000,  "tags": [ … ] },
+{ "name": "BoilerSetup", "unit_id": 4, "poll_ms": 60000, "tags": [ … ] }
+```
+
+- The validation gives a warning for each device with the `unit_id` of an earlier device in `devices`. The path of the warning is `devices[N].unit_id` of the later device.
+- The warning gives the name of the earlier device, for example `unit 4 is also the Unit ID of the device Boiler (devices[0])`.
+- The warning does not stop a save. The gateway polls the two devices, each with its own `poll_ms` and tags.
+- A disabled device also counts. The validation examines a disabled device as any other device.
+- The warning stays a warning with `"naming": "umh"`.
+- In the web UI, the warning shows below the field **Unit ID** of the later device.
+
+Two devices on one unit are correct for one slave that you divide into two Sparkplug devices, for example with a different `poll_ms`. Usually, the same `unit_id` is a mistake: then two devices poll the same slave. The decision is in #289.
 
 ### Fast and slow scan
 

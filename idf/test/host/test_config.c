@@ -1312,6 +1312,56 @@ static void test_lint_name_rules(void)
     lr.stop_after = 0;
 }
 
+/* #289: a device whose unit_id is also the unit_id of an earlier device gives a warning at
+ * devices[N].unit_id, never an error (one slave can be two Sparkplug devices). A disabled device
+ * counts too: the validation examines it as any other device. */
+static void test_lint_unit_ids(void)
+{
+#define UDEV(name, unit, extra) "{\"name\":\"" name "\",\"unit_id\":" #unit "," extra "\"tags\":[" \
+                                LTAG("v") "]}"
+#define UDOC(naming, ...) "{\"mqtt\":{\"host\":\"b\"},\"sparkplug\":{\"group_id\":\"G\","         \
+                          "\"edge_node_id\":\"gw\"" naming "},\"devices\":[" __VA_ARGS__ "]}"
+    /* distinct units: no finding */
+    TEST_ASSERT_TRUE_MESSAGE(parse(UDOC("", UDEV("Boiler", 4, "") "," UDEV("Pump", 5, "") ","
+                                        UDEV("Fan", 6, ""))), err.msg);
+    TEST_ASSERT_EQUAL_size_t(0, lint());
+
+    /* a repeated unit: one warning at the later device, with the name of the earlier one */
+    TEST_ASSERT_TRUE_MESSAGE(parse(UDOC("", UDEV("Boiler", 4, "") "," UDEV("Pump", 5, "") ","
+                                        UDEV("Boiler2", 4, "\"poll_ms\":5000,"))), err.msg);
+    TEST_ASSERT_EQUAL_size_t(1, lint());
+    TEST_ASSERT_EQUAL(0, lr.errors);
+    TEST_ASSERT_EQUAL_STRING("devices[2].unit_id", lr.path[0]);
+    TEST_ASSERT_EQUAL_STRING("unit 4 is also the Unit ID of the device Boiler (devices[0])",
+                             lr.msg[0]);
+
+    /* three devices on one unit: one warning for each later device, at the first device */
+    TEST_ASSERT_TRUE_MESSAGE(parse(UDOC("", UDEV("A", 7, "") "," UDEV("B", 7, "") ","
+                                        UDEV("C", 7, ""))), err.msg);
+    TEST_ASSERT_EQUAL_size_t(2, lint());
+    ASSERT_LINT("devices[1].unit_id", "unit 7 is also the Unit ID of the device A (devices[0])");
+    ASSERT_LINT("devices[2].unit_id", "unit 7 is also the Unit ID of the device A (devices[0])");
+
+    /* a disabled device counts too, as the earlier and as the later device */
+    TEST_ASSERT_TRUE_MESSAGE(parse(UDOC("", UDEV("Spare", 1, "\"enabled\":false,") ","
+                                        UDEV("Meter", 1, ""))), err.msg);
+    TEST_ASSERT_EQUAL_size_t(1, lint());
+    ASSERT_LINT("devices[1].unit_id", "the device Spare (devices[0])");
+    TEST_ASSERT_TRUE_MESSAGE(parse(UDOC("", UDEV("Meter", 1, "") ","
+                                        UDEV("Spare", 1, "\"enabled\":false,"))), err.msg);
+    TEST_ASSERT_EQUAL_size_t(1, lint());
+    ASSERT_LINT("devices[1].unit_id", "the device Meter (devices[0])");
+
+    /* a warning also with the UMH preset: the preset refuses only the name findings */
+    TEST_ASSERT_TRUE_MESSAGE(parse(UDOC(",\"naming\":\"umh\"", UDEV("m1", 3, "") ","
+                                        UDEV("m2", 3, ""))), err.msg);
+    TEST_ASSERT_EQUAL_size_t(1, lint());
+    TEST_ASSERT_EQUAL(0, lr.errors);
+    ASSERT_LINT("devices[1].unit_id", "unit 3 is also the Unit ID of the device m1");
+#undef UDOC
+#undef UDEV
+}
+
 /* #169: the UMH preset (sparkplug.naming "umh") refuses the name findings; the other findings
  * stay warnings. */
 static void test_lint_umh_preset(void)
@@ -2322,6 +2372,7 @@ int main(void)
     RUN_TEST(test_mdns_instance);
     RUN_TEST(test_lint_name_rules);
     RUN_TEST(test_lint_umh_preset);
+    RUN_TEST(test_lint_unit_ids);
     RUN_TEST(test_device_block_reads);
     RUN_TEST(test_device_enabled);
     RUN_TEST(test_scan_classes);

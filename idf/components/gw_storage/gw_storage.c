@@ -2425,11 +2425,12 @@ bool gw_storage_load_config(gw_config_t *cfg, gw_cfg_err_t *err, const char **so
     }
     memset(&doc.secrets, 0, sizeof(doc.secrets));
     gw_cfgdoc_free(&doc);
-    /* #169: the names that UMH Core and other UNS hosts change, in the boot log */
+    /* #169, #289: the warnings of the validation (for example the names that UMH Core and other
+     * UNS hosts change), in the boot log */
     s_boot_lint_lines = 0;
     size_t warnings = gw_config_lint(cfg, boot_lint, NULL);
     if (warnings > 0) {
-        ESP_LOGW(TAG, "configuration: %u warning(s) for UNS hosts such as UMH Core (#169)%s",
+        ESP_LOGW(TAG, "configuration: %u warning(s) (#169, #289)%s",
                  (unsigned)warnings, warnings > BOOT_LINT_LINES ? "; the first ones above" : "");
     }
     return true;
