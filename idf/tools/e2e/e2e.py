@@ -9049,7 +9049,7 @@ def run_web(args, work):
     # web_off); here the served page must hold that code.
     sv_items = {"no Validate": 'id="b-check"' not in page_text and 'id="b-disc"' in page_text,
                 "dry run first": 'api("PUT","/api/config?dry_run=1",b)' in page_text
-                and "if(!j.ok){err290(r,j);return}" in page_text,
+                and "if(!j.ok){busy(false);err290(r,j);return}" in page_text,
                 "same document": 'api("PUT","/api/config",b)' in page_text,
                 "confirmation": "and restart?`:\"Save the configuration and restart?\"" in page_text,
                 "discard dialog": "Discard the changes" in page_text
