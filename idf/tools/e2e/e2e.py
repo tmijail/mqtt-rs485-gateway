@@ -24,6 +24,7 @@ import argparse
 import asyncio
 import base64
 import copy
+import gzip
 import http.client as httplib
 import json
 import logging
@@ -1474,8 +1475,11 @@ def http(method, path, body=None, auth=("admin", WEB_PASSWORD), timeout=15, head
     HTTPS by default (issue #64): the device certificate is self-signed, so it is not verified
     here; its DER goes to PEER_CERT["der"] for the fingerprint check. @plain: HTTP port.
     Issue #100: a write (not GET) carries X-Requested-With, as the web UI's do; a header given
-    as None in @headers is left out (the CSRF checks)."""
-    h = {} if method == "GET" else {"X-Requested-With": "e2e"}
+    as None in @headers is left out (the CSRF checks).
+    Issue #309: as a browser, the request accepts gzip, and a body with Content-Encoding: gzip
+    (the page "/") comes back decompressed. A body that does not decompress raises an error: it
+    is a fault of the gateway, not a network problem."""
+    h = {"Accept-Encoding": "gzip"} if method == "GET" else {"X-Requested-With": "e2e"}
     h.update(headers or {})
     h = {k: v for k, v in h.items() if v is not None}
     if auth is not None:
@@ -1495,9 +1499,12 @@ def http(method, path, body=None, auth=("admin", WEB_PASSWORD), timeout=15, head
         r = c.getresponse()
         data = r.read()
         c.close()
-        return r.status, {k.lower(): v for k, v in r.getheaders()}, data
+        hdrs = {k.lower(): v for k, v in r.getheaders()}
     except (OSError, httplib.HTTPException, ssl.SSLError) as e:
         return None, {}, str(e).encode()
+    if hdrs.get("content-encoding") == "gzip":
+        data = gzip.decompress(data)
+    return r.status, hdrs, data
 
 
 def wait_http(path, timeout, auth=("admin", WEB_PASSWORD)):
@@ -8942,6 +8949,46 @@ def check_local_writes_off():
           f"FC02 {di!r}; FC05 {wr!r}; FC15 {mw!r}")
 
 
+def built_index_page(elf):
+    """Issue #309: the web page of the build of @elf: its index.html.gz (in the build folder, or
+    next to the ELF in an E2E_STAGE folder), decompressed. The images can come from another
+    commit than the checkout (E2E_PREBUILT); without the file, www/index.html of the checkout."""
+    build = pathlib.Path(elf).parent
+    for gz in (build / "esp-idf" / "gw_web" / "index.html.gz", build / "index.html.gz"):
+        if gz.is_file():
+            return gzip.decompress(gz.read_bytes())
+    return (HERE.parent.parent / "components" / "gw_web" / "www" / "index.html").read_bytes()
+
+
+def check_index_gzip(st, hdr, page, source):
+    """Issue #309: the page "/" (@st, @hdr and @page of a GET, decompressed by http()) comes
+    compressed with gzip, and it is the page of the build (@source) byte for byte. The browser
+    keeps a copy (no-cache + ETag): a request with the ETag gets 304 without a body, but only
+    after the authorization check."""
+    packed = int(hdr.get("content-length", -1))
+    etag = hdr.get("etag", "")
+    check("CFG-3 #309 GET / sends the web UI page compressed with gzip (Content-Encoding: gzip, "
+          "Cache-Control: no-cache, an ETag); it decompresses to the page of the build",
+          st == 200 and hdr.get("content-encoding") == "gzip" and page == source
+          and 0 < packed < len(source) and hdr.get("cache-control") == "no-cache"
+          and re.fullmatch(r'"[0-9a-f]{16}"', etag),
+          f"/ {st}: {packed} B, Content-Encoding {hdr.get('content-encoding')!r}, "
+          f"Cache-Control {hdr.get('cache-control')!r}, ETag {etag!r}; decompressed "
+          f"{len(page)} B, page of the build {len(source)} B, equal {page == source}")
+    st_nm, hdr_nm, b_nm = http("GET", "/", headers={"If-None-Match": f'"0000", W/{etag}'})
+    st_new, _, b_new = http("GET", "/", headers={"If-None-Match": '"0000000000000000"'})
+    st_na, _, b_na = http("GET", "/", auth=None, headers={"If-None-Match": etag})
+    check("CFG-3 #309 GET / with the ETag in If-None-Match: 304 without a body and with the same "
+          "ETag; another ETag gets the full page; without a credential 401, also with the ETag (the "
+          "authorization check is first)",
+          st_nm == 304 and b_nm == b"" and hdr_nm.get("etag") == etag
+          and hdr_nm.get("content-length") in (None, str(packed))
+          and st_new == 200 and b_new == source and st_na == 401 and source not in b_na,
+          f"same ETag -> {st_nm} ({len(b_nm)} B, ETag {hdr_nm.get('etag')!r}, Content-Length "
+          f"{hdr_nm.get('content-length')!r}); other -> {st_new} ({len(b_new)} B); no credential "
+          f"-> {st_na}")
+
+
 def run_web(args, work):
     """CFG-4 REST API (and the web UI, CFG-3), in boots of their own with separate edge node ids:
     authentication, export with masked secrets, invalid import -> 400 with the JSON path,
@@ -8990,6 +9037,7 @@ def run_web(args, work):
           f"/ {st_p} {len(page)} B; /api/status {st_s}: mode {status.get('mode')}, MQTT "
           f"{status.get('mqtt')}, {DEVICE} online {devs.get(DEVICE, {}).get('online')}, Voltage "
           f"{volt[0] if volt else None}")
+    check_index_gzip(st_p, hdr_p, page, built_index_page(args.elf))
     check_wifi_scan(gw)
     check_local_writes_off()
 

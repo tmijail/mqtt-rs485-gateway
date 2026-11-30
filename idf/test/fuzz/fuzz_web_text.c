@@ -2,10 +2,10 @@
  * Issue #226: the text of HTTP headers and of short fields of the web UI and the REST API:
  * gw_auth_parse_basic (Authorization), gw_base64_decode, gw_auth_check_password (the stored
  * hash and the password of a request), gw_auth_csrf_check (Host, Origin, Referer and
- * X-Requested-With), gw_ota_url_ok, gw_ota_sha256_parse, gw_san_has_host, gw_wpa_pass_check and
- * gw_wpa_pmk_hex_valid.
+ * X-Requested-With), gw_auth_etag_match (If-None-Match, #309), gw_ota_url_ok,
+ * gw_ota_sha256_parse, gw_san_has_host, gw_wpa_pass_check and gw_wpa_pmk_hex_valid.
  *
- * Input: a selector byte (bits 0-2: the function; the other bits: options), then the strings,
+ * Input: a selector byte (bits 0-3: the function; the other bits: options), then the strings,
  * each ended by a NUL byte.
  */
 #include "fuzz.h"
@@ -121,6 +121,17 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
             FZ_CHECK(off <= len && klen <= len - off);
         }
         free(text);
+        break;
+    }
+    case 9: {
+        /* If-None-Match of GET / (#309) */
+        char *h = fz_cstr(&f);
+        char *tag = fz_cstr(&f);
+        bool m = gw_auth_etag_match(h, tag);
+        /* a match is "*", or the tag (with its quotes) is in the header */
+        FZ_CHECK(!m || (tag[0] == '"' && (strchr(h, '*') != NULL || strstr(h, tag) != NULL)));
+        free(tag);
+        free(h);
         break;
     }
     default: {

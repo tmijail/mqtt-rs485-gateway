@@ -107,7 +107,7 @@ The checks have these limits:
 | `test_sfcfg` | #145: the configuration hash of the spill. A golden value, 30 excluded fields that keep the hash, each field in the hash that changes it |
 | `test_authlimit` | #64 login lockout. #110 (`test_webstall`): the stall check of the web server, and the wrap of the 32-bit clock |
 | `test_syslog` | REL-4: severity, the line parser, RFC 3339 timestamps, the RFC 5424 format, a full ring without a wait, discards. #232: the hostname read stops at the end of its buffer |
-| `test_auth` | SHA-256, HMAC, PBKDF2, the password hash, Basic auth. #100 CSRF check. #106 canonical `Host` and `Origin`, and 17 malformed authorities |
+| `test_auth` | SHA-256, HMAC, PBKDF2, the password hash, Basic auth. #100 CSRF check. #106 canonical `Host` and `Origin`, and 17 malformed authorities. #309 the `If-None-Match` header of `GET /` |
 | `test_cfgdoc` | Secrets in the document (mask, delete, migration), errors with a path, masked export and re-import, the Modbus keys after re-import. #187 the PMK of the access point. #91 the print is byte for byte `cJSON_Print`. #106 the JSON lock with two threads |
 | `test_button` | BOOT (#292): the marks at 2 s and at 10 s while the button is held, the factory reset and the 2–10 s gesture at the release, a release at the 10 s limit, a button pressed from boot, a button that stays down, bounces, clock wrap |
 | `test_mbap` | MB-15 Modbus TCP: MBAP frames, forwarded functions, exceptions 01/03/0A/0B, the client list, the refusal through the access point (#120) |
@@ -159,7 +159,7 @@ The fuzz tests (#226) give data from outside to the parsers of `gw_core`. Each t
 | `fuzz_config` | The web UI, the REST API, the configuration file | `gw_config_parse` and `gw_config_parse_schema` with an allocator that fails at a selected allocation; on a valid document `gw_config_lint`, the device IDs, the mDNS name, `gw_sfspill_cfg_hash` and the round trip of `gw_lkg_encode` and `gw_lkg_decode`. Also `gw_filerefs_parse` and `gw_json_depth` |
 | `fuzz_cfgdoc` | The web UI, the REST API, the shell, the configuration file | `gw_cfgdoc_apply` in both modes, `gw_cfgdoc_export` (no stored secret in the output), `gw_jsonfeed_add` in pieces, `gw_cfgprev_diff` (a document has no difference from itself) |
 | `fuzz_web_json` | The REST API, MQTT | `gw_claim_parse`, `gw_mbdiag_parse` and `gw_mbdiag_answer` (the answer must be JSON), `gw_iocmd_parse`, `gw_ota_parse_request` and `gw_ota_url_ok`, `gw_logring_parse_set`, `gw_phost_parse` |
-| `fuzz_web_text` | HTTP headers, short fields, uploaded files | `gw_auth_parse_basic`, `gw_base64_decode`, `gw_auth_check_password`, `gw_auth_csrf_check`, `gw_ota_url_ok`, `gw_ota_sha256_parse`, `gw_san_has_host`, `gw_wpa_pass_check`, `gw_wpa_pmk_hex_valid`, `gw_pem_key_blocks`, `gw_config_file_name_ok`, `gw_filerefs_users` |
+| `fuzz_web_text` | HTTP headers, short fields, uploaded files | `gw_auth_parse_basic`, `gw_base64_decode`, `gw_auth_check_password`, `gw_auth_csrf_check`, `gw_auth_etag_match`, `gw_ota_url_ok`, `gw_ota_sha256_parse`, `gw_san_has_host`, `gw_wpa_pass_check`, `gw_wpa_pmk_hex_valid`, `gw_pem_key_blocks`, `gw_config_file_name_ok`, `gw_filerefs_users` |
 | `fuzz_flash` | The flash, the RTC chip, a firmware image | `gw_lkg_decode`, `gw_fwlast_parse`, `gw_cfgprev_parse` (each with its round trip), `gw_rtc_decode`, `gw_ota_caps_parse`, `gw_ota_caps_accept`, `gw_ota_preflight` |
 | `fuzz_nvs` | The flash, LittleFS | The raw NVS pages (`gw_nvsraw_scan_page`, the u8 lookup, the erase marker) and the copy of a migration (`gw_nvsmig_load`, `gw_nvsmig_check`, `gw_nvsmig_next`, `gw_nvsmig_find`, `gw_nvsmig_orphan_in_copy`). The target can correct the CRCs of the input |
 | `fuzz_text` | Many | `gw_utf8_valid` against `gw_utf8_seq`, `gw_parse_ipv6` against `inet_pton`, `gw_hostname_from`, `gw_config_file_name_ok`, `gw_logtag_valid`, `gw_loglevel_parse`. Log lines: `gw_syslog_parse_line`, `gw_syslog_format`, `gw_logring_put`, `gw_logring_copy`, `gw_logring_tag`, `gw_logtags_add` |
@@ -320,7 +320,7 @@ The job can give the alerts of this table. They are false positives. Close each 
 
 ## Web UI unit test
 
-The pages of the web UI go into the firmware image as they are, with their inline `<script>`. `idf/test/web/test_ip4norm.mjs` tests three functions of `index.html` with the test runner of Node.js (`node --test`), without a browser (#226):
+The pages of the web UI have their JavaScript in an inline `<script>`. The build compresses `index.html` before it goes into the firmware image, but the test reads the source file (refer to [Build configuration](build-configuration.md#the-page-of-the-web-ui)). `idf/test/web/test_ip4norm.mjs` tests three functions of `index.html` with the test runner of Node.js (`node --test`), without a browser (#226):
 
 - `ip4Norm` removes the spaces around a value, and the leading zeros of each number of a full `a.b.c.d` or `a.b.c.d/n` value. It does not change other values.
 - `ip4Kind` gives the fields of the Configuration tab that hold an IPv4 value.

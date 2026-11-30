@@ -20,6 +20,7 @@
 #include "gw_ap.h"
 #include "gw_auth.h"
 #include "gw_ident.h"
+#include "gw_index_etag.h"
 #include "gw_authlimit.h"
 #include "gw_bus.h"
 #include "gw_fw.h"
@@ -747,12 +748,18 @@ static bool claim_window_open(uint32_t *left_ms)
     return open;
 }
 
-/* The length of a file of EMBED_TXTFILES, without the NUL that ESP-IDF appends. The start and
- * the end are two objects for C: a subtraction of the two pointers is undefined behaviour, a
- * subtraction of the two addresses is not (-Wanalyzer-undefined-behavior-ptrdiff, #230). */
+/* The size of an embedded file (BINARY). The start and the end are two objects for C: a
+ * subtraction of the two pointers is undefined behaviour, a subtraction of the two addresses
+ * is not (-Wanalyzer-undefined-behavior-ptrdiff, #230). */
+static ssize_t embedded_size(const char *start, const char *end)
+{
+    return (ssize_t)((uintptr_t)end - (uintptr_t)start);
+}
+
+/* The length of a file of EMBED_TXTFILES, without the NUL that ESP-IDF appends */
 static ssize_t embedded_len(const char *start, const char *end)
 {
-    return (ssize_t)((uintptr_t)end - (uintptr_t)start) - 1;
+    return embedded_size(start, end) - 1;
 }
 
 extern const char claim_html_start[] asm("_binary_claim_html_start");
@@ -2700,8 +2707,21 @@ static bool portal_take(httpd_req_t *req, esp_err_t *ret)
 
 /* ---------- / and /api/status ---------- */
 
-extern const char index_html_start[] asm("_binary_index_html_start");
-extern const char index_html_end[] asm("_binary_index_html_end");
+/* Issue #309: the image holds index.html compressed with gzip (target_add_binary_data, BINARY:
+ * no NUL appended), and the server sends it with Content-Encoding: gzip. Each browser that can
+ * show the page accepts gzip (RFC 9110 12.5.3: no Accept-Encoding = each coding is acceptable).
+ * gw_index_etag.h (made by the build, with the page) defines GW_INDEX_ETAG, the ETag of the page. */
+extern const char index_gz_start[] asm("_binary_index_html_gz_start");
+extern const char index_gz_end[] asm("_binary_index_html_gz_end");
+
+/* #309: true when If-None-Match of @req names the ETag of the page. A header too long for a
+ * list of a few tags gets the full page. */
+static bool index_not_modified(httpd_req_t *req)
+{
+    char inm[160];
+    return header(req, "If-None-Match", inm, sizeof(inm)) &&
+           gw_auth_etag_match(inm, GW_INDEX_ETAG);
+}
 
 static esp_err_t index_get(httpd_req_t *req)
 {
@@ -2718,10 +2738,22 @@ static esp_err_t index_get(httpd_req_t *req)
     if (!authorized(req)) {
         return ESP_OK;
     }
+    /* #309: the page is static and holds no secret, so the browser can keep a copy. no-cache
+     * makes it ask again at each load: the authorization check above runs each time, and
+     * after a firmware update the ETag changes and the browser gets the new page */
+    if (index_not_modified(req)) {
+        /* RFC 9110 8.6: a 304 must not have a Content-Length other than the length of the 200.
+         * httpd_resp_send() always sends "Content-Length: 0", so the answer is written here.
+         * A header that the server adds to each answer must also go in this text */
+        static const char r[] = "HTTP/1.1 304 Not Modified\r\nETag: " GW_INDEX_ETAG "\r\n"
+                                "Cache-Control: no-cache\r\n\r\n";
+        return httpd_send(req, r, sizeof(r) - 1) == (int)(sizeof(r) - 1) ? ESP_OK : ESP_FAIL;
+    }
+    httpd_resp_set_hdr(req, "Cache-Control", "no-cache");
+    httpd_resp_set_hdr(req, "ETag", GW_INDEX_ETAG);
     httpd_resp_set_type(req, "text/html; charset=utf-8");
-    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-    /* EMBED_TXTFILES appends a NUL */
-    return httpd_resp_send(req, index_html_start, embedded_len(index_html_start, index_html_end));
+    httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
+    return httpd_resp_send(req, index_gz_start, embedded_size(index_gz_start, index_gz_end));
 }
 
 static gw_tag_value_t s_vals[GW_MAX_TAGS_PER_DEVICE];   /* server task only */
