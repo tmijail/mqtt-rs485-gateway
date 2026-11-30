@@ -76,8 +76,9 @@ Do these steps in the tab **Configuration** of the web UI. For the cards and the
 11. If you want, select a **Device type** for a device (refer to [Add devices of one type](add-devices-of-one-type.md)). With the UMH preset, a device with a type publishes plain metrics, not a template instance.
 12. Do not use tags of the type `bytes`. UMH does not show them.
 13. Do not use `uint64` or `int64` tags for values larger than 2^53 (9 007 199 254 740 992). The `tag_processor` rounds them (refer to [Examine the result](#examine-the-result)).
-14. In the bar at the bottom of the window, click **Validate**. Read the warnings, and correct each one.
-15. Click **Save and restart**.
+14. In the bar at the bottom of the window, click **Save and restart**. The gateway validates the document first.
+15. If the dialog shows, click **Cancel**. Read the warnings below the fields, and correct each one.
+16. Click **Save and restart** again. In the dialog, click **Save and restart**.
 
 In the tab **JSON**, in `PUT /api/config` or in the shell command `config load`, the same settings are these keys (refer to [Save and export](../reference/configuration.md#save-and-export)):
 
@@ -185,7 +186,7 @@ The `modbus` input of UMH uses only TCP (`TCP`, `RTUoverTCP`, `ASCIIoverTCP`). I
 1. In the tab **Configuration** of the web UI, open the card **Modbus TCP**.
 2. Select **Enabled**. Keep **Port** empty for the default port 502.
 3. In **Allowed clients**, click **+ client**. Type the address of UMH Core, for example `192.168.1.20`.
-4. In the bar at the bottom of the window, click **Validate**. Then click **Save and restart**.
+4. In the bar at the bottom of the window, click **Save and restart**. In the dialog, click **Save and restart**.
 5. In UMH, set `controller` of the `modbus` input to `tcp://<gateway>:502`.
 6. Set `transmissionMode` to `TCP`.
 7. Set `slaveIDs` to the unit IDs of the devices.

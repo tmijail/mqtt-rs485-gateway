@@ -73,8 +73,8 @@ The broker `192.168.1.10` of the example is possibly not on your network. Then t
 4. In the card **Sparkplug**, keep **Group ID** `Plant1` and **Edge node ID** `GW01`, or type your own names.
 5. In the card **Web interface**, type a new password in the field **Password (8 to 63)**. Use 8 to 63 printable ASCII characters. Record the password.
 6. Type the same password in the field **Confirm the password**.
-7. Click **Validate** in the bar at the bottom of the window. Make sure that the bar shows "The configuration is valid."
-8. Click **Save and restart**.
+7. Click **Save and restart** in the bar at the bottom of the window. Make sure that the dialog **Save the N changes and restart?** shows.
+8. In the dialog, click **Save and restart**.
 9. After the restart, log in with the user `admin` and the new password.
 
 The new password is also the Wi-Fi password of the access point. The commissioning password is not valid now.
@@ -115,7 +115,7 @@ If the result is `no answer from unit N (timeout)`, examine the unit ID, the RS4
 1. In the card **Devices and tags**, find the device `Meter1` of the example. Change its **Unit ID** to the unit ID of your device.
 2. Change the first tag to the value of step 6: the name, the area, the address, the type and the word order.
 3. Delete the other tags with **x**.
-4. Click **Validate**, then click **Save and restart**.
+4. Click **Save and restart**. In the dialog, click **Save and restart**.
 
 For all the fields, refer to [Add a Modbus device and its tags](../how-to/add-a-modbus-device.md).
 

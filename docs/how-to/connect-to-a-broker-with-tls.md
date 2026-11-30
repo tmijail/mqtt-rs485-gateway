@@ -38,14 +38,16 @@ If the message says that the file is already in the gateway, give the file anoth
 1. In the section **TLS**, select **Encrypt (TLS)**.
 2. In the field **Port** of the card **MQTT**, type the TLS port of the broker.
 3. Keep the field **Server name** empty, if the certificate of the broker has the name or the IP address of the field **Broker**. If not, type the name that the certificate has.
-4. Click **Validate** in the bar at the bottom of the window.
+4. Click **Save and restart** in the bar at the bottom of the window. The gateway validates the document first.
 
    ![The card 'MQTT' of the Configuration tab: the broker, the port 8883, the protocol, the table of the backup brokers, and the section TLS with Encrypt (TLS) on. The CA file ca.pem shows its subject and its last day, the client certificate gw01.crt its subject, and the client key gw01.key 'Private key, EC P-256'. Each file field has a button 'Load a file…'. Below the section, a message tells that gw01.key is in the gateway.](../images/mqtt-tls.png)
 
 5. If the bar gives an error, read the error below the field:
    - "The key does not agree with the certificate …": the key is not the key of the client certificate. Select the correct key.
    - "… is not in the LittleFS partition": load the file.
-6. Click **Save and restart**. The page loads again after 15 s.
+
+   Then click **Save and restart** again.
+6. In the dialog, click **Save and restart**. The page loads again after 15 s.
 
 ## Make sure that the connection operates
 

@@ -31,16 +31,25 @@ To change the web password, refer to [Change the web password](change-the-web-pa
 1. Open the web UI: `https://<ip>/` or `https://<hostname>.local/`.
 2. Click the tab **Configuration**.
 
-   ![The Configuration tab of the web UI: the buttons 'Open all' and 'Close all' at the top, the card Gateway, and the group Network with the cards Network (Ethernet) and Wi-Fi. The bar at the bottom of the window shows 'No changes' and the buttons Validate and 'Save and restart'.](../images/configuration-page.png)
+   ![The Configuration tab of the web UI: the buttons 'Open all' and 'Close all' at the top, the card Gateway, and the group Network with the cards Network (Ethernet) and Wi-Fi. There is no change, thus the window shows no bar at the bottom.](../images/configuration-page.png)
 
 3. Find the card of the key. The card Gateway is at the top. The other cards are in four groups: Network, MQTT and Sparkplug, Services, and Field.
-4. If the card is closed, click its title. Change the values in the card.
-5. Click **Validate** in the bar at the bottom of the window. Read the message in the bar.
-6. If the bar gives an error, click **Go to the field**. Read the error below the field, and correct the value.
+4. If the card is closed, click its title. Change the values in the card. The bar at the bottom of the window shows the number of changes.
+5. Click **Save and restart** in the bar. The gateway validates the document first.
+6. If the bar gives an error, read the error below the field. Correct the value. Then click **Save and restart** again.
 
-   ![The Configuration tab after Validate with the unit ID 300 for Meter1. Below the field Unit ID, the text 'Value 300 out of range [1, 247]' shows in red. The bar at the bottom of the window shows '1 change, not saved', '1 error: Meter1 · Unit ID' with the link 'Go to the field', and the buttons Validate and 'Save and restart'.](../images/validate-error.png)
+   ![The Configuration tab after 'Save and restart' with the unit ID 300 for Meter1. Below the field Unit ID, the text 'Value 300 out of range [1, 247]' shows in red. The bar at the bottom of the window shows '1 change, not saved', '1 error: Meter1 · Unit ID' with the link 'Go to the field', and the buttons Discard and 'Save and restart'.](../images/validate-error.png)
 
-7. Click **Save and restart**. The page loads again after 15 s.
+7. Read the warnings below the fields, if there are warnings. A warning does not stop the save.
+8. In the dialog **Save the N changes and restart?**, make sure that the line below the title gives the correct gateway. Click **Save and restart**. The page loads again after 15 s.
+
+   ![The dialog 'Save the 1 change and restart?' after 'Save and restart': the line with the group and the edge node of the gateway, its address and its firmware. The gateway saves the configuration, restarts and stops the poll and MQTT for some seconds, and the page loads again after 15 s. It has the buttons Cancel and 'Save and restart'.](../images/save-dialog.png)
+
+If the save turns off the web interface or removes the web password, a second dialog asks for a confirmation.
+
+To remove the changes that are not saved, click **Discard** in the bar. In the dialog, click **Discard the changes**. The forms and the JSON tab then show the saved configuration again.
+
+![The dialog 'Discard the 2 changes?' with the line '2 changes, not saved'. The forms and the editor get the saved configuration again, and the changes that are not saved go away. It has the buttons Cancel and the red button 'Discard the changes'.](../images/discard-dialog.png)
 
 Each key of the document has a control in a card. The tab **JSON** shows the full document as text. Use it, for example, to paste a document.
 
@@ -56,17 +65,27 @@ In the card **Devices and tags**, each device is a row that closes and opens. Th
 
 The browser keeps the state of each card and of each device row for the address of the gateway. It keeps the state of a device row by the name of the device. Another browser or a private window shows all the cards open.
 
-When a field gets an error or a warning after **Validate** or **Save and restart**, its card and its device row open. The header of the card gives the number of errors.
+When a field gets an error or a warning after **Save and restart**, its card and its device row open. The header of the card gives the number of errors.
 
 ### The bar at the bottom of the window
 
-The bar stays in view in the Configuration tab and in the JSON tab. It shows the number of changes that are not saved. The web UI compares the document with the document that it loaded or saved last. Thus the number is 0 again after a reload of the page, and after an import of the same document.
+The bar shows in the Configuration tab and in the JSON tab only when there is at least 1 change that is not saved. It shows the number of changes. The web UI compares the document with the document that it loaded or saved last. Thus the bar goes away after a reload of the page, and after an import of the same document. After a save, the bar stays until the page loads again.
+
+In recovery mode, the bar always shows, also with no change. Then **Save and restart** saves the same document again. Use it, for example, after you load a PEM file that the configuration needs.
+
+The bar has two buttons:
+
+- **Discard** loads the saved configuration again into the forms and into the JSON tab. It asks for a confirmation first.
+- **Save and restart** sends the document to the gateway for a validation (`?dry_run=1`). If the document has an error, the gateway does not save it, and the web UI shows no dialog. Else the web UI asks for a confirmation. Then it sends the same document to the gateway for the save.
+
+While **Save and restart** operates, the button is disabled, and the forms and the JSON tab take no input. Thus a second click does not send a second request, and the gateway saves the document that it validated.
 
 | Message in the bar | Meaning |
 |---|---|
-| `The configuration is valid.` | You can save |
-| `The configuration is valid.` and warnings | You can save. Most warnings are name checks for UMH Core. A warning also shows for two devices with one Unit ID. Each warning shows below its field |
-| `1 error: Meter1 · Unit ID` | The error is below the field. Click **Go to the field** |
+| warnings, for example `1 warning(s).` | The warnings do not stop the save. Most warnings are name checks for UMH Core. A warning also shows for two devices with one Unit ID. Each warning shows below its field |
+| `Saved. The gateway restarts; this page loads again in 15 s.` | The gateway saved the document |
+| `Not saved.` | You clicked **Cancel** in a dialog. The changes stay in the page |
+| `1 error: Meter1 · Unit ID · Go to the field` | The gateway did not save. The error is below the field, and the field has the focus. Click **Go to the field** to find it again |
 | `Error 400: devices[1].tags[2].type: invalid value …` | The form has no field for this JSON path, or the JSON tab is open. Correct the value at this JSON path. In the JSON tab, **Show in the form** opens the field |
 | `Error 400: JSON syntax error at line 5, column 3 …` | Correct the JSON in the JSON tab |
 | `Error 409: testing <version>: N s left` | A new firmware image is on trial. Wait, then save again |
@@ -95,7 +114,8 @@ The stored secrets stay, because the copy has `"********"`.
 1. In the web UI, click the tab **Configuration** or **JSON**.
 2. At the bottom of the page, click **Import**. Select the file. The web UI shows the document in the JSON tab.
 3. Examine the document.
-4. Click **Validate**, then click **Save and restart**.
+4. Click **Save and restart**. If the bar gives an error, correct the document, and click **Save and restart** again.
+5. In the dialog, click **Save and restart**.
 
 With the REST API:
 
@@ -140,6 +160,7 @@ A document in `/cfg/config.json` that is not valid puts the gateway in recovery 
 1. Open the web UI. The gateway uses the network of the last valid configuration, or DHCP. The access point also starts.
 2. Read the cause in the banner.
 3. Correct the document in the Configuration tab or the JSON tab.
-4. Click **Validate**, then click **Save and restart**.
+4. Click **Save and restart**. If the bar gives an error, correct the value, and click **Save and restart** again.
+5. In the dialog, click **Save and restart**.
 
 For the other causes of recovery mode, refer to [Recover a gateway](recover-the-gateway.md).

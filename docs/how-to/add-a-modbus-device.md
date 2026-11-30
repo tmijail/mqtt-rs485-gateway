@@ -131,7 +131,7 @@ The row of a tag has the frequent fields. The other fields of the tag are in its
 
 The details row shows only the fields that apply to the type of the tag. For example, a `string` tag shows Length (registers) and Scan, and a `bool` tag in a register shows Deadband, Bit offset, Bit width and Scan. A field with a value stays visible. For the full rule, refer to [`devices[].tags`](../reference/configuration.md#devicestags).
 
-A bit field (Bit width 2 to 16) needs the type `uint16`. With another type, Validate gives an error at the field **Type**. The web UI does not change the type.
+A bit field (Bit width 2 to 16) needs the type `uint16`. With another type, **Save and restart** gives an error at the field **Type**, and the gateway does not save. The web UI does not change the type.
 
 The button shows **More (n)**, where n is the number of fields in the details row that have a value. Click the button again to close the details row.
 
@@ -139,15 +139,15 @@ On a narrow screen, for example a phone, the table scrolls in its box. Push the 
 
 A tag with a scale or an offset becomes a Float or a Double in Sparkplug. Refer to [The datatypes in Sparkplug](../reference/configuration.md#the-datatypes-in-sparkplug).
 
-## 5. Validate and save
+## 5. Save the configuration
 
-1. Click **Validate** in the bar at the bottom of the window.
-2. If the bar gives an error, click **Go to the field**. Read the error below the field, and correct the field.
+1. Click **Save and restart** in the bar at the bottom of the window. The gateway validates the document first.
+2. If the bar gives an error, read the error below the field. Correct the field, and click **Save and restart** again.
 
-   ![The Configuration tab after Validate with the unit ID 300 for Meter1. Below the field Unit ID, the text 'Value 300 out of range [1, 247]' shows in red. The bar at the bottom of the window shows '1 change, not saved', '1 error: Meter1 · Unit ID' with the link 'Go to the field', and the buttons Validate and 'Save and restart'.](../images/validate-error.png)
+   ![The Configuration tab after 'Save and restart' with the unit ID 300 for Meter1. Below the field Unit ID, the text 'Value 300 out of range [1, 247]' shows in red. The bar at the bottom of the window shows '1 change, not saved', '1 error: Meter1 · Unit ID' with the link 'Go to the field', and the buttons Discard and 'Save and restart'.](../images/validate-error.png)
 
 3. Read the warnings, if there are some. Each warning shows below its field, in amber. A warning does not stop the save. With the naming `umh`, the name warnings are errors.
-4. Click **Save and restart**. The gateway saves the configuration and restarts. The page loads again after 15 s.
+4. In the dialog, click **Save and restart**. The gateway saves the configuration and restarts. The page loads again after 15 s.
 
 ## 6. Make sure that the gateway reads the device
 
@@ -165,8 +165,8 @@ A disabled device stays in the configuration, with its tags, but the gateway doe
 
    ![The device Meter1 with the check box Enabled cleared. The card has a dashed border, and a notice below the fields tells that the gateway does not poll this device and sends no DBIRTH, and that the validation still examines it.](../images/device-disabled.png)
 
-2. Click **Validate**. The validation examines the disabled device as any other device.
-3. Click **Save and restart**.
+2. Click **Save and restart**. The validation examines the disabled device as any other device.
+3. In the dialog, click **Save and restart**.
 4. In the tab **Status**, make sure that the card **Modbus devices** shows the device as **disabled**, with "not polled" for its values.
 
 The device has no DBIRTH, and the gateway discards a DCMD for it. To start the polls again, set **Enabled** and save. For the details, refer to [A disabled device](../reference/configuration.md#a-disabled-device).

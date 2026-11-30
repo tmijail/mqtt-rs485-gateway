@@ -639,7 +639,7 @@ ${check("no", "Gateway answer", texts[1])}
                 steps.push("Log in with the user and the password of this panel.");
                 if (d.mode === "commissioning") {
                     steps.push("In the tab Configuration, set the configuration. In the card Web interface, set a web password.",
-                        "Click Validate, then click Save and restart.");
+                        "Click Save and restart. In the dialog, click Save and restart.");
                 }
             } else {
                 steps.push(d.login === "web-password-any-user" ? "Log in with any user name and your web password." : `Log in with the user ${d.user} and your web password.`);

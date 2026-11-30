@@ -85,7 +85,7 @@ The box **Access data** gives the address, the user, the password and the finger
 
     When the box shows "A web password is set", log in with your web password.
 
-5. For a new gateway: in the tab **Configuration**, set the configuration. In the card **Web interface**, set a web password. Click **Validate**, then click **Save and restart**.
+5. For a new gateway: in the tab **Configuration**, set the configuration. In the card **Web interface**, set a web password. Click **Save and restart**. In the dialog, click **Save and restart**.
 
 The page reads the board again after the restart, with no click. The commissioning password is not valid after you set a web password. For the full first configuration, refer to [The first gateway on the bench](../tutorials/first-gateway-on-the-bench.md).
 
