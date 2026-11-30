@@ -82,7 +82,7 @@ While **Save and restart** operates, the button is disabled, and the forms and t
 
 | Message in the bar | Meaning |
 |---|---|
-| warnings, for example `1 warning(s) for UNS hosts such as UMH Core.` | The warnings do not stop the save. The warnings are name checks for UMH Core. Each warning shows below its field |
+| warnings, for example `1 warning(s).` | The warnings do not stop the save. Most warnings are name checks for UMH Core. A warning also shows for two devices with one Unit ID. Each warning shows below its field |
 | `Saved. The gateway restarts; this page loads again in 15 s.` | The gateway saved the document |
 | `Not saved.` | You clicked **Cancel** in a dialog. The changes stay in the page |
 | `1 error: Meter1 · Unit ID · Go to the field` | The gateway did not save. The error is below the field, and the field has the focus. Click **Go to the field** to find it again |

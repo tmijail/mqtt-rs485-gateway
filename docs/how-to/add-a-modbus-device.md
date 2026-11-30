@@ -84,7 +84,7 @@ Most fields of the device and of its tags have a (?) button after their label. T
 1. In the card **Devices and tags**, click **+ device**.
 2. Keep **Enabled** set. Clear it only for a device that must stay in the configuration but must not be polled. Refer to [Disable a device](#disable-a-device).
 3. Type the **Name** of the device. It is the last part of the Sparkplug device ID (1 to 39 bytes). Do not use `/`, `+` or `#`. For UMH Core, put `:` between the levels of the location.
-4. Type the **Unit ID**.
+4. Type the **Unit ID**. If another device has the same Unit ID, the validation gives a warning. Refer to [Two devices on one unit](../reference/configuration.md#two-devices-on-one-unit).
 5. Type the **Poll interval (ms)**: the time between two reads of the device (50 to 3 600 000).
 6. Type **Offline after (cycles)**: the number of failed polls in sequence before the gateway sends the DDEATH of the device.
 7. Keep **Device type** at **(none: own tags)**. The device then has its own tag table. For a device type, refer to [Add devices of one type](add-devices-of-one-type.md).

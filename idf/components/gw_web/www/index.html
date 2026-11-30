@@ -530,7 +530,7 @@ const HELP={
  webpw:"8 to 63 characters: letters A-Z and a-z, digits, spaces and the symbols of a keyboard. It is also the Wi-Fi password of the access point GW-Setup-XXXXXX.\n~Empty = the commissioning password of the console.",
  en:"Clear it to keep a device in the configuration, but stop it. Example: a slave that is not connected yet, during the commissioning.\nThe gateway does not poll a disabled device and does not send its DBIRTH. The device uses no time of the bus. The validation still examines its keys.\n~Default: on.",
  name:"The name of the device in Sparkplug. The device ID is the device prefix, ':' and this name. Example: Pump1.\nFor UMH Core, put ':' between the last levels of the location. Do not use `/`, `+` or `#`.\n~1 to 39 bytes. Necessary.",
- unit:"The Modbus address of the device on the RS485 bus (the slave ID). The manual or the display of the device gives it. Use the Modbus test read to find out if the device answers.\n~1 to 247. Necessary.",
+ unit:"The Modbus address of the device on the RS485 bus (the slave ID). The manual or the display of the device gives it. Use the Modbus test read to find out if the device answers.\nTwo devices with the same Unit ID give a warning. Use the same Unit ID only for one slave that you divide into two Sparkplug devices, for example with a different poll interval.\n~1 to 247. Necessary.",
  poll:"The time between two reads of the tags of the device. Example: 1000 = one read each second.\n~50 to 3 600 000 ms. Default: 1000.",
  off:"The number of failed poll cycles in sequence before the device is offline. The gateway then sends a DDEATH for the device, and the hosts show its tags as stale.\nThe first cycle that reads all the tags makes the device online again (DBIRTH).\n~1 to 1000. Default: 3.",
  type:"The device gets the tags of this type. A device with a type has no tags of its own: edit the tags in the card Device types.\n(none) = the device has its own tags, in the table below its fields.\n~Default: (none). The list shows the types of the card Device types.",
@@ -1088,7 +1088,8 @@ function keep194(b){const w=JSON.parse(b).web||{};if(!(base191&&base191.web&&bas
  return ask({title:"Remove the web password?",action:"Remove the password",danger:true,fact:`web.password: ${"password" in w?"empty":"not in the document"}`,
   html:"<p>After the restart, the gateway accepts only the user admin with the commissioning password. Only the serial console shows this password.</p><p>The Wi-Fi password of the access point also becomes the commissioning password. A push of BOOT then opens the claim window: a person at the panel can set a new web password and keep this configuration.</p>"})}
 function body(){if(!sync(tab==="json"?"json":"forms"))return null;return JSON.stringify(cfg,null,2)}
-/* #169: the warnings of an accepted document (names that UMH Core and other UNS hosts change) */
+/* #169, #289: the warnings of an accepted document (names that UMH Core and other UNS hosts change,
+   a unit of two devices) */
 function pathSel(path){const p=path.replace(/\[(\d+)\]/g,".$1");return `[data-p="${p}"],[data-perr="${p}"]`}
 // #191 #290: the result of Save below its field, and the bar with the number of changes, the
 // result, Discard and Save. The bar shows only with a change. base191: the document that was
@@ -1128,14 +1129,14 @@ function err290(r,j){const e=fld191(j.path),m=$("#msg"),form=tab==="config";
  if(e&&form){note191(e,bare191(j.error,j.path),"err");msg(`1 error: ${where191(e)} · `,"bad fe");m.append(link191("Go to the field",()=>goto191(e)));goto191(e);return}
  msg(`Error ${r.status}: ${j.error||"no answer"}`+(j.line?` (line ${j.line}, column ${j.column})`:""),"bad");
  if(e)m.append(" · ",link191("Show in the form",()=>{show("config");clear191();const f=fld191(j.path);if(f){note191(f,bare191(j.error,j.path),"err");goto191(f)}}))}
-/* #169 #290: the warnings of an accepted document at their fields. A warning never stops a save:
+/* #169 #289 #290: the warnings of an accepted document at their fields. A warning never stops a save:
    the page does not move and the focus stays. The warnings without a field go in the bar. */
 function warn290(j){const ws=j.warnings||[],off=[],m=$("#msg"),form=tab==="config";
  ws.forEach(w=>{const e=form&&fld191(w.path);if(e)note191(e,bare191(w.message,w.path),"wrn");else off.push(`${w.path}: ${w.message}`)});
  if(!ws.length)return;
- m.append(` ${j.warning_count} warning(s) for UNS hosts such as UMH Core.`);
+ m.append(` ${j.warning_count} warning(s).`);
  if(off.length)m.append("\n"+off.join("\n")+(j.warning_count>ws.length?"\n…":""));
- m.title='A warning does not stop a save. With "naming": "umh" these names are errors.'}
+ m.title='A warning does not stop a save. With "naming": "umh", the name warnings are errors.'}
 /* #290: Save and restart. 1. the dry run (PUT ?dry_run=1): an error stops at its field, without a
    dialog; 2. the confirmation with the identity of the gateway; 3. the confirmations of #194 and
    #193; 4. the real PUT of the same document. busy290: one dry run and one PUT for two clicks. */
@@ -1532,7 +1533,10 @@ $("#b-import").onchange=async e=>{const f=e.target.files[0];if(!f)return;const t
 $("#f-pfx").onclick=e=>{const t=e.target.dataset;if(!(t.addLvl||t.delLvl))return;readForms();
  if(t.addLvl)pfx.push("");else pfx.splice(+t.delLvl,1);
  renderPrefix();readPrefix();const ins=document.querySelectorAll("[data-lvl]");if(t.addLvl&&ins.length)ins[ins.length-1].focus()};
-$("#add-dev").onclick=()=>{readForms();(cfg.devices=cfg.devices||[]).push({name:"Dev"+(cfg.devices.length+1),unit_id:cfg.devices.length+1,poll_ms:1000,offline_after:3,tags:[{name:"Tag1",area:"holding",address:0,type:"uint16"}]});renderForms()};
+/* #289: the lowest unit that no device and not the local unit of Modbus TCP use, and a free name */
+$("#add-dev").onclick=()=>{readForms();const ds=cfg.devices=cfg.devices||[],us=ds.map(d=>+d.unit_id).concat(+(cfg.modbus_tcp||{}).local_unit_id||0);let u=1;while(us.includes(u))u++;
+ const ns=ds.map(d=>String(d.name).toLowerCase());let k=ds.length+1;while(ns.includes(("dev"+k)))k++;
+ ds.push({name:"Dev"+k,unit_id:u,poll_ms:1000,offline_after:3,tags:[{name:"Tag1",area:"holding",address:0,type:"uint16"}]});renderForms()};
 /* #213: a new type opens */
 $("#add-dt").onclick=()=>{readForms();const a=cfg.device_types=Array.isArray(cfg.device_types)?cfg.device_types:[],ns=dtNames();let k=a.length+1;while(ns.includes("Type"+k))k++;
  a.push({name:"Type"+k,tags:[{name:"Tag1",area:"holding",address:0,type:"uint16"}]});typeOpen.add("Type"+k);typeSave();renderForms()};

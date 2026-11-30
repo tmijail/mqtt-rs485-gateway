@@ -479,3 +479,45 @@ gw_csrf_t gw_auth_csrf_check(bool https, const char *host, const char *origin,
     }
     return same_site(from, https, h) ? GW_CSRF_OK : GW_CSRF_CROSS_ORIGIN;
 }
+
+bool gw_auth_etag_match(const char *header, const char *etag)
+{
+    if (header == NULL || etag == NULL || etag[0] != '"') {
+        return false;
+    }
+    size_t elen = strlen(etag);
+    const char *p = header;
+    p += strspn(p, " \t");
+    if (*p == '*') {
+        p++;
+        p += strspn(p, " \t");
+        return *p == '\0';
+    }
+    bool any = false;
+    while (*p != '\0') {
+        if (*p == ',' || *p == ' ' || *p == '\t') {   /* empty list elements and OWS */
+            p++;
+            continue;
+        }
+        if (p[0] == 'W' && p[1] == '/') {               /* weak comparison */
+            p += 2;
+        }
+        if (*p != '"') {
+            return false;
+        }
+        const char *end = strchr(p + 1, '"');
+        if (end == NULL) {
+            return false;
+        }
+        size_t len = (size_t)(end - p) + 1;
+        if (len == elen && memcmp(p, etag, elen) == 0) {
+            any = true;
+        }
+        p = end + 1;
+        p += strspn(p, " \t");
+        if (*p != '\0' && *p != ',') {
+            return false;
+        }
+    }
+    return any;
+}

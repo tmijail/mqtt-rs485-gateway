@@ -429,9 +429,20 @@ void gw_poller_forward(gw_poller_t *p, gw_mbap_txn_t *txn)
     if (txn->status != MB_OK && txn->status != MB_ERR_EXCEPTION) {
         g.ex_no_answer = 1;   /* the gateway answers 0B for the unit */
     }
+    /* #289: two devices can share a unit; the first enabled one gets the counters (the first
+     * device on the unit when all of them are disabled) */
     uint16_t dev = GW_NO_DEVICE;
-    for (uint16_t d = 0; d < p->cfg->device_count && dev == GW_NO_DEVICE; d++) {
-        dev = p->cfg->devices[d].unit_id == txn->rq.unit ? d : GW_NO_DEVICE;
+    for (uint16_t d = 0; d < p->cfg->device_count; d++) {
+        if (p->cfg->devices[d].unit_id != txn->rq.unit) {
+            continue;
+        }
+        if (dev == GW_NO_DEVICE) {
+            dev = d;
+        }
+        if (p->cfg->devices[d].enabled) {
+            dev = d;
+            break;
+        }
     }
     if (dev != GW_NO_DEVICE) {
         mb_stats_t *t = &p->stats[dev].tcp;

@@ -93,6 +93,15 @@ typedef enum {
 gw_csrf_t gw_auth_csrf_check(bool https, const char *host, const char *origin,
                              const char *referer, const char *requested_with);
 
+/**
+ * Issue #309: true when the If-None-Match header @p header names the entity tag @p etag (with
+ * its double quotes, for example "\"0123abcd\""), so the server can answer 304. RFC 9110
+ * 13.1.2: the header is "*" or a list of entity tags separated by commas, and the comparison
+ * is weak (W/"x" names "x"). A malformed header names nothing: the server sends the full
+ * answer. NULL or "" = header absent.
+ */
+bool gw_auth_etag_match(const char *header, const char *etag);
+
 #ifdef __cplusplus
 }
 #endif
