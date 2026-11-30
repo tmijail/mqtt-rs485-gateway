@@ -497,6 +497,7 @@ Use it, for example, for a slave that is not connected yet during the commission
 - A disabled device also counts. The validation examines a disabled device as any other device.
 - The warning stays a warning with `"naming": "umh"`.
 - In the web UI, the warning shows below the field **Unit ID** of the later device.
+- The Modbus TCP counters of the unit go to the first device on the unit. The row of the later device in `Node Info/Modbus TCP` stays at 0.
 
 Two devices on one unit are correct for one slave that you divide into two Sparkplug devices, for example with a different `poll_ms`. Usually, the same `unit_id` is a mistake: then two devices poll the same slave. The decision is in #289.
 

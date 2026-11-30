@@ -1328,12 +1328,10 @@ static void test_lint_unit_ids(void)
 
     /* a repeated unit: one warning at the later device, with the name of the earlier one */
     TEST_ASSERT_TRUE_MESSAGE(parse(UDOC("", UDEV("Boiler", 4, "") "," UDEV("Pump", 5, "") ","
-                                        UDEV("Boiler2", 4, "\"poll_ms\":5000,"))), err.msg);
+                                        UDEV("Boiler2", 4, ""))), err.msg);
     TEST_ASSERT_EQUAL_size_t(1, lint());
     TEST_ASSERT_EQUAL(0, lr.errors);
-    TEST_ASSERT_EQUAL_STRING("devices[2].unit_id", lr.path[0]);
-    TEST_ASSERT_EQUAL_STRING("unit 4 is also the Unit ID of the device Boiler (devices[0])",
-                             lr.msg[0]);
+    ASSERT_LINT("devices[2].unit_id", "unit 4 is also the Unit ID of the device Boiler (devices[0])");
 
     /* three devices on one unit: one warning for each later device, at the first device */
     TEST_ASSERT_TRUE_MESSAGE(parse(UDOC("", UDEV("A", 7, "") "," UDEV("B", 7, "") ","

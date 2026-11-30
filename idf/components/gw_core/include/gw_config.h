@@ -505,8 +505,8 @@ void gw_config_mdns_instance(const gw_config_t *cfg, char *out, size_t cap);
 
 /** #169: severity of a finding of gw_config_lint(). */
 typedef enum {
-    GW_LINT_WARNING = 0,   /* the configuration is valid; a UNS host can change the name */
-    GW_LINT_ERROR,         /* the UMH preset (sparkplug.naming "umh") refuses it */
+    GW_LINT_WARNING = 0,   /* the configuration is valid; the finding is only shown */
+    GW_LINT_ERROR,         /* the validation refuses it (today only the UMH preset, #169) */
 } gw_lint_level_t;
 
 /** One finding: @p path is the JSON path ("devices[0].name"), @p msg the reason. Return false

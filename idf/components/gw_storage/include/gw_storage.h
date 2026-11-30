@@ -60,8 +60,8 @@ esp_err_t gw_storage_save_config_ex(const char *json, size_t len, bool dry_run, 
                                     gw_cfg_err_t *err);
 
 /**
- * #169: gw_storage_save_config_ex() that also gives the name findings of the accepted
- * configuration: when the result is ESP_OK, it calls gw_config_lint() with @p lint and @p ctx
+ * #169: gw_storage_save_config_ex() that also gives the warnings of gw_config_lint() for the
+ * accepted configuration (#169, #289): when the result is ESP_OK, it calls gw_config_lint() with @p lint and @p ctx
  * (after the save lock and the document are released, before the configuration is freed) and
  * puts the count in @p count. Without @p lint, nothing more.
  */

@@ -2430,7 +2430,7 @@ bool gw_storage_load_config(gw_config_t *cfg, gw_cfg_err_t *err, const char **so
     s_boot_lint_lines = 0;
     size_t warnings = gw_config_lint(cfg, boot_lint, NULL);
     if (warnings > 0) {
-        ESP_LOGW(TAG, "configuration: %u warning(s) (#169, #289)%s",
+        ESP_LOGW(TAG, "configuration: %u warning(s)%s",
                  (unsigned)warnings, warnings > BOOT_LINT_LINES ? "; the first ones above" : "");
     }
     return true;

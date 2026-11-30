@@ -1,6 +1,6 @@
 /*
- * The warnings of the validation (gw_config_lint): #169, the name checks for UMH Core and other
- * UNS hosts, and #289, two devices on one unit.
+ * The warnings of the validation (gw_config_lint), in two parts: the name checks for UMH Core
+ * and other UNS hosts (#169), and the checks for all hosts (check_units, #289).
  *
  * Sparkplug permits these names, so the validation accepts them. But UMH Core (benthos-umh
  * v0.16.2) changes them with no error, and the data goes to a wrong place in the UNS:
@@ -20,7 +20,7 @@
  * With the preset only, one more error: a device name that would make the node metric
  * Devices/<name>/Online of another device also a folder (#173).
  *
- * #289: one more warning, not about names: a device whose unit_id is also the unit_id of an
+ * #289, for all hosts: a warning for a device whose unit_id is also the unit_id of an
  * earlier device. Two devices on one unit can be correct (one slave as two Sparkplug devices,
  * for example with a different poll_ms), but usually it is a mistake. A disabled device counts
  * too: the validation examines it as any other device.
@@ -151,6 +151,24 @@ static void check_metric(lint_t *l, const char *path, const char *name)
     }
 }
 
+/* #289: for each device, the first earlier device on the same unit (a warning for all hosts) */
+static void check_units(lint_t *l, const gw_config_t *cfg)
+{
+    char path[GW_CFG_PATH_SIZE];
+    for (uint16_t i = 1; i < cfg->device_count; i++) {
+        const gw_device_cfg_t *d = &cfg->devices[i];
+        for (uint16_t j = 0; j < i; j++) {
+            if (cfg->devices[j].unit_id == d->unit_id) {
+                snprintf(path, sizeof(path), "devices[%u].unit_id", (unsigned)i);
+                report(l, GW_LINT_WARNING, path,
+                       "unit %u is also the Unit ID of the device %s (devices[%u])",
+                       (unsigned)d->unit_id, cfg->devices[j].name, (unsigned)j);
+                break;
+            }
+        }
+    }
+}
+
 size_t gw_config_lint(const gw_config_t *cfg, gw_lint_cb_t cb, void *ctx)
 {
     bool umh = cfg->sparkplug.naming == GW_NAMING_UMH;
@@ -186,16 +204,6 @@ size_t gw_config_lint(const gw_config_t *cfg, gw_lint_cb_t cb, void *ctx)
                        (unsigned)j);
             }
         }
-        /* #289: the first earlier device on the same unit: one warning for each later device */
-        for (uint16_t j = 0; j < i; j++) {
-            if (cfg->devices[j].unit_id == d->unit_id) {
-                snprintf(path, sizeof(path), "devices[%u].unit_id", (unsigned)i);
-                report(&l, GW_LINT_WARNING, path,
-                       "unit %u is also the Unit ID of the device %s (devices[%u])",
-                       (unsigned)d->unit_id, cfg->devices[j].name, (unsigned)j);
-                break;
-            }
-        }
         if (d->type[0] != '\0' && !umh) {   /* #174: the preset publishes plain metrics */
             snprintf(path, sizeof(path), "devices[%u].type", (unsigned)i);
             report(&l, GW_LINT_WARNING, path,
@@ -226,5 +234,6 @@ size_t gw_config_lint(const gw_config_t *cfg, gw_lint_cb_t cb, void *ctx)
             }
         }
     }
+    check_units(&l, cfg);
     return l.count;
 }
