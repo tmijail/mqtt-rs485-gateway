@@ -9091,6 +9091,8 @@ def run_web(args, work):
     # in the dry run; the UMH preset (sparkplug.naming "umh") refuses the same name
     lint = json.loads(json.dumps(doc))
     lint["devices"][0]["name"] = "line 3:" + DEVICE
+    # Issue #289: the unit_id of devices[0] in devices[1]: a warning, not an error
+    lint["devices"][1]["unit_id"] = lint["devices"][0]["unit_id"]
     st_w, _, b_w = http("PUT", "/api/config?dry_run=1", lint)
     j_w = as_json(b_w) or {}
     lint["sparkplug"]["naming"] = "umh"
@@ -9106,6 +9108,12 @@ def run_web(args, work):
           and st_u == 400 and j_u.get("path") == "devices[0].name",
           f"dry run {st_w}: {warns[:3]} (count {j_w.get('warning_count')}); UMH preset {st_u} "
           f"{j_u.get('path')}: {j_u.get('error')}")
+    check("CFG issue #289: the same dry run gives a warning at devices[1].unit_id for the "
+          "unit_id of devices[0] (valid, not saved)",
+          st_w == 200 and j_w.get("saved") is False
+          and any(w.get("path") == "devices[1].unit_id" and DEVICE in w.get("message", "")
+                  for w in warns),
+          f"dry run {st_w}: {warns[:3]} (count {j_w.get('warning_count')})")
 
     new = json.loads(json.dumps(doc))
     new["sparkplug"]["edge_node_id"] = node2

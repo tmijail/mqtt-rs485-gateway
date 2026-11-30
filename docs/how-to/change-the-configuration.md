@@ -65,7 +65,7 @@ The bar stays in view in the Configuration tab and in the JSON tab. It shows the
 | Message in the bar | Meaning |
 |---|---|
 | `The configuration is valid.` | You can save |
-| `The configuration is valid.` and warnings | You can save. The warnings are name checks for UMH Core. Each warning shows below its field |
+| `The configuration is valid.` and warnings | You can save. Most warnings are name checks for UMH Core. A warning also shows for two devices with one Unit ID. Each warning shows below its field |
 | `1 error: Meter1 · Unit ID` | The error is below the field. Click **Go to the field** |
 | `Error 400: devices[1].tags[2].type: invalid value …` | The form has no field for this JSON path, or the JSON tab is open. Correct the value at this JSON path. In the JSON tab, **Show in the form** opens the field |
 | `Error 400: JSON syntax error at line 5, column 3 …` | Correct the JSON in the JSON tab |

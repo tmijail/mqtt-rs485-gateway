@@ -890,7 +890,7 @@ static int config_apply(pasted_t *p, bool dry_run, bool discard_copy)
         }
     } else {
         if (warnings > 0) {
-            out("config: %u warning(s) for UNS hosts such as UMH Core (#169)%s\n",
+            out("config: %u warning(s)%s\n",
                 (unsigned)warnings, warnings > lines ? "; the first ones above" : "");
         }
         out(dry_run ? "config: valid (%u bytes), nothing saved\n"
