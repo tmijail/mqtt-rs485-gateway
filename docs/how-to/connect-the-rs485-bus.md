@@ -84,7 +84,8 @@ All devices on the bus must use the same baud rate, parity and stop bits.
 2. Click the tab **Configuration**.
 3. In the card **RS485**, set **Baud rate**, **Parity** and **Stop bits** to the values of the devices.
 4. If necessary, change **Timeout (ms)**, **Retries** and **Inter-frame delay (ms)**. The (?) button of each field gives its range and its default.
-5. Click **Validate** in the bar at the bottom of the window. Then click **Save and restart**.
+5. Click **Save and restart** in the bar at the bottom of the window. If the bar gives an error, correct the value, and click **Save and restart** again.
+6. In the dialog, click **Save and restart**.
 
 The Modbus specification uses 2 stop bits when there is no parity. Many devices use 1 stop bit: use the values of the device. For the keys of the card, refer to [`rs485`](../reference/configuration.md#rs485).
 

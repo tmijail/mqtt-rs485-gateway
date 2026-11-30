@@ -94,15 +94,15 @@ Each device uses the defaults of the type. Do this procedure for each device tha
 
 A device shows the heading **Parameters** only when its type has parameters. An empty field always uses the default. To give an empty text in place of a default that is not empty, use the JSON tab.
 
-## 6. Validate and save
+## 6. Save the configuration
 
-1. Click **Validate** in the bar at the bottom of the window.
-2. If the bar gives an error, click **Go to the field**. An error in a tag of a type opens the card **Device types** and the type, and shows below the field.
-3. Correct each parameter value that has an error. For example, `Meter1 · CT ratio` with "Expected an integer" tells that the field does not contain an integer.
+1. Click **Save and restart** in the bar at the bottom of the window. The gateway validates the document first.
+2. If the bar gives an error, read the error below the field. An error in a tag of a type opens the card **Device types** and the type, and shows below the field.
+3. Correct each parameter value that has an error. Then click **Save and restart** again. For example, `Meter1 · CT ratio` with "Expected an integer" tells that the field does not contain an integer.
 
-   ![The Configuration tab after Validate with the text '200 A' in the parameter 'CT ratio' of Meter1. Below the field, the error of the gateway shows in red. The bar at the bottom of the window shows '1 error: Meter1 · CT ratio' with the link 'Go to the field', and the buttons Validate and 'Save and restart'.](../images/parameter-error.png)
+   ![The Configuration tab after 'Save and restart' with the text '200 A' in the parameter 'CT ratio' of Meter1. Below the field, the error of the gateway shows in red. The bar at the bottom of the window shows '1 error: Meter1 · CT ratio' with the link 'Go to the field', and the buttons Discard and 'Save and restart'.](../images/parameter-error.png)
 
-4. Click **Save and restart**.
+4. In the dialog, click **Save and restart**.
 5. On the host, make sure that the NBIRTH has the template definition of the type. Make sure also that the DBIRTH of each device has a template instance.
 6. If the type has parameters, make sure that each instance has each parameter. Its value is the value of the device, or the default of the type.
 
@@ -118,7 +118,7 @@ A device shows the heading **Parameters** only when its type has parameters. An 
 
 - To rename a parameter, change its name in the column **Parameter**. The values of the devices of the type get the new name.
 - To change the type of a parameter, select another **Type**. The default converts when it can, for example the text `2` to the number 2. If it cannot, the default goes away.
-- After a change of the **Type**, the values of the devices stay. Click **Validate**, and correct each value that has an error.
+- After a change of the **Type**, the values of the devices stay. Click **Save and restart**, and correct each value that has an error.
 - To remove a parameter, click **x** in its row. If no device of the type has its own value, the parameter goes away immediately.
 - If a device has its own value, the dialog "Remove the parameter …?" shows each such device with its value. Click **Remove the parameter**. The values go away when you save.
 - To keep the parameter, click **Cancel** in the dialog.

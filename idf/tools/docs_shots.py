@@ -475,10 +475,11 @@ def ask_remove_param(page):
 
 
 def param_error(page):
-    """Issues #191 and #276: Validate (dry run) with the text '200 A' in the int64 parameter
-    'CT ratio' of Meter1. The gateway refuses it, and the error shows at the field."""
+    """Issues #191, #276 and #290: Save and restart with the text '200 A' in the int64 parameter
+    'CT ratio' of Meter1. The dry run refuses it: the error shows at the field, no dialog, no
+    save."""
     device_params(page, "200 A")
-    page.click("#b-check")
+    page.click("#b-save")
 
 
 def device_disabled(page):
@@ -510,7 +511,8 @@ def field_shown(page, step):
 
 
 def closed_card_error(page):
-    """Close all, an error in the closed card Sparkplug and Validate: the card opens and shows the
+    """Close all, an error in the closed card Sparkplug and Save and restart (#290: the dry run
+    refuses it, no save): the card opens and shows the
     field. Close the card again: 'Go to the field' opens it and shows the field. Then the page
     loads again with the default state of the cards (no localStorage) and no change, for the
     actions of the shot after this one (a dry run: the state of the gateway does not change)."""
@@ -518,8 +520,8 @@ def closed_card_error(page):
     page.fill(SPB_GROUP, "Plant/1")
     page.click("#cc-close")
     page.wait_for_selector(SPB_GROUP, state="hidden")
-    page.click("#b-check")
-    field_shown(page, "Validate")
+    page.click("#b-save")
+    field_shown(page, "Save and restart")
     page.click(f"{SPB_CARD}>h2.ch>button.coll")
     page.wait_for_selector(SPB_GROUP, state="hidden")
     page.click("#msg a:has-text('Go to the field')")
@@ -565,14 +567,29 @@ def web_password_form(page, confirm):
     page.wait_for_selector("#b-chg:has-text('1 change, not saved')")   # a debounced count
 
 
-def no_put(page, step):
-    """Do @step(page); fail when the page sends a PUT (a save) meanwhile."""
+def config_puts(page):
+    """The list of the PUT /api/config requests of @page from now: "dry" for a dry run, "save"
+    for a save."""
     puts = []
-    page.on("request", lambda r: puts.append(r.url) if r.method == "PUT" else None)
+    page.on("request", lambda r: puts.append("dry" if "dry_run=1" in r.url else "save")
+            if r.method == "PUT" and "/api/config" in r.url else None)
+    return puts
+
+
+def no_put(page, step):
+    """Do @step(page); fail when the page sends a save (a PUT without dry_run) meanwhile."""
+    puts = config_puts(page)
     step(page)
     page.wait_for_timeout(1000)
-    if puts:
+    if "save" in puts:
         raise SystemExit(f"issue #194: the web UI sent {puts}")
+
+
+def confirm_save(page):
+    """Issue #290: the dialog 'Save the N changes and restart?' after the dry run: Save and
+    restart."""
+    page.wait_for_selector("#dlg[open] #dlg-t:has-text('and restart?')")
+    page.click("#dlg-ok")
 
 
 def web_password(page):
@@ -594,11 +611,14 @@ def web_password_remove(page):
 
     def esc(p):
         p.click("#b-save")
-        p.wait_for_selector("#dlg[open]")
+        confirm_save(p)
+        p.wait_for_selector("#dlg[open] #dlg-t:has-text('Remove the web password?')")
         p.keyboard.press("Escape")
         p.wait_for_selector("#dlg", state="hidden")
     no_put(page, esc)
     page.click("#b-save")
+    confirm_save(page)
+    page.wait_for_selector("#dlg[open] #dlg-t:has-text('Remove the web password?')")
 
 
 # #201 #208 #216 #221: the cards of the network, the services and MQTT
@@ -729,11 +749,11 @@ def modbus_local(page):
 
 
 def mbtcp_client_error(page):
-    """Issue #216 (#191): Validate (dry run) with '10.0.5' in row 1 of Allowed clients. The
-    gateway refuses it, and the error shows below the row."""
+    """Issue #216 (#191, #290): Save and restart with '10.0.5' in row 1 of Allowed clients. The
+    dry run refuses it, and the error shows below the row (no save)."""
     page.click("nav button[data-tab=config]")
     page.fill('[data-p="modbus_tcp.allowed_clients.0"]', "10.0.5")
-    page.click("#b-check")
+    page.click("#b-save")
     page.wait_for_selector('.card[data-cc="mbtcp"] .ferr')
     page.evaluate("document.activeElement.blur()")
 
@@ -763,6 +783,62 @@ def web_off(page):
     page.uncheck('[data-p="web.enabled"]')
     page.wait_for_selector("#lw-web\\.enabled")
     page.click("#b-save")
+    confirm_save(page)
+    page.wait_for_selector("#dlg[open] #dlg-t:has-text('Turn off the web interface?')")
+
+
+# Issue #290 (#191): the bar, Save and restart and Discard. These actions are also the browser test
+# of #290 (no E2E scenario runs a browser). No save: the state does not change.
+POLL = '[data-p="devices.0.poll_ms"]'
+
+
+def bar_hidden(page, step):
+    if page.locator("#bar").is_visible():
+        raise SystemExit(f"issue #290: after {step}, the bar shows with no change")
+
+
+def save_dialog(page):
+    """A new poll interval for Meter1, then two clicks on Save and restart: one dry run, then
+    the confirmation with the identity of the gateway. Cancel sends no save; the dialog opens
+    again for the image."""
+    page.click("nav button[data-tab=config]")
+    page.wait_for_selector(POLL)
+    bar_hidden(page, "the load")
+    page.fill(POLL, "2000")
+    page.wait_for_selector("#b-chg:has-text('1 change, not saved')")
+    puts = config_puts(page)
+    page.click("#b-save")
+    page.click("#b-save", force=True, no_wait_after=True, timeout=2000)
+    page.wait_for_selector("#dlg[open] #dlg-t:has-text('Save the 1 change and restart?')")
+    if puts != ["dry"]:
+        raise SystemExit(f"issue #290: two clicks on Save and restart sent {puts}")
+    page.keyboard.press("Escape")
+    page.wait_for_selector("#dlg", state="hidden")
+    page.wait_for_timeout(500)
+    if puts != ["dry"]:
+        raise SystemExit(f"issue #290: Cancel sent {puts}")
+    page.click("#b-save")
+    page.wait_for_selector("#dlg[open] #dlg-t:has-text('Save the 1 change and restart?')")
+
+
+def discard_dialog(page):
+    """A new poll interval for Meter1, then Discard: the field gets the saved value again and the
+    bar goes away. Then a second change and Discard, with the dialog open for the image."""
+    page.click("nav button[data-tab=config]")
+    page.wait_for_selector(POLL)
+    old = page.input_value(POLL)
+    page.fill(POLL, "2000")
+    page.wait_for_selector("#b-disc:enabled")
+    page.click("#b-disc")
+    page.wait_for_selector("#dlg[open] #dlg-t:has-text('Discard the 1 change?')")
+    page.click("#dlg-ok")
+    page.wait_for_selector("#bar", state="hidden")
+    if page.input_value(POLL) != old:
+        raise SystemExit("issue #290: Discard did not load the saved poll interval again")
+    page.fill(POLL, "2000")
+    page.fill('[data-p="devices.0.unit_id"]', "2")
+    page.wait_for_selector("#b-chg:has-text('2 changes, not saved')")
+    page.click("#b-disc")
 
 
 def no_hash(version):
@@ -909,8 +985,19 @@ SHOTS = [
          actions=[("click", "nav button[data-tab=config]")], wait="#f-mqtt input",
          alt="The Configuration tab of the web UI: the buttons 'Open all' and 'Close all' at "
              "the top, the card Gateway, and the group Network with the cards Network (Ethernet) "
-             "and Wi-Fi. The bar at the bottom of the window shows 'No changes' and the buttons "
-             "Validate and 'Save and restart'."),
+             "and Wi-Fi. There is no change, thus the window shows no bar at the bottom."),
+    # issue #290: docs/how-to/change-the-configuration.md (no save: the state does not change)
+    Shot("save-dialog", "configured", DESKTOP, "/", actions=[save_dialog], wait="#dlg[open]",
+         alt="The dialog 'Save the 1 change and restart?' after 'Save and restart': the line "
+             "with the name of the gateway, its address and its firmware. The gateway saves the "
+             "configuration, restarts and stops the poll and MQTT for some seconds, and the page "
+             "loads again after 15 s. It has the buttons Cancel and 'Save and restart'."),
+    Shot("discard-dialog", "configured", DESKTOP, "/", actions=[discard_dialog],
+         wait="#dlg[open]",
+         alt="The dialog 'Discard the 2 changes?' with the line '2 changes, not saved'. The "
+             "forms and the editor get the saved configuration again, and the changes that are "
+             "not saved go away. It has the buttons Cancel and the red button 'Discard the "
+             "changes'."),
     # #222: docs/how-to/change-the-configuration.md. Each shot has a new browser context: the
     # state of the cards (localStorage) of this shot does not go to the shots after it. A tall
     # viewport, not a full-page capture: the full tab with the bar at the bottom of the window.
@@ -1006,26 +1093,26 @@ SHOTS = [
              "value goes away when you save, and that the gateway then does not send 'CT ratio' "
              "in the birth messages. It has the buttons Cancel and 'Remove the parameter'."),
     Shot("parameter-error", "configured", DESKTOP, "/", actions=[param_error], wait=".ferr",
-         alt="The Configuration tab after Validate with the text '200 A' in the parameter 'CT "
-             "ratio' of Meter1. Below the field, the error of the gateway shows in red. The bar "
-             "at the bottom of the window shows '1 error: Meter1 · CT ratio' with the link 'Go "
-             "to the field', and the buttons Validate and 'Save and restart'."),
+         alt="The Configuration tab after 'Save and restart' with the text '200 A' in the "
+             "parameter 'CT ratio' of Meter1. Below the field, the error of the gateway shows in "
+             "red. The bar at the bottom of the window shows '1 error: Meter1 · CT ratio' with "
+             "the link 'Go to the field', and the buttons Discard and 'Save and restart'."),
     Shot("device-disabled", "configured", DESKTOP, "/", actions=[device_disabled],
          element="#f-dev>.card",
          alt="The device Meter1 with the check box Enabled cleared. The card has a dashed "
              "border, and a notice below the fields tells that the gateway does not poll this "
              "device and sends no DBIRTH, and that the validation still examines it."),
-    # issue #191, docs/how-to/change-the-configuration.md and add-a-modbus-device.md: a Validate
-    # (dry run, the state does not change) that the gateway refuses. closed_card_error is the
+    # issues #191 and #290, docs/how-to/change-the-configuration.md and add-a-modbus-device.md:
+    # a Save and restart whose dry run the gateway refuses (the state does not change). closed_card_error is the
     # test of #222 first; the image does not show it
     Shot("validate-error", "configured", DESKTOP, "/",
          actions=[closed_card_error, ("click", "nav button[data-tab=config]"),
-                  ("fill", '[data-p="devices.0.unit_id"]', "300"), ("click", "#b-check")],
+                  ("fill", '[data-p="devices.0.unit_id"]', "300"), ("click", "#b-save")],
          wait=".ferr",
-         alt="The Configuration tab after Validate with the unit ID 300 for Meter1. Below the "
-             "field Unit ID, the text 'Value 300 out of range [1, 247]' shows in red. The bar "
-             "at the bottom of the window shows '1 change, not saved', '1 error: Meter1 · "
-             "Unit ID' with the link 'Go to the field', and the buttons Validate and 'Save and "
+         alt="The Configuration tab after 'Save and restart' with the unit ID 300 for Meter1. "
+             "Below the field Unit ID, the text 'Value 300 out of range [1, 247]' shows in red. "
+             "The bar at the bottom of the window shows '1 change, not saved', '1 error: Meter1 "
+             "· Unit ID' with the link 'Go to the field', and the buttons Discard and 'Save and "
              "restart'."),
     # docs/how-to/change-the-web-password.md (no save: the state does not change)
     Shot("web-password-field", "configured", DESKTOP, "/", actions=[web_password],
@@ -1177,7 +1264,7 @@ SHOTS = [
     # #216: docs/how-to/connect-a-modbus-tcp-client.md (a dry run: the state does not change)
     Shot("modbus-tcp-client-error", "configured", DESKTOP, "/", actions=[mbtcp_client_error],
          element='.card[data-cc="mbtcp"]',
-         alt="The card 'Modbus TCP' after Validate with 10.0.5 in row 1 of Allowed clients. The "
+         alt="The card 'Modbus TCP' after 'Save and restart' with 10.0.5 in row 1 of Allowed clients. The "
              "row has a red border, and below it the error of the gateway shows in red: "
              "'10.0.5' is not an IPv4 address or network."),
     # #221: docs/reference/configuration.md (network.ipv6)

@@ -9034,13 +9034,30 @@ def run_web(args, work):
     # must hold that code.
     pw_items = {"second field": 'id="i-pw2"' in page_text and "Confirm the password" in page_text,
                 "mismatch refused": "The two passwords are not the same" in page_text
-                and "if(!same194())return;" in page_text,
+                and "if(busy290||!same194())return;" in page_text,
                 "removal dialog": "Remove the web password?" in page_text
-                and "if(!dry&&!await keep194(b))return;" in page_text}
+                and "if(!await keep194(b)||!await webOff(b))" in page_text}
     check("Issue #194: the web UI asks for a new web password two times, and it asks before a "
           "save that removes the web password",
           st_p == 200 and all(pw_items.values()),
           f"missing: {[k for k, v in pw_items.items() if not v] or 'none'}")
+
+    # Issue #290 (#191): Save and restart sends the dry run first; an error stops at its field
+    # without a dialog; then the confirmation, the dialogs of #194 and #193, and the PUT of the
+    # same document. Discard replaces Validate. The browser test is in tools/docs_shots.py
+    # (save_flow_290); here the served page must hold that code.
+    sv_items = {"no Validate": 'id="b-check"' not in page_text and 'id="b-disc"' in page_text,
+                "dry run first": 'api("PUT","/api/config?dry_run=1",b)' in page_text
+                and "if(!j.ok){err290(r,j);return}" in page_text,
+                "same document": 'api("PUT","/api/config",b)' in page_text,
+                "confirmation": "and restart?`:\"Save the configuration and restart?\"" in page_text,
+                "discard dialog": "Discard the changes" in page_text
+                and "The forms and the editor get the saved configuration again." in page_text,
+                "bar only with a change": "on=n!==0||pin290||busy290" in page_text}
+    check("Issue #290: Save and restart validates first (an error stops at its field, then a "
+          "confirmation and the PUT of the same document), and Discard replaces Validate",
+          st_p == 200 and all(sv_items.values()),
+          f"missing: {[k for k, v in sv_items.items() if not v] or 'none'}")
     check_web_controls_221(doc, page_text)
     check_ip4_norm_226(doc, page_text)
 

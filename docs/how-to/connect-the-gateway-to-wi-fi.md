@@ -38,8 +38,8 @@ A save restarts the gateway. The gateway sends the NDEATH, and the polling and t
 
 ## Save the configuration
 
-1. Click **Validate** in the bar at the bottom of the window. If the bar gives an error, read the error below the field, and correct the value.
-2. Click **Save and restart**. The page loads again after 15 s.
+1. Click **Save and restart** in the bar at the bottom of the window. If the bar gives an error, read the error below the field. Correct the value, and click **Save and restart** again.
+2. In the dialog, click **Save and restart**. The page loads again after 15 s.
 
 ## Make sure that the gateway uses the network
 

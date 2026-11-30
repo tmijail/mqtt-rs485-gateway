@@ -28,7 +28,8 @@ In recovery mode, the polling and MQTT do not start. The network, the web UI, th
 1. Open the web UI. The gateway uses the network of the last valid configuration, or DHCP on Ethernet. You can also use the access point: refer to [Get on the access point on a later visit](get-on-the-access-point.md).
 2. Read the cause in the red banner. It gives the JSON path, or the line and the column.
 3. Correct the configuration. Refer to [Change, back up and restore the configuration](change-the-configuration.md).
-4. Click **Validate**, then click **Save and restart**.
+4. Click **Save and restart**. If the bar gives an error, correct the value, and click **Save and restart** again.
+5. In the dialog, click **Save and restart**.
 
 After a firmware update into recovery mode, the card **Firmware** can show the button **Restore the configuration from before the update**. Click it to load the document that the earlier image used. In the confirmation, click **Restore and restart**. The gateway then restarts with that document.
 
