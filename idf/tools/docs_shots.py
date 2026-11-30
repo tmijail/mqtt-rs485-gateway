@@ -989,8 +989,8 @@ SHOTS = [
     # issue #290: docs/how-to/change-the-configuration.md (no save: the state does not change)
     Shot("save-dialog", "configured", DESKTOP, "/", actions=[save_dialog], wait="#dlg[open]",
          alt="The dialog 'Save the 1 change and restart?' after 'Save and restart': the line "
-             "with the name of the gateway, its address and its firmware. The gateway saves the "
-             "configuration, restarts and stops the poll and MQTT for some seconds, and the page "
+             "with the group and the edge node of the gateway, its address and its firmware. The "
+             "gateway saves the configuration, restarts and stops the poll and MQTT for some seconds, and the page "
              "loads again after 15 s. It has the buttons Cancel and 'Save and restart'."),
     Shot("discard-dialog", "configured", DESKTOP, "/", actions=[discard_dialog],
          wait="#dlg[open]",

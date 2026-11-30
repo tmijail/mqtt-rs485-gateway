@@ -43,7 +43,7 @@ To change the web password, refer to [Change the web password](change-the-web-pa
 7. Read the warnings below the fields, if there are warnings. A warning does not stop the save.
 8. In the dialog **Save the N changes and restart?**, make sure that the line below the title gives the correct gateway. Click **Save and restart**. The page loads again after 15 s.
 
-   ![The dialog 'Save the 1 change and restart?' after 'Save and restart': the line with the name of the gateway, its address and its firmware. The gateway saves the configuration, restarts and stops the poll and MQTT for some seconds, and the page loads again after 15 s. It has the buttons Cancel and 'Save and restart'.](../images/save-dialog.png)
+   ![The dialog 'Save the 1 change and restart?' after 'Save and restart': the line with the group and the edge node of the gateway, its address and its firmware. The gateway saves the configuration, restarts and stops the poll and MQTT for some seconds, and the page loads again after 15 s. It has the buttons Cancel and 'Save and restart'.](../images/save-dialog.png)
 
 If the save turns off the web interface or removes the web password, a second dialog asks for a confirmation.
 
