@@ -1140,7 +1140,6 @@ async function put(dry){
    if(first)m.append(link191("Go to the field",()=>goto191(first)));
    if(off.length)m.append("\n"+off.join("\n")+(j.warning_count>ws.length?"\n…":""));
    m.title='A warning does not stop a save. With "naming": "umh", the name warnings are errors.';
-   if(first)goto191(first);
   }
  }else{
   const e=fld191(j.path);
@@ -1506,7 +1505,7 @@ $("#f-pfx").onclick=e=>{const t=e.target.dataset;if(!(t.addLvl||t.delLvl))return
  renderPrefix();readPrefix();const ins=document.querySelectorAll("[data-lvl]");if(t.addLvl&&ins.length)ins[ins.length-1].focus()};
 /* #289: the lowest unit that no device and not the local unit of Modbus TCP use, and a free name */
 $("#add-dev").onclick=()=>{readForms();const ds=cfg.devices=cfg.devices||[],us=ds.map(d=>+d.unit_id).concat(+(cfg.modbus_tcp||{}).local_unit_id||0);let u=1;while(us.includes(u))u++;
- const ns=ds.map(d=>d.name);let k=ds.length+1;while(ns.includes("Dev"+k))k++;
+ const ns=ds.map(d=>String(d.name).toLowerCase());let k=ds.length+1;while(ns.includes(("dev"+k)))k++;
  ds.push({name:"Dev"+k,unit_id:u,poll_ms:1000,offline_after:3,tags:[{name:"Tag1",area:"holding",address:0,type:"uint16"}]});renderForms()};
 /* #213: a new type opens */
 $("#add-dt").onclick=()=>{readForms();const a=cfg.device_types=Array.isArray(cfg.device_types)?cfg.device_types:[],ns=dtNames();let k=a.length+1;while(ns.includes("Type"+k))k++;

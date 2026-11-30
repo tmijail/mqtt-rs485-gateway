@@ -199,7 +199,7 @@ For the detail, refer to [The limits of the web server](commissioning-and-secret
 - One transaction runs at a time for all the clients. After 8 s without the bus (`CONFIG_GW_MBTCP_RESPONSE_WAIT_MS`), the client gets the exception 0B.
 - The gateway answers FC07, FC08, FC17, FC22, FC23 and FC43 with the exception 01. There is no broadcast (unit 0).
 - The counters of the connections, the forwarded requests and the exceptions of the gateway are only in the shell (`devices`). The counters of each unit are also in `Node Info/Modbus TCP`.
-- When two devices have the same unit, the Modbus TCP counters of the unit go to the first device only. The row of the other device stays at 0. Refer to [Two devices on one unit](configuration.md#two-devices-on-one-unit).
+- When two devices have the same unit, the Modbus TCP counters of the unit go to the first enabled device only. The row of the other device stays at 0. Refer to [Two devices on one unit](configuration.md#two-devices-on-one-unit).
 
 For the keys, refer to [`modbus_tcp`](configuration.md#modbus_tcp).
 

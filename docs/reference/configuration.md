@@ -53,7 +53,7 @@ The top-level sections are `gateway`, `network`, `ntp`, `mqtt`, `sparkplug`, `rs
 - The maximum size of the document is 128 KiB.
 - A maximum of 16 devices, 64 tags for each device, and 256 tags in total. A device with a device type counts the tags of its type.
 - An error gives the JSON path of the value, for example `devices[1].tags[2].type`. A JSON syntax error gives the line and the column.
-- A warning does not stop a save. The warnings are the name checks of [UMH names](#name-checks-for-umh-core) and the check of [two devices on one unit](#two-devices-on-one-unit).
+- A warning does not stop a save. For the warnings, refer to [Name checks for UMH Core](#name-checks-for-umh-core) and [Two devices on one unit](#two-devices-on-one-unit).
 - These rules are the configuration schema of `docs/SPEC.md` §6.
 - The Configuration tab of the web UI has a control for each key. This document gives the card of each section.
 - A list of values in the web UI shows the default value of an optional key with the text "(default)", for example **3.1.1 (default)**. When the key is not in the document, the list shows its default value. A save then does not add the key, if you keep the default value. When you select a different value, the web UI writes it. When the key is in the document, the web UI writes the selected value, also the default value. A checkbox of an optional key has the same rule. The JSON tab and `PUT /api/config` keep each key as you write it.
@@ -497,7 +497,7 @@ Use it, for example, for a slave that is not connected yet during the commission
 - A disabled device also counts. The validation examines a disabled device as any other device.
 - The warning stays a warning with `"naming": "umh"`.
 - In the web UI, the warning shows below the field **Unit ID** of the later device.
-- The Modbus TCP counters of the unit go to the first device on the unit. The row of the later device in `Node Info/Modbus TCP` stays at 0.
+- The Modbus TCP counters of the unit go to the first enabled device on the unit. When all the devices on the unit are disabled, they go to the first device. The rows of the other devices in `Node Info/Modbus TCP` stay at 0.
 
 Two devices on one unit are correct for one slave that you divide into two Sparkplug devices, for example with a different `poll_ms`. Usually, the same `unit_id` is a mistake: then two devices poll the same slave. The decision is in #289.
 

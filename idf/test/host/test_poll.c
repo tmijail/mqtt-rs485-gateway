@@ -1017,6 +1017,32 @@ static void test_forwarded_requests_counted(void)
     TEST_ASSERT_EQUAL_UINT32(1, g.rejected);
 }
 
+/* #289: two devices on one unit: the Modbus TCP counters go to the first enabled device. */
+static void test_forwarded_shared_unit_counts_enabled_device(void)
+{
+    static const char doc[] =
+        "{\"mqtt\": {\"host\": \"h\"}, \"sparkplug\": {\"group_id\": \"G\", \"edge_node_id\": \"N\"},"
+        " \"devices\": [{\"name\": \"Spare\", \"unit_id\": 1, \"enabled\": false, \"tags\": ["
+        "  {\"name\": \"R\", \"area\": \"holding\", \"address\": 10, \"type\": \"uint16\"}]},"
+        "  {\"name\": \"Meter\", \"unit_id\": 1, \"tags\": ["
+        "  {\"name\": \"R\", \"area\": \"holding\", \"address\": 10, \"type\": \"uint16\"}]}]}";
+    static gw_config_t c;
+    gw_cfg_err_t err;
+    TEST_ASSERT_TRUE_MESSAGE(gw_config_parse(doc, sizeof(doc) - 1, &c, &err), err.msg);
+    poller_for(&c, false);
+    gw_mbap_stats_reset();
+    gw_mbap_txn_t txn;
+    memset(&txn, 0, sizeof(txn));
+    txn.rq = (mb_request_t){.unit = 1, .fc = MB_FC_READ_HOLDING_REGISTERS, .addr = 10, .qty = 1};
+    gw_poller_forward(&p, &txn);
+    TEST_ASSERT_EQUAL(MB_OK, txn.status);
+    gw_dev_stats_t st;
+    gw_tagdb_get_stats(0, &st);
+    TEST_ASSERT_EQUAL_UINT32(0, st.tcp.ok);              /* Spare: disabled */
+    gw_tagdb_get_stats(1, &st);
+    TEST_ASSERT_EQUAL_UINT32(1, st.tcp.ok);              /* Meter */
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -1047,5 +1073,6 @@ int main(void)
     RUN_TEST(test_scan_rate_override);
     RUN_TEST(test_scan_rate_and_slow_scan);
     RUN_TEST(test_forwarded_requests_counted);
+    RUN_TEST(test_forwarded_shared_unit_counts_enabled_device);
     return UNITY_END();
 }
