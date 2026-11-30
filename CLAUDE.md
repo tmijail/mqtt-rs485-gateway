@@ -77,6 +77,17 @@ Each key of the configuration document must have a control in the Configuration 
 - A large change of the web UI starts with a prototype in the design canvas (a Claude Design artifact, private to the product owner): https://claude.ai/artifact/FcFdKXktaEWXxS5bSnDNc7. A large change adds a tab, a card or a dialog, or changes a layout. Start its implementation only after the product owner approves the prototype in a comment on the issue. These issues have the label `design first`.
 - A small change of the web UI needs no prototype (decision of the product owner, 2026-11-18). A small change adjusts an existing control: its validation, the normalization of its input, its text or its explainer. The product owner can ask for a prototype for any change.
 - Each key has a control now (#221). Keep it so: a new key without a control is not accepted.
+- The decisions of the product owner for the behaviour of the page (#310, 2026-11-30). The browser tests (`idf/test/web/test_webui.mjs`) examine each one:
+  - Validate and Save send one request at a time: the two buttons stay disabled until the answer.
+  - The Status tab sends a new `GET /api/status` only after the answer to the last one.
+  - An error without a control shows with its JSON path in the header of its card. An error of a list item shows at the control of the item (for example the Run hours checkbox of its channel).
+  - The form never removes or changes a value alone: a duplicate list item stays, and an empty field of Local I/O is the default of the parser and adds no entry.
+  - A new device, tag or device type gets the first free name from 1 (`Dev1`, `Tag1`, `Type1`), and a new device gets no key with its default value.
+  - The word of a confirmation dialog (`ERASE`, `FORMAT`) does not depend on the case or on the spaces around it.
+  - Import refuses a JSON file that is not an object.
+  - A select shows a value that the parser refuses as the option "(invalid value)", and keeps the stored value until a selection.
+  - The bar gives an error from the JSON tab in the style of the form ("1 error: card · field").
+  - At a width of 390 px, no tab of the page scrolls to the side.
 
 ## Commands
 

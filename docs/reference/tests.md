@@ -338,32 +338,32 @@ The test reads `index.html`, takes the source of each function and runs it in a 
 
 | Test | Pass criterion |
 |---|---|
-| The three tabs | Each tab shows its section. The Status tab has no save bar and no Export or Import. The JSON tab shows the loaded document |
-| The load | The fields show the values of the loaded document. Each secret shows the mask `********` |
+| Three tabs | Each tab shows its section. The Status tab has no save bar and no Export or Import. The JSON tab shows the loaded document |
+| Load | The fields show the values of the loaded document. Each secret shows the mask `********` |
 | A control for each key (#221) | Each key of the full configuration has a control in the Configuration tab, and the control shows the value of the key |
-| The JSON tab and the Configuration tab | A view of the form changes nothing in the document. A change in the form goes to the JSON tab, and a change in the JSON tab goes to the form. A JSON text that is not valid stays in the JSON tab |
+| JSON tab and Configuration tab | A view of the form changes nothing in the document. A change in the form goes to the JSON tab, and a change in the JSON tab goes to the form. A JSON text that is not valid stays in the JSON tab |
 | Validate | The page sends a dry run (`?dry_run=1`) with the loaded document. Each warning shows at its field |
 | Save and restart | The page sends the changed document, with the mask of each secret. After a load of the page again, the form shows the saved values |
-| The error at its field (#191) | The error of the validation shows below its field, and the field gets `aria-invalid`. The header of the card shows the number of errors. A closed card and a closed device row open. An error from the JSON tab gives a link to its field in the form |
-| The explainers (#190) | Each (?) button of the Status tab and of the Configuration tab has a text. A button opens its explainer, and Escape or a second button closes it |
-| Actions of the Status tab | Restart, safe mode, factory reset, the format of the card, the stop of the access point and the erase of the core dump open a dialog first. Cancel and Esc send nothing. The factory reset needs the word `ERASE`, and the format needs `FORMAT` |
+| One write at a time | A double click on Validate or Save sends one request. The two buttons stay disabled until the answer |
+| Error at its field (#191) | The error of the validation shows below its field, and the field gets `aria-invalid`. The header of the card shows the number of errors. A closed card and a closed device row open. The bar names the card and the field, without the "?" of a (?) button |
+| Error of a list item | An item of `local_io.run_hours` shows its error at the Run hours checkbox of its channel. An item of a list with a group control (`local_io.buzzer.alarms`) shows it at the group. The form does not remove a duplicate item |
+| Error without a control | An error without a control (a missing section, an unknown key, a DI out of range in `local_io.fast_counters`) shows with its JSON path in the header of its card. The card opens |
+| Error from the JSON tab | The bar names the card and the field, as in the form, with the link "Show in the form". The link also operates before a view of the Configuration tab |
+| Explainers (#190) | Each (?) button of the Status tab and of the Configuration tab has a text. The fields of a device that #190 names have a (?) button. The pointer, the keyboard focus and a click open an explainer. Escape, a click outside and a second button close it |
+| Actions of the Status tab | Restart, safe mode, factory reset, the format of the card, the stop of the access point and the erase of the core dump open a dialog first. Cancel and Esc send nothing. The factory reset needs the word `ERASE`, and the format needs `FORMAT`. The case and the spaces around the word do not count |
 | DO buttons | A DO with a local rule has no button. The first change asks first, and the next changes do not ask. The page sends `{"do": n, "on": true\|false}` |
 | Other actions | Rebirth, identify, the time of the browser and the Modbus test read send their requests and show their results |
+| Poll of the Status tab | The page sends a new `GET /api/status` only after the answer to the last one |
 | Escape of the Status tab | A name or an address of a network interface with HTML shows as text |
-| Web password (#194) | A new web password needs the same value in the second field. A save that removes the web password or turns off the web UI asks first |
-| Add and remove | A device, a tag and a device type. A device type in use cannot go. The validation of `gw_core` accepts the result |
-| The fixtures | The names of the devices and of the PEM files in the answers of the mock agree with the full configuration |
+| Web password (#194) | The second field shows only for a new web password, and the new password needs the same value in it. The error shows at the field and in the bar. A save that removes the web password or turns off the web UI asks first |
+| Add and remove | A device, a tag and a device type. A new item gets the first free name from 1 (`Dev1`, `Tag1`, `Type1`). A new device gets the lowest free unit (#289) and no key with its default value. A device type in use cannot go. The validation of `gw_core` accepts the result |
+| Import | A JSON file that is not an object is refused, and the editor does not change. An object goes into the editor and into the form |
+| Value that is not in a list (#167) | A select shows a value that the parser refuses as the option "(invalid value)". The form keeps the stored value, also a number in place of a text. A selection of a list item writes that item |
+| Empty field of Local I/O | An empty field is the default of the parser. It adds no entry and gives no change. On a key that the document has, it removes the key |
+| Phone width | At 390 px, no tab of the page scrolls to the side |
+| Fixtures | The names of the devices and of the PEM files in the answers of the mock agree with the full configuration |
 
 Each test also fails when the page writes an error to the console or has an error that it does not catch. It also fails when the page sends a request to a route that the mock does not know.
-
-### Known gaps
-
-Four tests have the option `todo` of `node --test`. Each one examines a known gap of #191 in `index.html`, and each one fails now. `node --test` shows a failed `todo` test as `# TODO`, and the run does not fail. When a change of the page corrects a gap, remove the option `todo` from its test.
-
-| Test | The gap |
-|---|---|
-| The errors of `local_io.run_hours[n]`, `local_io.buzzer.alarms[n]` and `local_io.fast_counters[n].di` | The page has no field for these JSON paths. The error shows only in the bar |
-| An error sent from the JSON tab before a view of the Configuration tab | The page gives the link "Show in the form" only after the form was made |
 
 The tests find a control with the attributes of the page: `data-p` (the key), `data-perr` (a control or a group of controls of one key, for example a cell of a table), and `data-dpar` with `data-pn` (a device parameter). The lists of `local_io` are tables with a row for each channel. Thus an item of `run_hours`, `rules`, `fast_counters` or `buzzer.alarms` has the control of its channel.
 
