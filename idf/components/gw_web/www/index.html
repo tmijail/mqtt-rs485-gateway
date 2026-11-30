@@ -1504,9 +1504,10 @@ $("#b-import").onchange=async e=>{const f=e.target.files[0];if(!f)return;const t
 $("#f-pfx").onclick=e=>{const t=e.target.dataset;if(!(t.addLvl||t.delLvl))return;readForms();
  if(t.addLvl)pfx.push("");else pfx.splice(+t.delLvl,1);
  renderPrefix();readPrefix();const ins=document.querySelectorAll("[data-lvl]");if(t.addLvl&&ins.length)ins[ins.length-1].focus()};
-/* #289: the lowest unit that no device and not the local unit of Modbus TCP use */
+/* #289: the lowest unit that no device and not the local unit of Modbus TCP use, and a free name */
 $("#add-dev").onclick=()=>{readForms();const ds=cfg.devices=cfg.devices||[],us=ds.map(d=>+d.unit_id).concat(+(cfg.modbus_tcp||{}).local_unit_id||0);let u=1;while(us.includes(u))u++;
- ds.push({name:"Dev"+(ds.length+1),unit_id:u,poll_ms:1000,offline_after:3,tags:[{name:"Tag1",area:"holding",address:0,type:"uint16"}]});renderForms()};
+ const ns=ds.map(d=>d.name);let k=ds.length+1;while(ns.includes("Dev"+k))k++;
+ ds.push({name:"Dev"+k,unit_id:u,poll_ms:1000,offline_after:3,tags:[{name:"Tag1",area:"holding",address:0,type:"uint16"}]});renderForms()};
 /* #213: a new type opens */
 $("#add-dt").onclick=()=>{readForms();const a=cfg.device_types=Array.isArray(cfg.device_types)?cfg.device_types:[],ns=dtNames();let k=a.length+1;while(ns.includes("Type"+k))k++;
  a.push({name:"Type"+k,tags:[{name:"Tag1",area:"holding",address:0,type:"uint16"}]});typeOpen.add("Type"+k);typeSave();renderForms()};
