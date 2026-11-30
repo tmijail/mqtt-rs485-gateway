@@ -176,12 +176,13 @@ The source of the web UI is one file: `idf/components/gw_web/www/index.html`. ES
 
 1. The build runs `idf/tools/web/gzip_page.py` with the Python of ESP-IDF.
 2. The script compresses the page with gzip, level 9, into `index.html.gz` in the build folder of `gw_web`.
-3. `target_add_binary_data()` puts the compressed file into the image.
-4. The web server sends the file with `Content-Encoding: gzip`.
+3. The script also writes the `ETag` of the page into `gw_index_etag.h`. The `ETag` is the start of the SHA-256 of the compressed page.
+4. `target_add_binary_data()` puts the compressed file into the image.
+5. The web server sends the file with `Content-Encoding: gzip`.
 
-The script writes no file name and the time 0 in the gzip header. Thus two builds of the same commit with the same Python give the same image. The build does the step again only when `index.html` or the script changes.
+The script writes no file name and the time 0 in the gzip header. Thus two builds of the same commit with the same Python give the same image. The build does these steps again only when `index.html` or the script changes.
 
-The answer to `GET /` has `Cache-Control: no-cache` and an `ETag`. The `ETag` is the start of the SHA-256 of the compressed page. The browser keeps a copy of the page, and asks the gateway at each load. The gateway examines the credential first. Then it sends `304` without a body when `If-None-Match` names the same `ETag`. A firmware update with a different page changes the `ETag`, thus the browser gets the new page. The page holds no secret.
+The answer to `GET /` has `Cache-Control: no-cache` and the `ETag`. The browser keeps a copy of the page, and asks the gateway at each load. The gateway examines the credential first. Then it sends `304` without a body when `If-None-Match` names the same `ETag`. A firmware update with a different page changes the `ETag`, thus the browser gets the new page. The page holds no secret.
 
 The gateway sends the page with gzip also when the request has no `Accept-Encoding` header. RFC 9110 permits this. All browsers that can show the page accept gzip.
 

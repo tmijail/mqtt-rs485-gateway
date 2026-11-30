@@ -1469,7 +1469,7 @@ class _GatewayHTTPS(httplib.HTTPSConnection):
 
 
 def http(method, path, body=None, auth=("admin", WEB_PASSWORD), timeout=15, headers=None,
-         plain=False, raw=False):
+         plain=False):
     """(status, headers dict, body bytes) of one request to the gateway's web server, or
     (None, {}, error text) when it cannot be reached. @auth None = no Authorization header.
     HTTPS by default (issue #64): the device certificate is self-signed, so it is not verified
@@ -1477,7 +1477,8 @@ def http(method, path, body=None, auth=("admin", WEB_PASSWORD), timeout=15, head
     Issue #100: a write (not GET) carries X-Requested-With, as the web UI's do; a header given
     as None in @headers is left out (the CSRF checks).
     Issue #309: as a browser, the request accepts gzip, and a body with Content-Encoding: gzip
-    (the page "/") comes back decompressed; @raw keeps the body as it came."""
+    (the page "/") comes back decompressed. A body that does not decompress raises an error: it
+    is a fault of the gateway, not a network problem."""
     h = {"Accept-Encoding": "gzip"} if method == "GET" else {"X-Requested-With": "e2e"}
     h.update(headers or {})
     h = {k: v for k, v in h.items() if v is not None}
@@ -1499,11 +1500,11 @@ def http(method, path, body=None, auth=("admin", WEB_PASSWORD), timeout=15, head
         data = r.read()
         c.close()
         hdrs = {k.lower(): v for k, v in r.getheaders()}
-        if not raw and hdrs.get("content-encoding") == "gzip":
-            data = gzip.decompress(data)
-        return r.status, hdrs, data
-    except (OSError, httplib.HTTPException, ssl.SSLError, EOFError) as e:
+    except (OSError, httplib.HTTPException, ssl.SSLError) as e:
         return None, {}, str(e).encode()
+    if hdrs.get("content-encoding") == "gzip":
+        data = gzip.decompress(data)
+    return r.status, hdrs, data
 
 
 def wait_http(path, timeout, auth=("admin", WEB_PASSWORD)):
@@ -8948,23 +8949,20 @@ def check_local_writes_off():
           f"FC02 {di!r}; FC05 {wr!r}; FC15 {mw!r}")
 
 
-def check_index_gzip():
-    """Issue #309: the page "/" comes compressed with gzip, and it is the source www/index.html
-    byte for byte. The browser keeps a copy (no-cache + ETag): a request with the ETag gets 304
-    without a body, but only after the authorization check."""
+def check_index_gzip(st, hdr, page):
+    """Issue #309: the page "/" (@st, @hdr and @page of a GET, decompressed by http()) comes
+    compressed with gzip, and it is the source www/index.html byte for byte. The browser keeps a
+    copy (no-cache + ETag): a request with the ETag gets 304 without a body, but only after the
+    authorization check."""
     source = (HERE.parent.parent / "components" / "gw_web" / "www" / "index.html").read_bytes()
-    st, hdr, packed = http("GET", "/", raw=True)
-    try:
-        page = gzip.decompress(packed) if hdr.get("content-encoding") == "gzip" else b""
-    except (OSError, EOFError):
-        page = b""
+    packed = int(hdr.get("content-length", -1))
     etag = hdr.get("etag", "")
     check("CFG-3 #309 GET / sends the web UI page compressed with gzip (Content-Encoding: gzip, "
           "Cache-Control: no-cache, an ETag); it decompresses to the source www/index.html",
-          st == 200 and page == source and len(packed) < len(source)
-          and hdr.get("cache-control") == "no-cache" and re.fullmatch(r'"[0-9a-f]{16}"', etag)
-          and int(hdr.get("content-length", -1)) == len(packed),
-          f"/ {st}: {len(packed)} B, Content-Encoding {hdr.get('content-encoding')!r}, "
+          st == 200 and hdr.get("content-encoding") == "gzip" and page == source
+          and 0 < packed < len(source) and hdr.get("cache-control") == "no-cache"
+          and re.fullmatch(r'"[0-9a-f]{16}"', etag),
+          f"/ {st}: {packed} B, Content-Encoding {hdr.get('content-encoding')!r}, "
           f"Cache-Control {hdr.get('cache-control')!r}, ETag {etag!r}; decompressed "
           f"{len(page)} B, source {len(source)} B, equal {page == source}")
     st_nm, hdr_nm, b_nm = http("GET", "/", headers={"If-None-Match": f'"0000", W/{etag}'})
@@ -8974,7 +8972,7 @@ def check_index_gzip():
           "ETag; another ETag gets the full page; without a credential 401, also with the ETag (the "
           "authorization check is first)",
           st_nm == 304 and b_nm == b"" and hdr_nm.get("etag") == etag
-          and hdr_nm.get("content-length") in (None, str(len(packed)))
+          and hdr_nm.get("content-length") in (None, str(packed))
           and st_new == 200 and b_new == source and st_na == 401 and source not in b_na,
           f"same ETag -> {st_nm} ({len(b_nm)} B, ETag {hdr_nm.get('etag')!r}, Content-Length "
           f"{hdr_nm.get('content-length')!r}); other -> {st_new} ({len(b_new)} B); no credential "
@@ -9029,7 +9027,7 @@ def run_web(args, work):
           f"/ {st_p} {len(page)} B; /api/status {st_s}: mode {status.get('mode')}, MQTT "
           f"{status.get('mqtt')}, {DEVICE} online {devs.get(DEVICE, {}).get('online')}, Voltage "
           f"{volt[0] if volt else None}")
-    check_index_gzip()
+    check_index_gzip(st_p, hdr_p, page)
     check_wifi_scan(gw)
     check_local_writes_off()
 

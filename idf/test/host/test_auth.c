@@ -141,8 +141,6 @@ static void test_basic_auth_header(void)
     TEST_ASSERT_FALSE(gw_auth_equal("abc", "abd", 3));
 }
 
-/* Issue #100: state-changing requests need the custom header and, from a browser, the same
- * origin as the Host header. */
 /* #309: If-None-Match of GET / (RFC 9110 13.1.2, weak comparison) */
 static void test_etag_match(void)
 {
@@ -170,6 +168,8 @@ static void test_etag_match(void)
     TEST_ASSERT_FALSE(gw_auth_etag_match("\"0123abcd\"", "0123abcd"));
 }
 
+/* Issue #100: state-changing requests need the custom header and, from a browser, the same
+ * origin as the Host header. */
 static void test_csrf_check(void)
 {
     const char *xrw = "XMLHttpRequest";
