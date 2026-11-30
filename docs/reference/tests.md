@@ -350,7 +350,7 @@ The test reads `index.html`, takes the source of each function and runs it in a 
 
 Each test also fails when the page writes an error to the console or has an error that it does not catch.
 
-### The known gaps
+### Known gaps
 
 Four tests have the option `todo` of `node --test`. Each one examines a known gap of #191 in `index.html`, and each one fails now. `node --test` shows a failed `todo` test as `# TODO`, and the run does not fail. When a change of the page corrects a gap, remove the option `todo` from its test.
 
@@ -361,7 +361,7 @@ Four tests have the option `todo` of `node --test`. Each one examines a known ga
 
 The tests find a control with the attributes of the page: `data-p` (the key), `data-perr` (a control or a group of controls of one key, for example a cell of a table), and `data-dpar` with `data-pn` (a device parameter). The lists of `local_io` are tables with a row for each channel. Thus an item of `run_hours`, `rules`, `fast_counters` or `buzzer.alarms` has the control of its channel.
 
-### The mock of the REST API
+### Mock of the REST API
 
 The tests use a mock of the REST API on the host (`idf/test/web/mock_api.mjs`), not the gateway in QEMU. This is the decision of #310:
 
