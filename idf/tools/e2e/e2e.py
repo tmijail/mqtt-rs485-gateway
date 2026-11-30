@@ -8949,22 +8949,32 @@ def check_local_writes_off():
           f"FC02 {di!r}; FC05 {wr!r}; FC15 {mw!r}")
 
 
-def check_index_gzip(st, hdr, page):
+def built_index_page(elf):
+    """Issue #309: the web page of the build of @elf: its index.html.gz (in the build folder, or
+    next to the ELF in an E2E_STAGE folder), decompressed. The images can come from another
+    commit than the checkout (E2E_PREBUILT); without the file, www/index.html of the checkout."""
+    build = pathlib.Path(elf).parent
+    for gz in (build / "esp-idf" / "gw_web" / "index.html.gz", build / "index.html.gz"):
+        if gz.is_file():
+            return gzip.decompress(gz.read_bytes())
+    return (HERE.parent.parent / "components" / "gw_web" / "www" / "index.html").read_bytes()
+
+
+def check_index_gzip(st, hdr, page, source):
     """Issue #309: the page "/" (@st, @hdr and @page of a GET, decompressed by http()) comes
-    compressed with gzip, and it is the source www/index.html byte for byte. The browser keeps a
-    copy (no-cache + ETag): a request with the ETag gets 304 without a body, but only after the
-    authorization check."""
-    source = (HERE.parent.parent / "components" / "gw_web" / "www" / "index.html").read_bytes()
+    compressed with gzip, and it is the page of the build (@source) byte for byte. The browser
+    keeps a copy (no-cache + ETag): a request with the ETag gets 304 without a body, but only
+    after the authorization check."""
     packed = int(hdr.get("content-length", -1))
     etag = hdr.get("etag", "")
     check("CFG-3 #309 GET / sends the web UI page compressed with gzip (Content-Encoding: gzip, "
-          "Cache-Control: no-cache, an ETag); it decompresses to the source www/index.html",
+          "Cache-Control: no-cache, an ETag); it decompresses to the page of the build",
           st == 200 and hdr.get("content-encoding") == "gzip" and page == source
           and 0 < packed < len(source) and hdr.get("cache-control") == "no-cache"
           and re.fullmatch(r'"[0-9a-f]{16}"', etag),
           f"/ {st}: {packed} B, Content-Encoding {hdr.get('content-encoding')!r}, "
           f"Cache-Control {hdr.get('cache-control')!r}, ETag {etag!r}; decompressed "
-          f"{len(page)} B, source {len(source)} B, equal {page == source}")
+          f"{len(page)} B, page of the build {len(source)} B, equal {page == source}")
     st_nm, hdr_nm, b_nm = http("GET", "/", headers={"If-None-Match": f'"0000", W/{etag}'})
     st_new, _, b_new = http("GET", "/", headers={"If-None-Match": '"0000000000000000"'})
     st_na, _, b_na = http("GET", "/", auth=None, headers={"If-None-Match": etag})
@@ -9027,7 +9037,7 @@ def run_web(args, work):
           f"/ {st_p} {len(page)} B; /api/status {st_s}: mode {status.get('mode')}, MQTT "
           f"{status.get('mqtt')}, {DEVICE} online {devs.get(DEVICE, {}).get('online')}, Voltage "
           f"{volt[0] if volt else None}")
-    check_index_gzip(st_p, hdr_p, page)
+    check_index_gzip(st_p, hdr_p, page, built_index_page(args.elf))
     check_wifi_scan(gw)
     check_local_writes_off()
 

@@ -180,7 +180,7 @@ The source of the web UI is one file: `idf/components/gw_web/www/index.html`. ES
 4. `target_add_binary_data()` puts the compressed file into the image.
 5. The web server sends the file with `Content-Encoding: gzip`.
 
-The script writes no file name and the time 0 in the gzip header. Thus two builds of the same commit with the same Python give the same image. The build does these steps again only when `index.html` or the script changes.
+The script writes no file name and the time 0 in the gzip header. Thus two builds of the same commit with the same Python give the same compressed page and the same `ETag`. The build does these steps again only when `index.html` or the script changes.
 
 The answer to `GET /` has `Cache-Control: no-cache` and the `ETag`. The browser keeps a copy of the page, and asks the gateway at each load. The gateway examines the credential first. Then it sends `304` without a body when `If-None-Match` names the same `ETag`. A firmware update with a different page changes the `ETag`, thus the browser gets the new page. The page holds no secret.
 

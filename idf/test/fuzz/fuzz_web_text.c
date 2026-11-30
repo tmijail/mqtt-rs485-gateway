@@ -2,8 +2,8 @@
  * Issue #226: the text of HTTP headers and of short fields of the web UI and the REST API:
  * gw_auth_parse_basic (Authorization), gw_base64_decode, gw_auth_check_password (the stored
  * hash and the password of a request), gw_auth_csrf_check (Host, Origin, Referer and
- * X-Requested-With), gw_auth_etag_match (If-None-Match, #309), gw_ota_url_ok, gw_ota_sha256_parse, gw_san_has_host, gw_wpa_pass_check and
- * gw_wpa_pmk_hex_valid.
+ * X-Requested-With), gw_auth_etag_match (If-None-Match, #309), gw_ota_url_ok,
+ * gw_ota_sha256_parse, gw_san_has_host, gw_wpa_pass_check and gw_wpa_pmk_hex_valid.
  *
  * Input: a selector byte (bits 0-3: the function; the other bits: options), then the strings,
  * each ended by a NUL byte.
