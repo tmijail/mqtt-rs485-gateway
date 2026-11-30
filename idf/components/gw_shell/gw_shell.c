@@ -1531,6 +1531,58 @@ static int cmd_restart(int argc, char **argv)
 /* #203: 'factory-reset' asks for the word ERASE, then erases what BOOT erases (released
  * after 10 s, #292) and restarts in commissioning. The answer is read WITHOUT s_ctx_lock (as
  * 'config load', issue #78). */
+/* BOARD TEST BUILD ONLY (#126 L18 step 6; never merged): 'rnddump <KiB> [radiooff]' prints KiB of
+ * esp_fill_random() as numbered hex lines of 32 bytes, straight into the USB-Serial-JTAG driver
+ * (as 'coredump dump', #293). 'radiooff' stops Wi-Fi first (the worst case: no radio source), and
+ * the board restarts after the dump. */
+#include "esp_random.h"
+#include "gw_rng.h"
+#include "esp_wifi.h"
+#include "esp_system.h"
+static int cmd_rnddump(int argc, char **argv)
+{
+    unsigned kib = argc > 1 ? (unsigned)strtoul(argv[1], NULL, 10) : 0;
+    bool radiooff = argc > 2 && strcmp(argv[2], "radiooff") == 0;
+    if (kib == 0 || kib > 4096) {
+        out("usage: rnddump <1-4096 KiB> [radiooff]\n");
+        return 1;
+    }
+    if (radiooff) {
+        esp_err_t e = esp_wifi_stop();
+        out("rnddump: esp_wifi_stop: %s\n", esp_err_to_name(e));
+        vTaskDelay(pdMS_TO_TICKS(500));
+    }
+    out("rnddump: %u KiB, source %d, radiooff %d\n", kib, (int)gw_rng_source(), (int)radiooff);
+    out_flush();
+    uint32_t lines = kib * 1024u / 32u;
+    char line[80];
+    uint8_t b[32];
+    bool ok = true;
+    xSemaphoreTakeRecursive(s_console, portMAX_DELAY);
+    fflush(stdout);
+    for (uint32_t i = 0; i < lines && ok; i++) {
+        esp_fill_random(b, sizeof(b));
+        int n = snprintf(line, sizeof(line), "R%06" PRIu32 " ", i);
+        for (int k = 0; k < 32; k++) {
+            n += snprintf(line + n, sizeof(line) - n, "%02x", b[k]);
+        }
+        line[n++] = '\n';
+#if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
+        ok = cd_put_usj(line, (size_t)n);
+#else
+        fwrite(line, 1, (size_t)n, stdout);
+#endif
+    }
+    xSemaphoreGiveRecursive(s_console);
+    out("rnddump: END %" PRIu32 " lines %s\n", lines, ok ? "ok" : "STOPPED");
+    out_flush();
+    if (radiooff) {
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        esp_restart();
+    }
+    return ok ? 0 : 1;
+}
+
 static int cmd_factory_reset(int argc, char **argv)
 {
     (void)argv;
@@ -2021,6 +2073,7 @@ esp_err_t gw_shell_start(const gw_shell_ctx_t *ctx)
         {.command = "factory-reset", .help = "Erase the configuration, the secrets, the web "
          "certificate, the web password and the DI counters, then restart in commissioning "
          "(asks for the word ERASE, #203)", .func = cmd_factory_reset},
+        {.command = "rnddump", .help = "BOARD TEST ONLY: KiB of esp_fill_random() in hex", .hint = "<KiB> [radiooff]", .func = cmd_rnddump},
         {.command = "rebirth", .help = "Re-issue NBIRTH and every DBIRTH", .func = cmd_rebirth_atomic},
         {.command = "card", .help = "microSD card: its state and operation times; 'format "
          "confirm' formats it as FAT32 with 32 KB clusters in the background (everything on it "
