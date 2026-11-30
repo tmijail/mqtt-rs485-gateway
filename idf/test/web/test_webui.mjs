@@ -45,10 +45,12 @@ async function open(opts) {
 }
 beforeEach(() => { mock = null; page = null; });
 afterEach(async () => {
-    const e = errors;
+    const e = errors, unknown = mock ? [...mock.unknown] : [];
     await page?.context().close();
     await mock?.close();
     assert.deepEqual(e ?? [], [], "the page writes no error");
+    // a route that the mock does not know is a gap of the mock, or a wrong path of the page
+    assert.deepEqual(unknown, [], "requests to routes that the mock does not know");
 });
 
 async function waitRequest(method, path) {
@@ -342,6 +344,204 @@ test("the fixtures of the mock agree with the full configuration", () => {
     assert.equal(st.sparkplug.edge_node_id, doc.sparkplug.edge_node_id);
     const files = fixture("GET /api/files").files.map((f) => f.name);
     for (const k of ["ca_file", "cert_file", "key_file"]) assert.ok(files.includes(doc.mqtt.tls[k]), k);
+});
+
+/** The writes (not GET) that the page sent, as "METHOD path". */
+const writes = () => mock.requests.filter((r) => r.method !== "GET").map((r) => `${r.method} ${r.path}`);
+/** Wait for the confirmation dialog with the title @p title; returns its OK button. */
+async function dialog(title) {
+    await page.locator("#dlg[open]").waitFor();
+    assert.equal(await page.textContent("#dlg-t"), title);
+    return page.locator("#dlg-ok");
+}
+
+test("Restart, safe mode and factory reset ask first; Cancel and Esc send nothing", async () => {
+    await open();
+    await page.click("#rr-restart");
+    await dialog("Restart the gateway?");
+    await page.click("#dlg-no");
+    await page.click("#rr-safe");
+    await dialog("Restart into safe mode?");
+    await page.keyboard.press("Escape");
+    await page.locator("#dlg[open]").waitFor({ state: "detached" });
+    assert.deepEqual(writes(), [], "Cancel and Esc send nothing");
+
+    await page.click("#rr-restart");
+    await (await dialog("Restart the gateway?")).click();
+    await page.locator("#rr-msg").getByText("Restarting…").waitFor();
+    await page.click("#rr-safe");
+    await (await dialog("Restart into safe mode?")).click();
+    await page.locator("#rr-msg").getByText("Restarting into safe mode…").waitFor();
+
+    // the factory reset needs the word ERASE
+    await page.click("#rr-reset");
+    const ok = await dialog("Do a factory reset of the gateway?");
+    assert.equal(await ok.isDisabled(), true);
+    await page.fill("#dlg-i", "erase");
+    assert.equal(await ok.isDisabled(), true, "the word is case sensitive");
+    await page.fill("#dlg-i", "ERASE");
+    assert.equal(await ok.isDisabled(), false);
+    await ok.click();
+    await page.locator("#rr-msg").getByText(/^Erased: the gateway restarts in commissioning mode/).waitFor();
+    assert.deepEqual(writes(), ["POST /api/restart", "POST /api/restart?safe=1", "POST /api/factory-reset?confirm=1"]);
+});
+
+test("a DO button asks one time, then sends {do, on}", async () => {
+    await open();
+    // fixture: DO 1 has a local rule, DO 2 is on, DO 3 is a pulse DO, DO 4 is off
+    const on4 = page.locator('#st-io button[data-do="4"]');
+    await on4.waitFor();
+    assert.equal(await page.locator('#st-io button[data-do="1"]').count(), 0, "no button for a DO with a rule");
+    assert.equal(await on4.textContent(), "Turn on");
+    await on4.click();
+    await dialog("Turn on DO 4?");
+    await page.click("#dlg-no");
+    assert.deepEqual(writes(), []);
+    await on4.click();
+    await (await dialog("Turn on DO 4?")).click();
+    await page.locator("#st-io").getByText("DO 4 is on.").waitFor();
+    // the second change does not ask again
+    await page.click('#st-io button[data-do="2"]');
+    await page.locator("#st-io").getByText("DO 2 is off.").waitFor();
+    assert.equal(await page.locator("#dlg[open]").count(), 0);
+    const bodies = mock.requests.filter((r) => r.path === "/api/do").map((r) => JSON.parse(r.body));
+    assert.deepEqual(bodies, [{ do: 4, on: true }, { do: 2, on: false }]);
+});
+
+test("card format, access point stop and core dump erase ask first", async () => {
+    const st = fixture("GET /api/status");
+    st.card = { state: "mounted", name: "SD16G", size_mb: 15193, fat: "FAT32", cluster: 32768, free_mb: 15000 };
+    st.ap = { ...st.ap, running: true, security: "wpa2", key: "web_password", clients: 1, left_s: 600 };
+    st.core_dump = { present: true, state: "valid", size: 65536 };
+    await open();
+    mock.answer("GET /api/status", st);
+    await page.reload();
+    await page.locator("#ap-stop").waitFor();
+
+    await page.click("#sd-fmt");
+    const ok = await dialog("Format the microSD card?");
+    assert.equal(await ok.isDisabled(), true);
+    await page.fill("#dlg-i", "FORMAT");
+    await ok.click();
+    await page.locator("#sd-msg").getByText("Format started").waitFor();
+
+    await page.click("#ap-stop");
+    await (await dialog("Close the access point?")).click();
+    await page.locator("#ap-msg").getByText("The access point stops in a few seconds.").waitFor();
+
+    await page.locator("#cd-del").waitFor();
+    await page.click("#cd-del");
+    await (await dialog("Erase the core dump?")).click();
+    await page.locator("#cd-msg").getByText("Erased.").waitFor();
+    assert.deepEqual(writes(), ["POST /api/card/format?confirm=1", "POST /api/ap/stop", "DELETE /api/coredump"]);
+});
+
+test("rebirth, identify, time and the Modbus test read send their requests", async () => {
+    await open();
+    await page.click("#rebirth");
+    await page.locator("#rb-msg").getByText("NBIRTH and every DBIRTH requested.").waitFor();
+    await page.click("#ident");
+    await page.locator("#id-msg").getByText(/The LED blinks/).waitFor();
+    assert.equal(await page.isDisabled("#ident"), true, "no second identify while one runs");
+    await page.click("#settime");
+    await page.locator("#tm-msg").getByText("Time set.").waitFor();
+    // the Modbus test read is a card of the Configuration tab
+    await tab("config");
+    await page.click("#cc-open");
+    await page.fill("#mb-unit", "1");
+    await page.selectOption("#mb-area", "input");
+    await page.fill("#mb-addr", "4");
+    await page.fill("#mb-count", "2");
+    await page.click("#mb-read");
+    await page.locator("#mb-msg").getByText("Unit 1, input 4: 100 101").waitFor();
+    const read = mock.requests.find((r) => r.path === "/api/modbus/read");
+    assert.deepEqual(JSON.parse(read.body), { unit: 1, area: "input", address: 4, count: 2 });
+    assert.deepEqual(writes(), ["POST /api/rebirth", "POST /api/identify", "POST /api/time", "POST /api/modbus/read"]);
+});
+
+test("the Status tab escapes the values of the network table", async () => {
+    const st = fixture("GET /api/status");
+    const bad = '<img src=x onerror="window.__xss=1">';
+    st.network.interfaces[0] = { ...st.network.interfaces[0], name: bad, ipv4: bad, ipv6: [bad] };
+    await open();
+    mock.answer("GET /api/status", st);
+    await page.reload();
+    await page.locator("#st-net").getByText(bad).first().waitFor();
+    assert.equal(await page.locator("#st-net img").count(), 0);
+    assert.equal(await page.evaluate(() => window.__xss), undefined);
+});
+
+test("a new web password needs the same value two times (#194)", async () => {
+    await open();
+    await tab("config");
+    await page.fill('[data-p="web.password"]', "new-password-1");
+    await page.locator("#pw2-f").waitFor();
+    await page.fill("#i-pw2", "new-password-2");
+    await page.click("#b-save");
+    await page.locator("#i-pw2 + .ferr").waitFor();
+    assert.deepEqual(writes(), [], "no save with two different values");
+
+    await page.fill("#i-pw2", "new-password-1");
+    await page.click("#b-save");
+    await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
+    assert.equal(JSON.parse(mock.requests.at(-1).body).web.password, "new-password-1");
+    assert.deepEqual(mock.state.secrets.sort(), ["mqtt", "web", "wifi"]);
+});
+
+test("a save that removes the web password or turns off the web UI asks first (#194)", async () => {
+    await open();
+    await tab("config");
+    await page.fill('[data-p="web.password"]', "");
+    await page.click("#b-save");
+    await dialog("Remove the web password?");
+    await page.click("#dlg-no");
+    assert.deepEqual(writes(), []);
+    await page.click("#b-save");
+    await (await dialog("Remove the web password?")).click();
+    await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
+    assert.deepEqual(mock.state.secrets.sort(), ["mqtt", "wifi"], "the web password is removed");
+
+    await page.reload();
+    await page.locator("#tab-status").waitFor();
+    await tab("config");
+    await page.uncheck('[data-p="web.enabled"]');
+    await page.click("#b-save");
+    await dialog("Turn off the web interface?");
+    await page.keyboard.press("Escape");
+    assert.deepEqual(writes(), ["PUT /api/config"], "Esc sends nothing");
+    await page.click("#b-save");
+    await (await dialog("Turn off the web interface?")).click();
+    await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
+    assert.equal(JSON.parse(mock.requests.at(-1).body).web.enabled, false);
+});
+
+test("add and remove a device, a tag and a device type; the result is valid", async () => {
+    await open();
+    await tab("config");
+    await page.click("#add-dev");
+    await page.click('[data-add-tag="devices.0"]');
+    await page.click('[data-del-tag="devices.0|1"]');
+    // the card Device types is closed by default (#213): "Open all" opens it
+    await page.click("#cc-open");
+    await page.click("#add-dt");
+    assert.equal(await page.isDisabled('[data-del-dt="0"]'), true, "a type in use cannot go");
+    await tab("json");
+    let j = await rawJson();
+    assert.equal(j.devices.length, 3);
+    assert.deepEqual(j.devices[2], { name: "Dev3", unit_id: 3, poll_ms: 1000, offline_after: 3,
+        tags: [{ name: "Tag1", area: "holding", address: 0, type: "uint16" }] });
+    assert.deepEqual(j.devices[0].tags.map((t) => t.name), ["Voltage", "Status", "Serial", "Tag5"]);
+    assert.deepEqual(j.device_types.map((t) => t.name), ["PumpType", "Type2"]);
+
+    await tab("config");
+    await page.click('[data-del-dt="1"]');
+    await page.click('[data-del-dev="1"]');
+    await tab("json");
+    j = await rawJson();
+    assert.deepEqual(j.devices.map((d) => d.name), ["Meter1", "Dev3"]);
+    assert.deepEqual(j.device_types.map((t) => t.name), ["PumpType"]);
+    await page.click("#b-check");
+    await page.locator("#msg").getByText("The configuration is valid.").waitFor();
 });
 
 // Known gaps of #191 in index.html. Each test fails today: "todo" lets node --test report it

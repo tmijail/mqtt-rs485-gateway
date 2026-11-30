@@ -19,6 +19,33 @@ export const PAGE = join(ROOT, "idf/components/gw_web/www/index.html");
 export const FULL_CONFIG = join(HERE, "fixtures/config-full.json");
 const API = join(HERE, "fixtures/api.json");
 
+/**
+ * The answers of the writes that the page sends: [status, body or body(request body)]. The status
+ * and the body are the ones of the handler in idf/components/gw_web/gw_web.c (named after each
+ * route) and of docs/reference/rest-api.md. A key with a query matches only that query.
+ */
+const ACTIONS = {
+    "POST /api/restart": [202, { ok: true, restart: true }],                          // restart_post
+    "POST /api/restart?safe=1": [202, { ok: true, restart: true, safe_mode: true }],
+    "POST /api/factory-reset?confirm=1": [202, { ok: true, erased: true, restart: "commissioning" }],
+    "POST /api/identify": [202, { ok: true, identify_left_s: 10 }],                   // identify_post
+    "POST /api/rebirth": [202, { ok: true, rebirth: true }],                          // rebirth_post
+    "POST /api/ap/stop": [202, { ok: true, stopping: true }],                         // ap_stop_post
+    "POST /api/card/format?confirm=1": [202, { ok: true, started: true }],            // card_format_post
+    "DELETE /api/coredump": [200, { ok: true, erased: true }],                        // coredump_delete
+    "POST /api/time": [200, (b) => ({ ok: true, utc_ms: JSON.parse(b).utc_ms, source: "browser" })],
+    "POST /api/do": [200, (b) => { const q = JSON.parse(b); return { ok: true, do: q.do, on: q.on, state: q.on }; }],
+    "POST /api/modbus/read": [200, (b) => {                                           // modbus_read_post
+        const q = JSON.parse(b);
+        return { ok: true, unit: q.unit, area: q.area, address: q.address, count: q.count ?? 1,
+                 values: Array.from({ length: q.count ?? 1 }, (_, i) => 100 + i) };
+    }],
+    "POST /api/log/level": [200, (b) => {                                             // log_level_post
+        const q = JSON.parse(b);
+        return q.reset ? { ok: true, reset: true } : { ok: true, tag: q.tag, level: q.level };
+    }],
+};
+
 /** The path of cfg_api: $GW_HOST_BUILD/cfg_api, by default build-host/ of the repository. */
 export function cfgApiPath() {
     return join(process.env.GW_HOST_BUILD || join(ROOT, "build-host"), "cfg_api");
@@ -48,7 +75,7 @@ export async function startMock(opts = {}) {
     const fixed = JSON.parse(readFileSync(API, "utf8"));
     delete fixed._comment;
     const over = {};
-    const requests = [];
+    const requests = [], unknown = [];
     const run = (cmd, text) => {
         const f = join(dir, `${cmd}.json`);
         writeFileSync(f, text);
@@ -100,7 +127,9 @@ export async function startMock(opts = {}) {
             }
             if (route in over) return send(over[route].status ?? 200, over[route].body);
             if (route in fixed) return send(200, fixed[route]);
-            if (req.method === "POST" || req.method === "DELETE") return send(200, { ok: true });
+            const act = ACTIONS[route + (url.search ? url.search : "")] ?? ACTIONS[route];
+            if (act) return send(act[0], typeof act[1] === "function" ? act[1](body) : act[1]);
+            unknown.push(`${req.method} ${url.pathname}${url.search}`);
             return send(404, { ok: false, error: `the mock has no ${route}` });
         });
     });
@@ -109,6 +138,8 @@ export async function startMock(opts = {}) {
     return {
         url: `http://127.0.0.1:${port}/`,
         requests,
+        /** Each request to a route that the mock does not know (it answered 404). */
+        unknown,
         state,
         /** Replace the answer of @p route ("GET /api/status") with @p body and @p status. */
         answer(route, body, status = 200) { over[route] = { status, body }; },

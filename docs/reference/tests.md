@@ -346,9 +346,15 @@ The test reads `index.html`, takes the source of each function and runs it in a 
 | Save and restart | The page sends the changed document, with the mask of each secret. After a load of the page again, the form shows the saved values |
 | The error at its field (#191) | The error of the validation shows below its field, and the field gets `aria-invalid`. The header of the card shows the number of errors. A closed card and a closed device row open. An error from the JSON tab gives a link to its field in the form |
 | The explainers (#190) | Each (?) button of the Status tab and of the Configuration tab has a text. A button opens its explainer, and Escape or a second button closes it |
+| Actions of the Status tab | Restart, safe mode, factory reset, the format of the card, the stop of the access point and the erase of the core dump open a dialog first. Cancel and Esc send nothing. The factory reset needs the word `ERASE`, and the format needs `FORMAT` |
+| DO buttons | A DO with a local rule has no button. The first change asks first, and the next changes do not ask. The page sends `{"do": n, "on": true\|false}` |
+| Other actions | Rebirth, identify, the time of the browser and the Modbus test read send their requests and show their results |
+| Escape of the Status tab | A name or an address of a network interface with HTML shows as text |
+| Web password (#194) | A new web password needs the same value in the second field. A save that removes the web password or turns off the web UI asks first |
+| Add and remove | A device, a tag and a device type. A device type in use cannot go. The validation of `gw_core` accepts the result |
 | The fixtures | The names of the devices and of the PEM files in the answers of the mock agree with the full configuration |
 
-Each test also fails when the page writes an error to the console or has an error that it does not catch.
+Each test also fails when the page writes an error to the console or has an error that it does not catch. It also fails when the page sends a request to a route that the mock does not know.
 
 ### Known gaps
 
@@ -369,9 +375,10 @@ The tests use a mock of the REST API on the host (`idf/test/web/mock_api.mjs`), 
 - The mock can give each state of the page in each test: a stored document, an error of the validation and a warning.
 - The E2E image (`ghcr.io/tmijail/gw-e2e`) has no Node.js and no Chromium.
 
-Three measures keep the mock in agreement with the firmware:
+These measures keep the mock in agreement with the firmware:
 
 - `GET /api/config` and `PUT /api/config` run `cfg_api` of the host build (`idf/test/host/cfg_api.c`). It uses the validation, the warnings, the split of the secrets and the export of `gw_core`. Thus the messages and the JSON paths of the errors are the messages and the paths of the firmware.
+- The writes of the actions (for example `POST /api/restart` or `POST /api/do`) get the status and the body of their handler in `gw_web.c`. A route that the mock does not know gets `404`, and the test fails.
 - The other answers come from `idf/test/web/fixtures/api.json`. The E2E scenario `web` compares each answer with the answer of the gateway in QEMU (refer to [web](e2e-scenarios.md#web)).
 - `cfg_api probe` makes sure that `fixtures/config-full.json` has each key that the parser accepts. It adds each string of `gw_config.c` to each object of the document, and it finds the keys that the parser does not refuse as unknown. The CTest test `check_webui_fixture` runs it.
 
