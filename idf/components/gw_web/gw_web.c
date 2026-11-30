@@ -2700,8 +2700,35 @@ static bool portal_take(httpd_req_t *req, esp_err_t *ret)
 
 /* ---------- / and /api/status ---------- */
 
-extern const char index_html_start[] asm("_binary_index_html_start");
-extern const char index_html_end[] asm("_binary_index_html_end");
+/* Issue #309: the image holds index.html compressed with gzip (target_add_binary_data, BINARY:
+ * no NUL appended), and the server sends it with Content-Encoding: gzip. Each browser that can
+ * show the page accepts gzip (RFC 9110 12.5.3: no Accept-Encoding = each coding is acceptable). */
+extern const char index_gz_start[] asm("_binary_index_html_gz_start");
+extern const char index_gz_end[] asm("_binary_index_html_gz_end");
+
+/* The ETag of the page: the first 16 hex digits of the SHA-256 of the compressed page, in
+ * double quotes. gw_web_start() sets it before the server starts; then it does not change. */
+static char s_index_etag[1 + 16 + 1 + 1];
+
+static void index_etag_init(void)
+{
+    uint8_t h[GW_SHA256_LEN];
+    gw_sha256(index_gz_start, (uintptr_t)index_gz_end - (uintptr_t)index_gz_start, h);
+    snprintf(s_index_etag, sizeof(s_index_etag), "\"%02x%02x%02x%02x%02x%02x%02x%02x\"", h[0],
+             h[1], h[2], h[3], h[4], h[5], h[6], h[7]);
+}
+
+/* #309: true when If-None-Match of @req names the ETag of the page */
+static bool index_not_modified(httpd_req_t *req)
+{
+    char inm[160];
+    size_t len = httpd_req_get_hdr_value_len(req, "If-None-Match");
+    if (len == 0 || len >= sizeof(inm) ||
+        httpd_req_get_hdr_value_str(req, "If-None-Match", inm, sizeof(inm)) != ESP_OK) {
+        return false;   /* absent, or too long for a list of a few tags: the full page */
+    }
+    return gw_auth_etag_match(inm, s_index_etag);
+}
 
 static esp_err_t index_get(httpd_req_t *req)
 {
@@ -2718,10 +2745,23 @@ static esp_err_t index_get(httpd_req_t *req)
     if (!authorized(req)) {
         return ESP_OK;
     }
+    /* #309: the page is static and holds no secret, so the browser can keep a copy. no-cache
+     * makes it ask again at each load: the authorization check above runs each time, and
+     * after a firmware update the ETag changes and the browser gets the new page */
+    if (index_not_modified(req)) {
+        /* RFC 9110 8.6: a 304 must not have a Content-Length other than the length of the 200.
+         * httpd_resp_send() always sends "Content-Length: 0", so the answer is written here */
+        char r[128];
+        int n = snprintf(r, sizeof(r), "HTTP/1.1 304 Not Modified\r\nETag: %s\r\n"
+                         "Cache-Control: no-cache\r\n\r\n", s_index_etag);
+        return httpd_send(req, r, (size_t)n) == n ? ESP_OK : ESP_FAIL;
+    }
+    httpd_resp_set_hdr(req, "Cache-Control", "no-cache");
+    httpd_resp_set_hdr(req, "ETag", s_index_etag);
     httpd_resp_set_type(req, "text/html; charset=utf-8");
-    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-    /* EMBED_TXTFILES appends a NUL */
-    return httpd_resp_send(req, index_html_start, embedded_len(index_html_start, index_html_end));
+    httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
+    return httpd_resp_send(req, index_gz_start,
+                           (ssize_t)((uintptr_t)index_gz_end - (uintptr_t)index_gz_start));
 }
 
 static gw_tag_value_t s_vals[GW_MAX_TAGS_PER_DEVICE];   /* server task only */
@@ -3180,6 +3220,7 @@ esp_err_t gw_web_start(const gw_web_ctx_t *ctx)
         memset(&sec, 0, sizeof(sec));
     }
     atomic_store(&s_pw_set, s_hash[0] != '\0');
+    index_etag_init();
     const esp_timer_create_args_t ct = {.callback = claim_expired, .name = "claim_window"};
     ESP_RETURN_ON_ERROR(esp_timer_create(&ct, &s_claim_timer), TAG, "claim timer");
 

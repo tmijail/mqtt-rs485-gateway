@@ -403,7 +403,9 @@ static void seeds_web_text(void)
     seed_str("wpa", 7, "a good passphrase");
     seed_str("pem", 8, "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
                        "-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----\n");
-    seed_str("file", 9, "ca.pem");
+    const char etag[] = "\"0000\", W/\"0123456789abcdef\"\0\"0123456789abcdef\"";
+    seed1("etag", 9, etag, sizeof(etag) - 1);
+    seed_str("file", 10, "ca.pem");
 }
 
 /* ---- the flash, the RTC memory and an image ---- */

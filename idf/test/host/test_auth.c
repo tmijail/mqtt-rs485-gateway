@@ -143,6 +143,33 @@ static void test_basic_auth_header(void)
 
 /* Issue #100: state-changing requests need the custom header and, from a browser, the same
  * origin as the Host header. */
+/* #309: If-None-Match of GET / (RFC 9110 13.1.2, weak comparison) */
+static void test_etag_match(void)
+{
+    const char *e = "\"0123abcd\"";
+    TEST_ASSERT_TRUE(gw_auth_etag_match("\"0123abcd\"", e));
+    TEST_ASSERT_TRUE(gw_auth_etag_match("W/\"0123abcd\"", e));
+    TEST_ASSERT_TRUE(gw_auth_etag_match("\"old\", W/\"0123abcd\"", e));
+    TEST_ASSERT_TRUE(gw_auth_etag_match(" \"x\" ,, \"0123abcd\" , ", e));
+    TEST_ASSERT_TRUE(gw_auth_etag_match("*", e));
+    TEST_ASSERT_TRUE(gw_auth_etag_match(" * ", e));
+    /* another tag, or the tag without its quotes or as a part of a tag */
+    TEST_ASSERT_FALSE(gw_auth_etag_match("\"old\"", e));
+    TEST_ASSERT_FALSE(gw_auth_etag_match("0123abcd", e));
+    TEST_ASSERT_FALSE(gw_auth_etag_match("\"0123abcd0\"", e));
+    TEST_ASSERT_FALSE(gw_auth_etag_match("\"x0123abcd\"", e));
+    TEST_ASSERT_FALSE(gw_auth_etag_match("w/\"0123abcd\"", e));
+    /* absent or malformed: the full page */
+    TEST_ASSERT_FALSE(gw_auth_etag_match(NULL, e));
+    TEST_ASSERT_FALSE(gw_auth_etag_match("", e));
+    TEST_ASSERT_FALSE(gw_auth_etag_match("*, \"0123abcd\"", e));
+    TEST_ASSERT_FALSE(gw_auth_etag_match("\"0123abcd", e));
+    TEST_ASSERT_FALSE(gw_auth_etag_match("\"0123abcd\"x", e));
+    TEST_ASSERT_FALSE(gw_auth_etag_match("\"0123abcd\" \"old\"", e));
+    TEST_ASSERT_FALSE(gw_auth_etag_match("\"0123abcd\"", NULL));
+    TEST_ASSERT_FALSE(gw_auth_etag_match("\"0123abcd\"", "0123abcd"));
+}
+
 static void test_csrf_check(void)
 {
     const char *xrw = "XMLHttpRequest";
@@ -235,5 +262,6 @@ int main(void)
     RUN_TEST(test_password_hash_roundtrip);
     RUN_TEST(test_basic_auth_header);
     RUN_TEST(test_csrf_check);
+    RUN_TEST(test_etag_match);
     return UNITY_END();
 }

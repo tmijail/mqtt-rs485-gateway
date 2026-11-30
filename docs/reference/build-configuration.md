@@ -170,6 +170,23 @@ Each task stack on the ESP32-S3 also holds the save area of the coprocessors (th
 
 The two stacks come from the internal heap at the start. The change costs 1 536 B of internal RAM. The `stack` line of the shell command `status` does not give the IPC tasks. #129 measures them on the board.
 
+## The page of the web UI
+
+The source of the web UI is one file: `idf/components/gw_web/www/index.html`. ESLint and the web UI unit test read this file. The image does not hold this file as it is (#309):
+
+1. The build runs `idf/tools/web/gzip_page.py` with the Python of ESP-IDF.
+2. The script compresses the page with gzip, level 9, into `index.html.gz` in the build folder of `gw_web`.
+3. `target_add_binary_data()` puts the compressed file into the image.
+4. The web server sends the file with `Content-Encoding: gzip`.
+
+The script writes no file name and the time 0 in the gzip header. Thus two builds of the same commit with the same Python give the same image. The build does the step again only when `index.html` or the script changes.
+
+The answer to `GET /` has `Cache-Control: no-cache` and an `ETag`. The `ETag` is the start of the SHA-256 of the compressed page. The browser keeps a copy of the page, and asks the gateway at each load. The gateway examines the credential first. Then it sends `304` without a body when `If-None-Match` names the same `ETag`. A firmware update with a different page changes the `ETag`, thus the browser gets the new page. The page holds no secret.
+
+The gateway sends the page with gzip also when the request has no `Accept-Encoding` header. RFC 9110 permits this. All browsers that can show the page accept gzip.
+
+The two other pages, `claim.html` and `portal.html`, stay without compression. They are small. The captive portal also changes `portal.html` before it sends it.
+
 ## The size of the image
 
 CI runs `idf.py size` in the job `firmware`, and puts the output in `size.txt` of the artifact `firmware-esp32s3`. The job also runs `make_manifest.py`, which fails when the image is larger than its slot (#279). The documentation does not record the values, because each change of the code changes them. A 4 MB OTA slot (`ota_0`, `ota_1`) is the limit of the image.
