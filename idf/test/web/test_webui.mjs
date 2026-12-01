@@ -311,6 +311,7 @@ test("an error sent from the JSON tab links to its field in the form (#191)", as
     await page.click("#b-check");
     // q10 of the decisions of #310: the bar has the style of the form, with the card and the field
     await page.locator("#msg").getByText(/^1 error: RS485 · /).waitFor();
+    assert.match(await page.textContent("#msg"), /: Value 5 out of range/, "the bar also gives the message");
     await page.locator("#msg a").getByText("Show in the form").click();
     assert.equal(await page.isVisible("#tab-config"), true);
     await page.locator('[data-p="rs485.baud"] + .ferr').waitFor();
@@ -729,7 +730,8 @@ test("a list shows a value that the parser refuses as (invalid value), and keeps
     await tab("config");
     await page.click("#b-check");
     await page.locator(`${sel} + .ferr`).waitFor();
-    await page.selectOption(sel, "5");
+    // the option "(invalid value)" has the stored value too: select the item of the list by its text
+    await page.selectOption(sel, { label: "5" });
     await page.click("#b-check");
     await page.locator("#msg").getByText("The configuration is valid.").waitFor();
     await tab("json");
@@ -822,10 +824,105 @@ test("an invalid device type and invalid Local I/O values stay until a selection
     assert.equal(k.local_io.do_failsafe[1], 5);
     // a selection writes the item of the list
     await tab("config");
-    await page.selectOption('#lio-do tr[data-i="0"] [data-lio="rule"]', "1");
+    await page.selectOption('#lio-do tr[data-i="0"] [data-lio="rule"]', { label: "DI 1" });
     await page.selectOption('#lio-do tr[data-i="1"] [data-lio="safe"]', "off");
     await tab("json");
     k = await rawJson();
     assert.equal(k.local_io.rules[0].di, 1);
     assert.equal(k.local_io.do_failsafe[1], "off");
+});
+
+// The second review of PR #318
+test("an error from the JSON tab names the field of the document that was sent", async () => {
+    await open();
+    await tab("config");   // the form has Meter1 and Pump1
+    await tab("json");
+    const j = await rawJson();
+    j.devices.splice(0, 1);
+    j.devices[0].unit_id = 300;
+    await page.fill("#raw", JSON.stringify(j, null, 2));
+    await page.click("#b-check");
+    await page.locator("#msg").getByText(/^1 error: Pump1 · Unit ID: Value 300 out of range/).waitFor();
+});
+
+test("a view of the form changes no value of Local I/O alone", async () => {
+    await open();
+    let sent;
+    await editJson((j) => {
+        j.local_io.di[1] = { invert: "yes", debounce_ms: "20" };
+        j.local_io.rules = [{ di: 2, do: 1, mode: "invert" }, { di: 3, do: 1 }];
+        j.local_io.fast_counters = [{ di: 3, glitch_ns: 1000 }, { di: 3, glitch_ns: 500 }];
+        sent = structuredClone(j);
+    });
+    await tab("json");
+    assert.deepEqual(await rawJson(), sent);
+});
+
+test("the poll of an action runs after the poll in progress", async () => {
+    let n = 0, hold = null;
+    await open(undefined, async (p) => {
+        await p.clock.install();
+        await p.route("**/api/status", async (r) => {
+            n++;
+            if (hold) await hold.p;
+            await r.continue();
+        });
+    });
+    const on4 = page.locator('#st-io button[data-do="4"]');
+    await on4.waitFor();
+    // stop the clock: no poll of the interval can come while the test waits
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 50));
+    hold = deferred();
+    await page.clock.runFor(2000);
+    await until(() => n === 2, "a poll that waits");
+    await on4.click();
+    await (await dialog("Turn on DO 4?")).click();
+    await waitRequest("POST", "/api/do");
+    const h = hold;
+    hold = null;
+    h.release();
+    // no step of the clock: the poll of the action follows the answer
+    await until(() => n >= 3, "the poll of the action");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("the summary of a closed card shows an invalid value of a list", async () => {
+    await open();
+    await editJson((j) => { j.sparkplug.naming = "UMH"; });
+    await page.click('.card.cc[data-cc="spb"] > h2.ch > button.coll');
+    await waitText('.card.cc[data-cc="spb"] > h2.ch > .tsum', /naming UMH/);
+});
+
+test("an error of a list item without a field shows at the list with its path", async () => {
+    await open();
+    await validateWith((j) => { j.devices[1] = "x"; });
+    const e = page.locator('[data-perr="devices"] + .ferr');
+    await e.waitFor();
+    assert.match(await e.textContent(), /^devices\[1\]: expected a JSON object/);
+});
+
+test("an empty glitch filter removes the key of the fast counter", async () => {
+    await open();
+    await editJson((j) => { j.local_io.fast_counters = [{ di: 3, glitch_ns: 500 }]; });
+    await page.fill('#lio-di tr[data-i="2"] [data-lio="gl"]', "");
+    await tab("json");
+    assert.deepEqual((await rawJson()).local_io.fast_counters, [{ di: 3 }]);
+});
+
+test("a save waits for its answer also after 30 s", async () => {
+    const hold = deferred();
+    await open(undefined, async (p) => {
+        await p.clock.install();
+        await p.route("**/api/config", async (r) => {
+            if (r.request().method() === "PUT") await hold.p;
+            await r.continue();
+        });
+    });
+    await tab("config");
+    await page.click("#b-save");
+    await waitRequest("GET", "/api/config");
+    await page.clock.runFor(40000);
+    hold.release();
+    await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
 });

@@ -368,12 +368,13 @@ const NAMING=["sparkplug","umh"];
 const PROTO=["3.1.1","5"];
 const ROLE=["backup","primary"];
 const LEVEL=["error","warning","info","debug"];
-/* A request that gets no full answer in API_MS ends with status 0: a half-open connection must not
-   stop the poll of the Status tab (it starts a new poll only after the answer, q2 of #310) */
+/* A read (GET) that gets no full answer in API_MS ends with status 0: a half-open connection must not
+   stop the poll of the Status tab (it starts a new poll only after the answer, q2 of #310). A write
+   has no time limit: a save of a large configuration can take longer, and its answer counts */
 const API_MS=30000;
 async function api(method,path,body){
  const h={"X-Requested-With":"gateway"};if(body)h["Content-Type"]="application/json";
- const c=new AbortController(),t=setTimeout(()=>c.abort(),API_MS);
+ const c=new AbortController(),t=method==="GET"?setTimeout(()=>c.abort(),API_MS):0;
  try{
   let r;
   try{r=await fetch(path,{method,headers:h,body,cache:"no-store",signal:c.signal})}
@@ -489,7 +490,7 @@ const inv191=el=>!!el.selectedOptions[0]?.hasAttribute("data-inv");
 function selOpts(v,opts,def){
  const o=opts.map(x=>[x,def!=null&&x===def?`${x} (default)`:x]),bad=v!=null&&!opts.includes(v);
  const s=v!=null?v:def;
- return (bad?invOpt(""):"")+o.map(([x,t])=>`<option value="${esc(x)}" ${!bad&&x===s?"selected":""}>${esc(t)}</option>`).join("");
+ return (bad?invOpt(String(v)):"")+o.map(([x,t])=>`<option value="${esc(x)}" ${!bad&&x===s?"selected":""}>${esc(t)}</option>`).join("");
 }
 /* #250: for a "sel", optional is the default value of an optional key (refer to selOpts).
    #170: x = {ml: maxlength (the byte limits of gw_config.h), help: a key of HELP (#190: the
@@ -777,7 +778,7 @@ function lioEff(){const l=lioDoc(),di=lioArr(l,"di"),fs=lioArr(l,"do_failsafe"),
  const bz=l.buzzer&&typeof l.buzzer==="object"?l.buzzer:{};m.alarms=lioArr(bz,"alarms");return m}
 /* a value that is not an option (ok(v) false, when given) shows as "(invalid value)" (invOpt) */
 const lioOpt=(v,opts,ok)=>{const bad=ok?!ok(v):!opts.some(([x])=>String(x)===String(v));
- return (bad?invOpt(""):"")+opts.map(([x,t])=>`<option value="${esc(x)}"${!bad&&String(x)===String(v)?" selected":""}>${esc(t)}</option>`).join("")};
+ return (bad?invOpt(String(v)):"")+opts.map(([x,t])=>`<option value="${esc(x)}"${!bad&&String(x)===String(v)?" selected":""}>${esc(t)}</option>`).join("")};
 const lioTh=(l,h,c)=>`<th${c?' class="chk"':""}><span class="lbl">${l}${qi(h,l)}</span></th>`;
 function renderLio(){
  const m=lioEff();
@@ -799,7 +800,7 @@ function renderLio(){
   LIO_AL.map(([k,t])=>`<label class="cb"><input type="checkbox" data-lio-al="${k}"${m.alarms.includes(k)?" checked":""}> ${t}</label>`).join("")+`</div></fieldset>`+
   field("local_io.buzzer.alarm_after_s","Alarm after (s)","int",0,0,{help:"aafter"});
  lioUpd();
- readLio();   /* the data-perr of the list items (rules, fast counters, run hours); the document does not change */
+ const l=lioDoc();lioMarks(lioArr(l,"rules"),lioArr(l,"fast_counters"),lioArr(l,"run_hours"));
 }
 /* the cells that depend on another cell: Glitch filter (a fast counter), Mode (a rule) */
 function lioUpd(){
@@ -807,6 +808,16 @@ function lioUpd(){
  const fn=$("#lio-fastn");if(fn)fn.textContent=`Fast counters: ${n} of 4 (PCNT units)`;
  document.querySelectorAll("#lio-do tr[data-i]").forEach(r=>{const on=r.querySelector('[data-lio="rule"]').value!=="0",s=r.querySelector('[data-lio="mode"]');s.classList.toggle("hidden",!on);s.previousElementSibling.classList.toggle("hidden",on)});
 }
+const okDo=x=>x&&typeof x==="object"&&Number.isInteger(x.do)&&x.do>=1&&x.do<=8,okDi=x=>x&&typeof x==="object"&&Number.isInteger(x.di)&&x.di>=1&&x.di<=8;
+/* #191: the data-perr of the list items of Local I/O on the controls of their channel: a rule, a fast
+   counter and an item of run_hours (q4 of #310; the last item of a channel wins). It writes nothing */
+function lioMarks(ru,fc,rl){const q=(r,k)=>r.querySelector(`[data-lio="${k}"]`),dr=[...document.querySelectorAll("#lio-di tr[data-i]")],or=[...document.querySelectorAll("#lio-do tr[data-i]")];
+ or.forEach(r=>{q(r,"rule").removeAttribute("data-perr");q(r,"mode").removeAttribute("data-perr")});
+ ru.forEach((x,k)=>{if(okDo(x)){const r=or[x.do-1];q(r,"rule").dataset.perr=`local_io.rules.${k}`;q(r,"mode").dataset.perr=`local_io.rules.${k}.mode`}});
+ dr.forEach(r=>{q(r,"cnt").removeAttribute("data-perr");q(r,"gl").removeAttribute("data-perr")});
+ fc.forEach((x,k)=>{if(okDi(x)){const r=dr[x.di-1];q(r,"cnt").dataset.perr=k===4?"local_io.fast_counters":`local_io.fast_counters.${k}`;q(r,"gl").dataset.perr=`local_io.fast_counters.${k}.glitch_ns`}});
+ dr.concat(or).forEach(r=>q(r,"rh").removeAttribute("data-perr"));
+ rl.forEach((c,k)=>{const m=/^D([IO])\/([1-8])$/.exec(c),r=m&&(m[1]==="I"?dr:or)[m[2]-1];if(r)q(r,"rh").dataset.perr=`local_io.run_hours.${k}`})}
 function readLio(){
  if(!cfg||!$("#lio-di tr[data-i]"))return;
  const e=lioEff(),q=(r,k)=>r.querySelector(`[data-lio="${k}"]`),num=v=>v.trim()===""?undefined:Number(v);
@@ -814,31 +825,34 @@ function readLio(){
  const at=(k,i,fill)=>{const l=lio();if(!Array.isArray(l[k]))l[k]=[];while(l[k].length<=i)l[k].push(fill());return l[k]};
  const dr=[...document.querySelectorAll("#lio-di tr[data-i]")],or=[...document.querySelectorAll("#lio-do tr[data-i]")];
  /* q9 of the decisions of #310: an empty field is the default of the parser (debounce 20 ms, pulse
-   0, glitch filter 1000 ns). It adds no entry; on a key that the document has, it removes the key */
+   0, glitch filter 1000 ns). It adds no entry. On a key that the document has, it removes the key;
+   a pulse is an item of a list by position, so it becomes 0.
+   The form never changes a value alone: a field that still shows the stored value gives that value
+   ("20" as a text, a number that is not valid, "yes" for invert) */
  const l0=lioDoc(),di0=lioArr(l0,"di"),pu0=lioArr(l0,"do_pulse_ms"),hasDeb=i=>!!di0[i]&&typeof di0[i]==="object"&&"debounce_ms" in di0[i];
- const u={di:dr.map((r,i)=>({invert:q(r,"inv").checked,deb:num(q(r,"deb").value)??(hasDeb(i)?undefined:LIO_DEF.deb),fast:q(r,"cnt").value==="fast",glitch:num(q(r,"gl").value)??LIO_DEF.glitch,rh:q(r,"rh").checked})),
+ const nv=(el,stored,empty)=>el.value===String(stored)?stored:num(el.value)??empty;
+ const u={di:dr.map((r,i)=>{const x=e.di[i],c=q(r,"inv").checked;
+   return {invert:c===!!x.invert?x.invert:c,deb:nv(q(r,"deb"),x.deb,hasDeb(i)?undefined:LIO_DEF.deb),fast:q(r,"cnt").value==="fast",glitch:nv(q(r,"gl"),x.glitch,undefined),rh:q(r,"rh").checked}}),
   dout:or.map((r,i)=>{const x=e.dout[i],sv=(k,f=v=>v)=>inv191(q(r,k))?x[k]:f(q(r,k).value);
-   return {safe:sv("safe"),pulse:num(q(r,"pulse").value)??(pu0[i]===undefined?LIO_DEF.pulse:undefined),rule:sv("rule",Number),mode:sv("mode"),rh:q(r,"rh").checked}})};
+   return {safe:sv("safe"),pulse:nv(q(r,"pulse"),x.pulse,pu0[i]===undefined?LIO_DEF.pulse:undefined),rule:sv("rule",Number),mode:sv("mode"),rh:q(r,"rh").checked}})};
  u.di.forEach((d,i)=>{const x=e.di[i];if(d.invert===x.invert&&d.deb===x.deb)return;const a=at("di",i,()=>({}));if(!a[i]||typeof a[i]!=="object")a[i]={};
   if(d.invert!==x.invert)a[i].invert=d.invert;if(d.deb!==x.deb){if(d.deb===undefined)delete a[i].debounce_ms;else a[i].debounce_ms=d.deb}});
  u.dout.forEach((d,i)=>{const x=e.dout[i];if(d.safe!==x.safe)at("do_failsafe",i,()=>"off")[i]=d.safe;if(d.pulse!==x.pulse)at("do_pulse_ms",i,()=>0)[i]=d.pulse===undefined?0:d.pulse});
  /* a list of objects (rules, fast_counters) or of strings: the entries that stay keep their place */
  const list=(k,keep,add)=>{const l=lioDoc(),o=lioArr(l,k),r=[];o.forEach(x=>{const y=keep(x);if(y!==null)r.push(y)});add(r);
   if(JSON.stringify(r)!==JSON.stringify(o)){if(r.length||o.length)lio()[k]=r;if(!r.length)delete lio()[k]}return JSON.stringify(r)===JSON.stringify(o)?o:r};
- const okDo=x=>x&&typeof x==="object"&&Number.isInteger(x.do)&&x.do>=1&&x.do<=8,okDi=x=>x&&typeof x==="object"&&Number.isInteger(x.di)&&x.di>=1&&x.di<=8;
- const ru=list("rules",x=>{if(!okDo(x))return x;const d=u.dout[x.do-1];if(!d.rule)return null;return d.rule===x.di&&d.mode===(x.mode??"follow")?x:Object.assign({},x,{di:d.rule,mode:d.mode})},
+ /* the controls of a channel show its first rule or fast counter (lioEff): a second one stays as it is */
+ const first=k=>{const s=new Set();return x=>!s.has(x[k])&&!!s.add(x[k])},fDo=first("do"),fDi=first("di");
+ const ru=list("rules",x=>{if(!okDo(x)||!fDo(x))return x;const d=u.dout[x.do-1];if(!d.rule)return null;return d.rule===x.di&&d.mode===(x.mode??"follow")?x:Object.assign({},x,{di:d.rule,mode:d.mode})},
   r=>u.dout.forEach((d,i)=>{if(d.rule&&!r.some(x=>okDo(x)&&x.do===i+1))r.push({di:d.rule,do:i+1,mode:d.mode})}));
- or.forEach(r=>{q(r,"rule").removeAttribute("data-perr");q(r,"mode").removeAttribute("data-perr")});
- ru.forEach((x,k)=>{if(okDo(x)){const r=or[x.do-1];q(r,"rule").dataset.perr=`local_io.rules.${k}`;q(r,"mode").dataset.perr=`local_io.rules.${k}.mode`}});
- const fc=list("fast_counters",x=>{if(!okDi(x))return x;const d=u.di[x.di-1];if(!d.fast)return null;return d.glitch===(x.glitch_ns??LIO_DEF.glitch)?x:Object.assign({},x,{glitch_ns:d.glitch})},
-  r=>u.di.forEach((d,i)=>{if(d.fast&&!r.some(x=>okDi(x)&&x.di===i+1))r.push(d.glitch===LIO_DEF.glitch?{di:i+1}:{di:i+1,glitch_ns:d.glitch})}));
- dr.forEach(r=>{q(r,"cnt").removeAttribute("data-perr");q(r,"gl").removeAttribute("data-perr")});
- fc.forEach((x,k)=>{if(okDi(x)){const r=dr[x.di-1];q(r,"cnt").dataset.perr=k===4?"local_io.fast_counters":`local_io.fast_counters.${k}`;q(r,"gl").dataset.perr=`local_io.fast_counters.${k}.glitch_ns`}});
+ /* an empty glitch filter removes the key (q9) */
+ const fc=list("fast_counters",x=>{if(!okDi(x)||!fDi(x))return x;const d=u.di[x.di-1];if(!d.fast)return null;
+  if(d.glitch===undefined){if(!("glitch_ns" in x))return x;const y=Object.assign({},x);delete y.glitch_ns;return y}
+  return d.glitch===(x.glitch_ns??LIO_DEF.glitch)?x:Object.assign({},x,{glitch_ns:d.glitch})},
+  r=>u.di.forEach((d,i)=>{if(d.fast&&!r.some(x=>okDi(x)&&x.di===i+1))r.push(d.glitch===undefined||d.glitch===LIO_DEF.glitch?{di:i+1}:{di:i+1,glitch_ns:d.glitch})}));
  const ch=["DI","DO"].flatMap(g=>[...Array(8)].map((_,i)=>`${g}/${i+1}`)),on=c=>(c.startsWith("DI")?u.di:u.dout)[+c.slice(3)-1].rh;
  const rl=list("run_hours",x=>typeof x==="string"&&ch.includes(x)&&!on(x)?null:x,r=>ch.forEach(c=>{if(on(c)&&!r.includes(c))r.push(c)}));
- /* q4 of #310: each item of run_hours is the Run hours checkbox of its channel (the last item of a channel wins) */
- dr.concat(or).forEach(r=>q(r,"rh").removeAttribute("data-perr"));
- rl.forEach((c,k)=>{const m=/^D([IO])\/([1-8])$/.exec(c),r=m&&(m[1]==="I"?dr:or)[m[2]-1];if(r)q(r,"rh").dataset.perr=`local_io.run_hours.${k}`});
+ lioMarks(ru,fc,rl);
  const al=[...document.querySelectorAll("[data-lio-al]")].filter(c=>c.checked).map(c=>c.dataset.lioAl),ao=e.alarms,ar=ao.filter(x=>typeof x!=="string"||al.includes(x)||!LIO_AL.some(([k])=>k===x)).concat(al.filter(x=>!ao.includes(x)));
  if(JSON.stringify(ar)!==JSON.stringify(ao)){const l=lio();if(!l.buzzer||typeof l.buzzer!=="object")l.buzzer={};if(ar.length)l.buzzer.alarms=ar;else delete l.buzzer.alarms}
 }
@@ -1132,7 +1146,7 @@ function card191(path){const p=String(path||"").replace(/\[(\d+)\]/g,".$1").spli
   const c=e&&e.closest(".card.cc");if(c)return c.querySelector(":scope>h2.ch")}
  return null}
 /* the place of an error: [element, at its own field] */
-function at191(path){const e=fld191(path)||item191(path);if(e)return [e,true];const c=card191(path);return c?[c,false]:[null,false]}
+function at191(path){const e=fld191(path);if(e)return [e,true];const i=item191(path)||card191(path);return [i,false]}
 function bare191(m,path){m=String(m||"");if(path&&m.startsWith(path+": "))m=m.slice(path.length+2);return m.charAt(0).toUpperCase()+m.slice(1)}
 function clear191(){document.querySelectorAll(".ferr,.fwarn").forEach(e=>e.remove());
  document.querySelectorAll(".err,.wrn").forEach(e=>{e.classList.remove("err","wrn");e.removeAttribute("aria-invalid");e.removeAttribute("aria-describedby")});ccBadge()}
@@ -1156,8 +1170,6 @@ function where191(el){
  if(l.trim())w.push(l.trim());
  return w.join(" · ");
 }
-/* the form of the Configuration tab, made one time (an error from the JSON tab needs its fields) */
-function formReady(){if(!document.querySelector("#tab-config [data-p]")){pfx=null;renderForms()}}
 function goto191(el){if(typeof revealField==="function")revealField(el);el.scrollIntoView({block:"center"});el.focus({preventScroll:true})}
 function link191(t,fn){const a=document.createElement("a");a.href="#";a.textContent=t;a.onclick=e=>{e.preventDefault();fn()};return a}
 /* q1 of the decisions of #310: one write at a time. Validate and Save stay disabled from the click
@@ -1187,11 +1199,11 @@ async function put1(dry){
   }
  }else{
   /* q10: from the JSON tab, the form is made when it was not, and the bar has the style of the form */
-  if(!form&&j.path)formReady();
+  if(!form&&j.path){pfx=null;renderForms()}   /* the fields of the document that was sent */
   /* at its own field without the path; in the header of a card with the path */
   const txt=own=>own?bare191(j.error,j.path):String(j.error||""),[e,own]=j.path?at191(j.path):[null,false];
   if(e&&form){note191(e,txt(own),"err");msg(`1 error: ${where191(e)} `,"bad");m.append(link191(own?"Go to the field":"Go to the card",()=>goto191(e)));goto191(e)}
-  else if(e){msg(`1 error: ${where191(e)} `,"bad");m.append(link191("Show in the form",()=>{show("config");clear191();const [f,o]=at191(j.path);if(f){note191(f,txt(o),"err");goto191(f)}}))}
+  else if(e){msg(`1 error: ${where191(e)}: ${txt(own)} `,"bad");m.append(link191("Show in the form",()=>{show("config");clear191();const [f,o]=at191(j.path);if(f){note191(f,txt(o),"err");goto191(f)}}))}
   else msg(`Error ${r.status}: ${j.error||"no answer"}`+(j.line?` (line ${j.line}, column ${j.column})`:""),"bad");
  }
  upd191();
@@ -1259,13 +1271,19 @@ $("#st-io").addEventListener("click",async e=>{const b=e.target.closest?e.target
  b.disabled=true;const r=await api("POST","/api/do",JSON.stringify({do:n,on}));
  doMsg=r.status===200?(p?`DO ${n} is on for ${grp(p)} ms, then off. The host gets the two states in the next NDATA messages.`:`DO ${n} is ${on?"on":"off"}. The host gets the new state in the next NDATA.`)
   :`<span class="bad">DO ${n} did not change (${r.status}): ${esc((r.json||{}).error||"no answer")}</span>`;
- poll()});
+ poll(true)});
 /* q2 of the decisions of #310: a poll starts only when the one before it has its answer (a slow
-   gateway gets no queue of requests) */
-let pollBusy=false;
-async function poll(){
- if(fwUp||pollBusy)return;   /* #215: during an upload the gateway does not answer the other requests */
- pollBusy=true;let r;try{r=await api("GET","/api/status")}finally{pollBusy=false}if(r.status!==200||!r.json)return;
+   gateway gets no queue of requests). The poll of an action (@again) then runs after it: the answer
+   in progress can be from before the action */
+let pollBusy=false,pollAgain=false;
+async function poll(again){
+ if(fwUp)return;   /* #215: during an upload the gateway does not answer the other requests */
+ if(pollBusy){pollAgain=pollAgain||again===true;return}
+ pollBusy=true;try{await poll1()}finally{pollBusy=false}
+ if(pollAgain){pollAgain=false;poll()}
+}
+async function poll1(){
+ const r=await api("GET","/api/status");if(r.status!==200||!r.json)return;
  const s=r.json,ban=$("#banner");st0=s;const sm=sm0=s.safe_mode||{};
  $("#node").textContent=s.sparkplug?`${s.sparkplug.group_id} / ${s.sparkplug.edge_node_id}`:"";
  hdr206(s.gateway||{},$("#node").textContent);
@@ -1402,7 +1420,7 @@ $("#mb-read").onclick=async()=>{const q={unit:Number($("#mb-unit").value),area:$
  if(r.status===200&&j.ok){m.textContent=`Unit ${j.unit}, ${j.area} ${j.address}: ${j.values.join(" ")}`+("value" in j?` = ${"value_text" in j?j.value_text:JSON.stringify(j.value)} (${j.type}, ${j.word_order})`:"");m.className="ok"}
  else{m.textContent=`Error ${r.status}: ${j.error||"no answer"}`;m.className="bad"}};
 $("#cd-del").onclick=async()=>{if(!await ask({title:"Erase the core dump?",action:"Erase the core dump",danger:true,html:"<p>The gateway erases the dump from the flash. You cannot download it again. Download it first.</p>"}))return;const r=await api("DELETE","/api/coredump"),m=$("#cd-msg");m.textContent=r.status===200?"Erased.":`Not erased (${r.status}): ${(r.json||{}).error||""}`;m.className=r.status===200?"ok":"bad"};
-$("#settime").onclick=async()=>{const r=await api("POST","/api/time",JSON.stringify({utc_ms:Date.now()})),m=$("#tm-msg");m.textContent=r.status===200?"Time set.":`Time not set (${r.status}): ${(r.json||{}).error||""}`;m.className=r.status===200?"ok":"bad";poll()};
+$("#settime").onclick=async()=>{const r=await api("POST","/api/time",JSON.stringify({utc_ms:Date.now()})),m=$("#tm-msg");m.textContent=r.status===200?"Time set.":`Time not set (${r.status}): ${(r.json||{}).error||""}`;m.className=r.status===200?"ok":"bad";poll(true)};
 $("#rebirth").onclick=async()=>{const r=await api("POST","/api/rebirth"),m=$("#rb-msg");m.textContent=r.status===202?"NBIRTH and every DBIRTH requested.":`No rebirth (${r.status}): ${(r.json||{}).error||""}`;m.className=r.status===202?"ok":"bad"};
 $("#sd-rst").onclick=async()=>{if(!await ask(RST))return;const r=await api("POST","/api/restart");sdmsg(r.status===202?"Restarting…":`Not restarted (${r.status}): ${(r.json||{}).error||""}`,r.status===202?"":"bad")};
 // #192 #193: one <dialog> for every confirmation, in place of the dialogs of the browser. o = {title (the
@@ -1473,7 +1491,7 @@ $("#fw-go").onclick=async()=>{fwref();const sha=fwShaRead();
    html:`<p>This page uploads the image into ${esc(slot)}. The gateway verifies it, then restarts into it. The MQTT hosts get the NDEATH.</p>${trial}`}))fwUpload(f,sha,false)}};
 async function fwDownload(u,sha,force){const b={url:u};if(sha)b.sha256=sha;if(force)b.force=true;
  const r=await api("POST","/api/firmware",JSON.stringify(b)),er=(r.json||{}).error||"";
- if(r.status===202){fwPend={url:u,sha};fwmsg("Download started: the gateway restarts at the end.","ok");poll()}
+ if(r.status===202){fwPend={url:u,sha};fwmsg("Download started: the gateway restarts at the end.","ok");poll(true)}
  else if(er.startsWith('"sha256"')){fwShaErr(cap1(er.replace(/^"sha256": /,"")));fwmsg("Not started: correct the SHA-256.","bad")}
  else fwmsg(`Not started (${r.status}): ${er}`,"bad")}
 /* #215: the upload with XMLHttpRequest, because fetch gives no progress of an upload */
@@ -1481,12 +1499,12 @@ function fwUpload(f,sha,force){fwref();fwShaErr("");fwmsg("");fwUp={name:f.name,
  const x=new XMLHttpRequest();x.open("POST","/api/firmware"+(force?"?force=1":""));
  x.setRequestHeader("Content-Type","application/octet-stream");x.setRequestHeader("X-Requested-With","gateway");if(sha)x.setRequestHeader("X-Image-SHA256",sha);
  x.upload.onprogress=e=>{if(!fwUp)return;fwUp.sent=e.loaded;if(e.lengthComputable)fwUp.total=e.total;fwRender()};
- x.onerror=x.ontimeout=async()=>{fwUp=null;fwRender();const w=(await api("GET","/api/firmware")).json;fwmsg("Upload interrupted"+(w&&w.detail?`: ${w.detail}`:"."),"bad");poll()};
+ x.onerror=x.ontimeout=async()=>{fwUp=null;fwRender();const w=(await api("GET","/api/firmware")).json;fwmsg("Upload interrupted"+(w&&w.detail?`: ${w.detail}`:"."),"bad");poll(true)};
  x.onload=()=>{fwUp=null;let j={};try{j=JSON.parse(x.responseText)||{}}catch(e){}const er=j.error||"";
   if(x.status===200)fwmsg("Image installed: restarting into the new version.","ok");
   else if(x.status===422)fwShaErr("The file has another SHA-256. Examine the file (or the URL) and the SHA-256.");
   else if(!(x.status===409&&fwref(er,f.name,"Install into recovery mode",(v,r)=>fwForce(`Install ${v} into recovery mode?`,"Install into recovery mode",f.name,v,r,()=>fwUpload(f,sha,true)))))fwmsg(`Refused (${x.status}): ${er}`,"bad");
-  fwRender();poll()};
+  fwRender();poll(true)};
  x.send(f)}
 async function fwother(force){const r=await api("POST","/api/firmware/other"+(force?"?force=1":"")),er=(r.json||{}).error||"";
  if(r.status===202)fwmsg("Restarting into the other slot…","ok");else if(!(r.status===409&&fwref(er,"the image of the other slot","Restart into recovery mode",(v,x)=>fwForce(`Restart into ${v} in recovery mode?`,"Restart into recovery mode",`${v} in ${(fwW||{}).other_slot||"the other slot"}`,v,x,()=>fwother(true)))))fwmsg(`Not restarted (${r.status}): ${er}`,"bad")}

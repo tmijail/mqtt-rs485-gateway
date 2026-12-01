@@ -346,20 +346,20 @@ The test reads `index.html`, takes the source of each function and runs it in a 
 | Save and restart | The page sends the changed document, with the mask of each secret. After a load of the page again, the form shows the saved values |
 | One write at a time | A double click on Validate or Save sends one request. The two buttons stay disabled until the answer |
 | Error at its field (#191) | The error of the validation shows below its field, and the field gets `aria-invalid`. The header of the card shows the number of errors. A closed card and a closed device row open. The bar names the card and the field, without the "?" of a (?) button |
-| Error of a list item | An item of `local_io.run_hours` shows its error at the Run hours checkbox of its channel. An item of a list with a group control (`local_io.buzzer.alarms`) shows it at the group. The form does not remove a duplicate item |
+| Error of a list item | An item of `local_io.run_hours` shows its error at the Run hours checkbox of its channel. Another item without a field of its own shows its error with its JSON path at the control of its list. The form does not remove a duplicate item |
 | Error without a control | An error without a control (a missing section, an unknown key, a DI out of range in `local_io.fast_counters`) shows with its JSON path in the header of its card. The card opens |
-| Error from the JSON tab | The bar names the card and the field, as in the form, with the link "Show in the form". The link also operates before a view of the Configuration tab |
+| Error from the JSON tab | The bar names the card and the field of the document that the page sent, as in the form, and gives the message. The link "Show in the form" also operates before a view of the Configuration tab |
 | Explainers (#190) | Each (?) button of the Status tab and of the Configuration tab has a text. The fields of a device that #190 names have a (?) button. The pointer, the keyboard focus and a click open an explainer. Escape, a click outside and a second button close it |
 | Actions of the Status tab | Restart, safe mode, factory reset, the format of the card, the stop of the access point and the erase of the core dump open a dialog first. Cancel and Esc send nothing. The factory reset needs the word `ERASE`, and the format needs `FORMAT`. The case and the spaces around the word do not count |
 | DO buttons | A DO with a local rule has no button. The first change asks first, and the next changes do not ask. The page sends `{"do": n, "on": true\|false}` |
 | Other actions | Rebirth, identify, the time of the browser and the Modbus test read send their requests and show their results |
-| Poll of the Status tab | The page sends a new `GET /api/status` only after the answer to the last one. A request without an answer ends after 30 s, and the next poll starts |
+| Poll of the Status tab | The page sends a new `GET /api/status` only after the answer to the last one. The poll after an action (for example a DO) runs when the poll in progress ends. A read without an answer ends after 30 s, and the next poll starts. A save has no time limit |
 | Escape of the Status tab | A name or an address of a network interface with HTML shows as text |
 | Web password (#194) | The second field shows only for a new web password, and the new password needs the same value in it. The error shows at the field and in the bar. A save that removes the web password or turns off the web UI asks first |
 | Add and remove | A device, a tag and a device type. A new item gets the first free name from 1 (`Dev1`, `Tag1`, `Type1`). A new device gets the lowest free unit (#289) and no key with its default value. A device type in use cannot go. The validation of `gw_core` accepts the result |
 | Import | A JSON file that is not an object is refused, and the editor does not change. An object goes into the editor and into the form |
-| Value that is not in a list (#167) | A select shows a value that the parser refuses as the option "(invalid value)": the lists of the form, the device type and the selects of Local I/O. The form keeps the stored value, also a number in place of a text. A selection of a list item writes that item |
-| Empty field of Local I/O | An empty field is the default of the parser. It adds no entry and gives no change. On a key that the document has, it removes the key |
+| Value that is not in a list (#167) | A select shows a value that the parser refuses as the option "(invalid value)": the lists of the form, the device type and the selects of Local I/O. The form keeps the stored value, also a number in place of a text, and the summary of a closed card shows it. A selection of a list item writes that item |
+| Local I/O | An empty field is the default of the parser. It adds no entry and gives no change. On a key that the document has (debounce, glitch filter), it removes the key. An empty pulse field writes 0, because `do_pulse_ms` is a list by position. A view of the form changes no stored value: a value as a text, a second rule or fast counter of one channel stays |
 | Phone width | At 390 px, no tab of the page scrolls to the side |
 | Fixtures | The names of the devices and of the PEM files in the answers of the mock agree with the full configuration |
 
@@ -371,7 +371,7 @@ The tests find a control with the attributes of the page: `data-p` (the key), `d
 
 The tests use a mock of the REST API on the host (`idf/test/web/mock_api.mjs`), not the gateway in QEMU. This is the decision of #310:
 
-- The tests run in the CI job `host-tests` on `ubuntu-24.04`, in some seconds. A test in QEMU needs a boot of the gateway for each state of the page.
+- The tests run in the CI job `webui` on `ubuntu-24.04`, in some seconds. A test in QEMU needs a boot of the gateway for each state of the page.
 - The mock can give each state of the page in each test: a stored document, an error of the validation and a warning.
 - The E2E image (`ghcr.io/tmijail/gw-e2e`) has no Node.js and no Chromium.
 
