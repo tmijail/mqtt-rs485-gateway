@@ -99,9 +99,9 @@ For the patterns of the beeps, refer to [The status signals](../reference/status
 
 ## Save the changes
 
-1. Click **Validate** in the bar at the bottom of the window.
-2. If the bar gives an error, click **Go to the field**. Read the error below the field, and correct the value.
-3. Click **Save and restart**. The page loads again after 15 s.
+1. Click **Save and restart** in the bar at the bottom of the window. The gateway validates the document first.
+2. If the bar gives an error, read the error below the field. Correct the value, and click **Save and restart** again.
+3. In the dialog, click **Save and restart**. The page loads again after 15 s.
 
 For example, a pulse DO with the safe state `on` gives the error "Not for a pulse DO. Use off or hold" below the field **Safe state**.
 

@@ -338,13 +338,13 @@ The test reads `index.html`, takes the source of each function and runs it in a 
 
 | Test | Pass criterion |
 |---|---|
-| Three tabs | Each tab shows its section. The Status tab has no save bar and no Export or Import. The JSON tab shows the loaded document |
+| Three tabs | Each tab shows its section. The Status tab has no save bar and no Export or Import. With no change, the Configuration tab has no save bar (#290). The JSON tab shows the loaded document |
 | Load | The fields show the values of the loaded document. Each secret shows the mask `********` |
 | A control for each key (#221) | Each key of the full configuration has a control in the Configuration tab, and the control shows the value of the key |
 | JSON tab and Configuration tab | A view of the form changes nothing in the document. A change in the form goes to the JSON tab, and a change in the JSON tab goes to the form. A JSON text that is not valid stays in the JSON tab |
-| Validate | The page sends a dry run (`?dry_run=1`) with the loaded document. Each warning shows at its field |
-| Save and restart | The page sends the changed document, with the mask of each secret. After a load of the page again, the form shows the saved values |
-| One write at a time | A double click on Validate or Save sends one request. The two buttons stay disabled until the answer |
+| Dry run (#290) | Save and restart first sends a dry run (`?dry_run=1`) with the changed document. Each warning shows at its field. An error stops the save before the confirmation. Cancel in the confirmation sends no save |
+| Save and restart | After the confirmation, the page sends the changed document, with the mask of each secret. After a load of the page again, the form shows the saved values |
+| One write at a time | A double click on Save and restart sends one dry run. The button stays disabled during the confirmation and until the answer to the save |
 | Error at its field (#191) | The error of the validation shows below its field, and the field gets `aria-invalid`. The header of the card shows the number of errors. A closed card and a closed device row open. The bar names the card and the field, without the "?" of a (?) button |
 | Error of a list item | An item of `local_io.run_hours` shows its error at the Run hours checkbox of its channel. Another item without a field of its own shows its error with its JSON path at the control of its list. The form does not remove a duplicate item |
 | Error without a control | An error without a control (a missing section, an unknown key, a DI out of range in `local_io.fast_counters`) shows with its JSON path in the header of its card. The card opens |
@@ -357,7 +357,7 @@ The test reads `index.html`, takes the source of each function and runs it in a 
 | Escape of the Status tab | A name or an address of a network interface with HTML shows as text |
 | Web password (#194) | The second field shows only for a new web password, and the new password needs the same value in it. The error shows at the field and in the bar. A save that removes the web password or turns off the web UI asks first |
 | Add and remove | A device, a tag and a device type. A new item gets the first free name from 1 (`Dev1`, `Tag1`, `Type1`). A new device gets the lowest free unit (#289) and no key with its default value. A device type in use cannot go. The validation of `gw_core` accepts the result |
-| Import | A JSON file that is not an object is refused, and the editor does not change. An object goes into the editor and into the form |
+| Import | A JSON file that is not an object is refused, and the editor does not change. The bar shows the error also with no change. An object goes into the editor and into the form |
 | Value that is not in a list (#167) | A select shows a value that the parser refuses as the option "(invalid value)": the lists of the form, the device type and the selects of Local I/O. The form keeps the stored value, also a number in place of a text, and the summary of a closed card shows it. A selection of a list item writes that item |
 | Local I/O | An empty field is the default of the parser. It adds no entry and gives no change. On a key that the document has (debounce, glitch filter), it removes the key. An empty pulse field writes 0, because `do_pulse_ms` is a list by position. A view of the form changes no stored value: a value as a text, a second rule or fast counter of one channel stays |
 | Phone width | At 390 px, no tab of the page scrolls to the side |

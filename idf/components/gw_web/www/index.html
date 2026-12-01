@@ -77,7 +77,8 @@ body{min-height:100vh;display:flex;flex-direction:column}main{flex:1 0 auto;widt
 #bar{position:sticky;bottom:0;z-index:5;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -2px 8px rgba(0,0,0,.08)}
 #bar .in{max-width:1100px;margin:auto;padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 #bar .st{flex:1;min-width:220px;display:flex;gap:4px 14px;flex-wrap:wrap;align-items:center}
-#bar #msg{margin:0;max-height:30vh;overflow:auto}#bar .act{display:flex;gap:8px}
+#bar #msg{margin:0;max-height:30vh;overflow:auto}#bar #msg.fe{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#b-save[aria-busy=true]{opacity:.7;cursor:progress}#bar .act{display:flex;gap:8px}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--warn);margin-right:6px;vertical-align:1px}
 .ferr,.fwarn{font-size:12px;margin-top:3px}.ferr{color:var(--bad)}.fwarn{color:var(--warn)}td .ferr,td .fwarn{display:block;min-width:10em;white-space:normal}
 input.err,select.err{border-color:var(--bad)}
@@ -349,9 +350,9 @@ button.coll .car{display:inline-block;width:1.1em;color:var(--mut)}
  </div>
 </div>
 </main>
-<div id="bar" class="hidden" role="region" aria-label="Validate and save"><div class="in">
+<div id="bar" class="hidden" role="region" aria-label="The changes that are not saved"><div class="in">
  <div class="st"><span id="b-chg"></span><div id="msg" class="mut" aria-live="polite"></div></div>
- <div class="act"><button id="b-check">Validate</button><button id="b-save" class="pri">Save and restart</button></div>
+ <div class="act"><button id="b-disc" disabled>Discard</button><button id="b-save" class="pri">Save and restart</button></div>
 </div></div>
 <dialog id="dlg" aria-labelledby="dlg-t"><h3 id="dlg-t"></h3><div id="dlg-b"></div><label id="dlg-w" class="hidden"><span id="dlg-wl"></span><input id="dlg-i" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><div class="act"><button id="dlg-no">Cancel</button><button id="dlg-ok"></button></div></dialog>
 <script>
@@ -1105,9 +1106,9 @@ function show(t){
  document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("sel",b.dataset.tab===t));
  ["status","config","json"].forEach(n=>$("#tab-"+n).classList.toggle("hidden",n!==t));
  $("#actions").classList.toggle("hidden",t==="status");
- $("#bar").classList.toggle("hidden",t==="status");
  if(cfg&&t==="config"){pfx=null;renderForms();loadFiles().then(()=>{if(tab==="config"){readForms();renderTls();renderFiles();ccSum()}});loadCert().then(()=>{if(tab==="config"){renderCerts();ccSum()}})}
  if(cfg&&t==="json")$("#raw").value=JSON.stringify(cfg,null,2);
+ upd191();
 }
 /* #194: a new web password needs the same value in a second field (a typing error locks the
    operator out: the recovery needs the USB console or a factory reset), and a save that removes
@@ -1119,7 +1120,7 @@ function pw194(){const p=document.getElementById("i-web.password"),f=$("#pw2-f")
 /* false (and the error below the second field) when the two values are not the same */
 function same194(){if(tab!=="config")return true;const v=pw194(),e=$("#i-pw2");if(v===null||e.value===v)return true;
  clear191();note191(e,"The two passwords are not the same. Type the new password again in the two fields.","err");
- msg(`1 error: ${where191(e)} `,"bad");$("#msg").append(link191("Go to the field",()=>goto191(e)));goto191(e);upd191();return false}
+ msg(`1 error: ${where191(e)} · `,"bad fe");$("#msg").append(link191("Go to the field",()=>goto191(e)));goto191(e);upd191();return false}
 /* true when the save can continue: the document @b keeps the web password, or the operator agrees */
 function keep194(b){const w=JSON.parse(b).web||{};if(!(base191&&base191.web&&base191.web.password)||w.password)return Promise.resolve(true);
  return ask({title:"Remove the web password?",action:"Remove the password",danger:true,fact:`web.password: ${"password" in w?"empty":"not in the document"}`,
@@ -1128,8 +1129,9 @@ function body(){if(!sync(tab==="json"?"json":"forms"))return null;return JSON.st
 /* #169, #289: the warnings of an accepted document (names that UMH Core and other UNS hosts change,
    a unit of two devices) */
 function pathSel(path){const p=path.replace(/\[(\d+)\]/g,".$1");return `[data-p="${p}"],[data-perr="${p}"]`}
-// #191: the result of Validate and Save below its field, and the bar with the number of changes,
-// the result, Validate and Save. base191: the document that was loaded or saved last.
+// #191 #290: the result of Save below its field, and the bar with the number of changes, the
+// result, Discard and Save. The bar shows only with a change. base191: the document that was
+// loaded or saved last.
 let base191=null,fn191=0,t191=0;
 /* #276: "devices[i].params.<name>" is the field of that parameter (a name can have a dot or a quote, so
    it is not in a selector) */
@@ -1172,42 +1174,62 @@ function where191(el){
 }
 function goto191(el){if(typeof revealField==="function")revealField(el);el.scrollIntoView({block:"center"});el.focus({preventScroll:true})}
 function link191(t,fn){const a=document.createElement("a");a.href="#";a.textContent=t;a.onclick=e=>{e.preventDefault();fn()};return a}
-/* q1 of the decisions of #310: one write at a time. Validate and Save stay disabled from the click
-   to the answer (also while a dialog asks), so a double click sends one PUT */
-async function put(dry){const bs=[$("#b-check"),$("#b-save")];if(bs[0].disabled)return;
- bs.forEach(b=>b.disabled=true);try{await put1(dry)}finally{bs.forEach(b=>b.disabled=false)}
-}
-async function put1(dry){
- if(!same194())return;
+/* #290: the error of a result at its field (#191), the tab of the field opens and the field gets
+   the focus; in the JSON tab without the field, the error and its line in the bar */
+function err290(r,j){const m=$("#msg"),form=tab==="config";
+ /* q10 of the decisions of #310: from the JSON tab, the form is made from the sent document first */
+ if(!form&&j.path){pfx=null;renderForms()}
+ /* q3, q4: at its own field without the path; else at the control of its list item or in the
+    header of its card, with the path */
+ const txt=own=>own?bare191(j.error,j.path):String(j.error||""),[e,own]=j.path?at191(j.path):[null,false];
+ if(e&&form){note191(e,txt(own),"err");msg(`1 error: ${where191(e)} · `,"bad fe");m.append(link191(own?"Go to the field":"Go to the card",()=>goto191(e)));goto191(e);return}
+ /* q10: in the JSON tab, the bar has the style of the form */
+ if(e){msg(`1 error: ${where191(e)}: ${txt(own)} · `,"bad");m.append(link191("Show in the form",()=>{show("config");clear191();const [f,o]=at191(j.path);if(f){note191(f,txt(o),"err");goto191(f)}}));return}
+ msg(`Error ${r.status}: ${j.error||"no answer"}`+(j.line?` (line ${j.line}, column ${j.column})`:""),"bad")}
+/* #169 #289 #290: the warnings of an accepted document at their fields. A warning never stops a save:
+   the page does not move and the focus stays. The warnings without a field go in the bar. */
+function warn290(j){const ws=j.warnings||[],off=[],m=$("#msg"),form=tab==="config";
+ ws.forEach(w=>{const e=form&&fld191(w.path);if(e)note191(e,bare191(w.message,w.path),"wrn");else off.push(`${w.path}: ${w.message}`)});
+ if(!ws.length)return;
+ m.append(` ${j.warning_count} warning(s).`);
+ if(off.length)m.append("\n"+off.join("\n")+(j.warning_count>ws.length?"\n…":""));
+ m.title='A warning does not stop a save. With "naming": "umh", the name warnings are errors.'}
+/* #290: Save and restart. 1. the dry run (PUT ?dry_run=1): an error stops at its field, without a
+   dialog; 2. the confirmation with the identity of the gateway; 3. the confirmations of #194 and
+   #193; 4. the real PUT of the same document. busy290: one dry run and one PUT for two clicks. */
+let busy290=false,pin290=false;
+/* #290: in recovery mode (also safe mode) the bar and Save and restart stay with no change: a save of
+   the same document applies it again, for example after the load of a missing PEM file */
+const rec290=()=>!!st0&&st0.mode==="recovery";
+/* while busy, the forms and the editor take no input: the PUT sends the document of the dry run */
+function busy(on,t){busy290=on;const b=$("#b-save");b.disabled=on;b.setAttribute("aria-busy",on?"true":"false");$("main").inert=on;if(t)msg(t)}
+async function save290(){
+ if(busy290||!same194())return;
  const b=body();if(b==null)return;
- if(!dry&&!await keep194(b))return;
- if(!dry&&!await webOff(b))return;
- clear191();
- msg(dry?"Validating…":"Saving…");
- const r=await api("PUT","/api/config"+(dry?"?dry_run=1":""),b),j=r.json||{},m=$("#msg"),form=tab==="config";
- m.title="";
- if(j.ok){
-  if(!dry){base191=JSON.parse(b);setTimeout(()=>location.reload(),15000)}
-  const ws=j.warnings||[],off=[];let first=null;
-  ws.forEach(w=>{const e=form&&fld191(w.path);if(e){note191(e,bare191(w.message,w.path),"wrn");first=first||e}else off.push(`${w.path}: ${w.message}`)});
-  msg(dry?"The configuration is valid.":"Saved. The gateway restarts; this page loads again in 15 s.",ws.length?"warn":"ok");
-  if(ws.length){
-   m.append(` ${j.warning_count} warning(s)`+(first?`: ${where191(first)} `:"."));
-   if(first)m.append(link191("Go to the field",()=>goto191(first)));
-   if(off.length)m.append("\n"+off.join("\n")+(j.warning_count>ws.length?"\n…":""));
-   m.title='A warning does not stop a save. With "naming": "umh", the name warnings are errors.';
-  }
- }else{
-  /* q10: from the JSON tab, the form is made when it was not, and the bar has the style of the form */
-  if(!form&&j.path){pfx=null;renderForms()}   /* the fields of the document that was sent */
-  /* at its own field without the path; in the header of a card with the path */
-  const txt=own=>own?bare191(j.error,j.path):String(j.error||""),[e,own]=j.path?at191(j.path):[null,false];
-  if(e&&form){note191(e,txt(own),"err");msg(`1 error: ${where191(e)} `,"bad");m.append(link191(own?"Go to the field":"Go to the card",()=>goto191(e)));goto191(e)}
-  else if(e){msg(`1 error: ${where191(e)}: ${txt(own)} `,"bad");m.append(link191("Show in the form",()=>{show("config");clear191();const [f,o]=at191(j.path);if(f){note191(f,txt(o),"err");goto191(f)}}))}
-  else msg(`Error ${r.status}: ${j.error||"no answer"}`+(j.line?` (line ${j.line}, column ${j.column})`:""),"bad");
- }
- upd191();
+ const n=ndiff191(base191||{},JSON.parse(b));
+ busy(true,"Validating…");clear191();$("#msg").title="";
+ try{
+  const r=await api("PUT","/api/config?dry_run=1",b),j=r.json||{};
+  if(!j.ok){busy(false);err290(r,j);return}
+  msg("");warn290(j);
+  if(!await ask({title:n?`Save the ${plur(n,"change")} and restart?`:"Save the configuration and restart?",action:"Save and restart",fact:who(),
+   html:"<ul><li>The gateway saves the configuration.</li><li>The gateway restarts and stops the poll and MQTT for some seconds.</li><li>This page loads again after 15 s.</li></ul>"})){clear191();msg("Not saved.");warn290(j);return}
+  if(!await keep194(b)||!await webOff(b)){clear191();msg("Not saved.");warn290(j);return}
+  msg("Saving…");
+  const r2=await api("PUT","/api/config",b),j2=r2.json||{};
+  if(!j2.ok){busy(false);clear191();err290(r2,j2);return}
+  base191=JSON.parse(b);pin290=true;setTimeout(()=>location.reload(),15000);
+  msg("Saved. The gateway restarts; this page loads again in 15 s.","ok");
+ }finally{busy(pin290,"");upd191()}
 }
+/* #290: Discard loads the saved configuration again into the forms and the editor */
+async function discard290(){const n=doc191()===undefined?-1:ndiff191(base191,doc191());if(!n)return;
+ if(!await ask({title:n>0?`Discard the ${plur(n,"change")}?`:"Discard the changes?",action:"Discard the changes",danger:true,
+  fact:n>0?`${plur(n,"change")}, not saved`:"JSON not valid, not saved",
+  html:"<ul><li>The forms and the editor get the saved configuration again.</li><li>The changes that are not saved go away.</li></ul>"}))return;
+ const r=await api("GET","/api/config");
+ if(r.status!==200){msg(`Cannot read the saved configuration (${r.status}): ${(r.json||{}).error||""}. The changes stay.`,"bad");return}
+ const t=tab;cfg=r.json;base191=JSON.parse(JSON.stringify(cfg));pin290=false;clear191();msg("");$("#msg").title="";tab="";show(t);upd191()}
 /* the number of changes: the leaves of the document that are not the same as in base191 */
 function ndiff191(a,b){if(a===b)return 0;
  if(a&&b&&typeof a==="object"&&typeof b==="object"&&Array.isArray(a)===Array.isArray(b)){let n=0;for(const k of new Set([...Object.keys(a),...Object.keys(b)]))n+=ndiff191(a[k],b[k]);return n}
@@ -1219,15 +1241,19 @@ function doc191(){
  const keep=cfg,kp=pfx;cfg=JSON.parse(JSON.stringify(keep));try{readForms();return cfg}finally{cfg=keep;pfx=kp}
 }
 function upd191(){
- if(base191===null||tab==="status")return;
- const d=doc191(),n=d===undefined?-1:ndiff191(base191,d);
- $("#b-chg").innerHTML=n<0?'<span class="dot"></span>JSON not valid, not saved':n?`<span class="dot"></span>${n} change${n>1?"s":""}, not saved`:'<span class="mut">No changes</span>';
+ const bar=$("#bar");if(tab==="status"){bar.classList.add("hidden");return}
+ if(base191===null)return;
+ const d=doc191(),n=d===undefined?-1:ndiff191(base191,d),on=n!==0||pin290||busy290||rec290();
+ /* #290: no change, no bar; the result of a save or of a failed load stays (pin290) */
+ if(!on&&!bar.classList.contains("hidden")){msg("");$("#msg").title=""}
+ bar.classList.toggle("hidden",!on);$("#b-disc").disabled=!n||busy290;
+ $("#b-chg").innerHTML=n<0?'<span class="dot"></span>JSON not valid, not saved':n?`<span class="dot"></span>${n} change${n>1?"s":""}, not saved`:rec290()?'<span class="mut">Recovery mode: no change</span>':"";
 }
 ["input","change","click"].forEach(t=>document.addEventListener(t,()=>{clearTimeout(t191);t191=setTimeout(()=>{upd191();if(tab==="config")ccSum()},150)}));
 async function load(){
  const r=await api("GET","/api/config");
- if(r.status===200){cfg=r.json;base191=JSON.parse(JSON.stringify(cfg));if(tab!=="status")show(tab);upd191();return}
- cfg={};base191={};msg(`Cannot read the saved configuration (${r.status}): ${(r.json||{}).error||""}. Paste or import a document in the JSON tab.`,"bad");
+ if(r.status===200){cfg=r.json;base191=JSON.parse(JSON.stringify(cfg));pin290=false;if(tab!=="status")show(tab);upd191();return}
+ cfg={};base191={};pin290=true;upd191();msg(`Cannot read the saved configuration (${r.status}): ${(r.json||{}).error||""}. Paste or import a document in the JSON tab.`,"bad");
 }
 function yes(b,t,f){return `<span class="${b?"ok":"bad"}">${b?t:f}</span>`}
 /* #196: "1 write refused", "<n> writes refused" in amber, and nothing for 0. The poll writes the
@@ -1284,7 +1310,7 @@ async function poll(again){
 }
 async function poll1(){
  const r=await api("GET","/api/status");if(r.status!==200||!r.json)return;
- const s=r.json,ban=$("#banner");st0=s;const sm=sm0=s.safe_mode||{};
+ const s=r.json,ban=$("#banner");const rec0=rec290();st0=s;const sm=sm0=s.safe_mode||{};if(rec0!==rec290())upd191();
  $("#node").textContent=s.sparkplug?`${s.sparkplug.group_id} / ${s.sparkplug.edge_node_id}`:"";
  hdr206(s.gateway||{},$("#node").textContent);
  const tm=s.time||{rtc:{}},bat=tm.rtc&&tm.rtc.lost?" The RTC lost the time while the power was off. Examine the RTC battery: use a rechargeable 3 V cell (for example ML1220). Do not use a CR1220.":"";
@@ -1442,7 +1468,9 @@ function ask(o){const d=$("#dlg"),ok=$("#dlg-ok"),no=$("#dlg-no"),i=$("#dlg-i"),
  return new Promise(res=>{const end=v=>{d.onclose=null;if(d.open)d.close();res(v)};
   ok.onclick=()=>{if(!n){end(true);return}const v=n.value.trim(),er=f.check?f.check(v):null;
    if(er){n.classList.add("err");n.setAttribute("aria-invalid","true");h.className="ferr";h.textContent=er;n.focus();return}end(v)};
-  no.onclick=()=>end(false);d.onclose=()=>end(false);
+  /* #290: the close event of the dialog before (a chain of confirmations) arrives late: it is
+     not for this dialog while the dialog is open */
+  no.onclick=()=>end(false);d.onclose=()=>{if(!d.open)end(false)};
   d.showModal();(o.word?i:n||no).focus()})}
 // #192: a refusal of the pre-flight check ("pre-flight check: image <version> refused: <reason>; <reason>;
 // force installs it into recovery mode", gw_fw.c check_image; "; " is only between the reasons) as a box
@@ -1565,10 +1593,12 @@ $("#lg-copy").onclick=async()=>{const v=$("#lg-lines"),t=[...v.children].map(d=>
 $("#lg-set").onclick=()=>lgSet({tag:$("#lg-tag").value,level:$("#lg-lvl").value});
 $("#lg-chg").onclick=e=>{const t=e.target.dataset.lr;if(t===undefined)return;lgSet(t?{tag:t,level:lgBuild}:{reset:true})};
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>show(b.dataset.tab));
-$("#b-check").onclick=()=>put(true);$("#b-save").onclick=()=>put(false);
+$("#b-disc").onclick=discard290;$("#b-save").onclick=save290;
 $("#b-export").onclick=()=>{location.href="/api/config?download=1"};
-$("#b-import").onchange=async e=>{const f=e.target.files[0];if(!f)return;const t=await f.text();let d;try{d=JSON.parse(t)}catch(x){msg("The file is not JSON: "+x.message,"bad");return}
- if(!d||typeof d!=="object"||Array.isArray(d)){msg("The file is not a configuration document: it must be a JSON object. Nothing was imported.","bad");return}cfg=d;tab="";show("json");msg("Imported into the editor: examine it, then click Save and restart.");upd191()};
+/* q7 of #310: a refused file changes nothing; the bar stays with the error also with no change (pin290) */
+const imp290=t=>{pin290=true;upd191();msg(t,"bad")};
+$("#b-import").onchange=async e=>{const f=e.target.files[0];if(!f)return;const t=await f.text();let d;try{d=JSON.parse(t)}catch(x){imp290("The file is not JSON: "+x.message);return}
+ if(!d||typeof d!=="object"||Array.isArray(d)){imp290("The file is not a configuration document: it must be a JSON object. Nothing was imported.");return}cfg=d;tab="";show("json");msg("Imported into the editor: examine it, then click Save and restart.");upd191()};
 $("#f-pfx").onclick=e=>{const t=e.target.dataset;if(!(t.addLvl||t.delLvl))return;readForms();
  if(t.addLvl)pfx.push("");else pfx.splice(+t.delLvl,1);
  renderPrefix();readPrefix();const ins=document.querySelectorAll("[data-lvl]");if(t.addLvl&&ins.length)ins[ins.length-1].focus()};

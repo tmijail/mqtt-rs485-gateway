@@ -69,16 +69,16 @@ A channel without **Run hours** gives 0. Refer to [Count the run hours of a mach
 
 ## Save the configuration
 
-1. Click **Validate** in the bar at the bottom of the window.
-2. If the bar gives an error, click **Go to the field**. Read the error below the field, and correct the value.
-3. Click **Save and restart**. The page loads again after 15 s.
+1. Click **Save and restart** in the bar at the bottom of the window. The gateway validates the document first.
+2. If the bar gives an error, read the error below the field. Correct the value, and click **Save and restart** again.
+3. In the dialog, click **Save and restart**. The page loads again after 15 s.
 
 The validation gives these errors, for example:
 
 - "'10.0.5' is not an IPv4 address or network" below a row of **Allowed clients**. An empty row also gives this error: type an address, or remove the row.
 - "Unit 100 is the Unit ID of the device Pump1" below **Local unit ID**. Type a unit ID that no device has.
 
-![The card 'Modbus TCP' after Validate with 10.0.5 in row 1 of Allowed clients. The row has a red border, and below it the error of the gateway shows in red: '10.0.5' is not an IPv4 address or network.](../images/modbus-tcp-client-error.png)
+![The card 'Modbus TCP' after 'Save and restart' with 10.0.5 in row 1 of Allowed clients. The row has a red border, and below it the error of the gateway shows in red: '10.0.5' is not an IPv4 address or network.](../images/modbus-tcp-client-error.png)
 
 ## Make sure that the server operates
 

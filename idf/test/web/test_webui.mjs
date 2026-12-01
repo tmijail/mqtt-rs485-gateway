@@ -140,7 +140,7 @@ test("the three tabs: Status, Configuration and JSON", async () => {
     await tab("config");
     assert.equal(await page.isVisible("#tab-config"), true);
     assert.equal(await page.isVisible("#tab-status"), false);
-    assert.equal(await page.isVisible("#bar"), true);
+    assert.equal(await page.isVisible("#bar"), false, "#290: no change, no bar");
     assert.equal(await page.isVisible("#actions"), true);
     assert.match(await page.getAttribute('nav button[data-tab="config"]', "class"), /\bsel\b/);
     await waitRequest("GET", "/api/files");
@@ -168,7 +168,7 @@ test("the Configuration tab shows the loaded configuration; the secrets stay mas
     assert.equal(await page.inputValue('[data-p="mqtt.password"]'), "********");
     assert.equal(await page.isChecked('[data-p="network.dhcp"]'), doc.network.dhcp);
     assert.equal(await page.inputValue('[data-p="devices.0.tags.0.word_order"]'), doc.devices[0].tags[0].word_order);
-    await waitText("#b-chg", /No changes/);
+    await noChanges();
 });
 
 test("each key of the configuration document has a control in the Configuration tab (#221)", async () => {
@@ -220,14 +220,17 @@ test("the JSON tab and the Configuration tab agree in the two directions", async
     assert.match(await page.textContent("#msg"), /JSON not valid/);
 });
 
-test("Validate sends a dry run and shows the warnings at their fields", async () => {
+test("Save and restart sends a dry run first and shows the warnings at their fields (#290)", async () => {
     await open();
     await tab("config");
-    await page.click("#b-check");
-    await page.locator("#msg").getByText("The configuration is valid.").waitFor();
+    await page.fill('[data-p="mqtt.client_id"]', "gw01-new");
+    assert.equal(await check(), true);
     const put = mock.requests.find((r) => r.method === "PUT");
     assert.equal(put.path, "/api/config?dry_run=1");
-    assert.deepEqual(JSON.parse(put.body), exported(), "the body is the loaded document");
+    const want = exported();
+    want.mqtt.client_id = "gw01-new";
+    assert.deepEqual(JSON.parse(put.body), want, "the body is the loaded document with the change");
+    assert.deepEqual(writes(), ["PUT /api/config?dry_run=1"], "Cancel sends no save");
     assert.equal(mock.state.restarts, 0);
     // the warnings of gw_config_lint (cfg_api validate): one is sparkplug.primary_host_id
     const w = page.locator('[data-p="sparkplug.primary_host_id"] + .fwarn');
@@ -241,7 +244,7 @@ test("Save and restart sends the document; the next load shows the saved values"
     await open();
     await tab("config");
     await page.fill('[data-p="mqtt.client_id"]', "gw01-new");
-    await page.click("#b-save");
+    await save();
     await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
     const put = mock.requests.filter((r) => r.method === "PUT").at(-1);
     assert.equal(put.path, "/api/config");
@@ -250,7 +253,7 @@ test("Save and restart sends the document; the next load shows the saved values"
     assert.equal(sent.mqtt.password, "********", "the mask keeps the stored secret");
     assert.equal(mock.state.restarts, 1);
     assert.deepEqual(mock.state.secrets.sort(), ["mqtt", "web", "wifi"], "the secrets stay stored");
-    await waitText("#b-chg", /No changes/);
+    assert.equal(await page.textContent("#b-chg"), "", "no change after the save");
 
     await page.reload();
     await page.locator("#tab-status").waitFor();
@@ -263,7 +266,7 @@ test("an error of the validation shows at its field (#191)", async () => {
     await open();
     await tab("config");
     await page.fill('[data-p="mqtt.keepalive_s"]', "2");
-    await page.click("#b-check");
+    await check();
     const e = page.locator('[data-p="mqtt.keepalive_s"] + .ferr');
     await e.waitFor();
     // the text is the message of gw_config.c without the path
@@ -278,10 +281,10 @@ test("an error of the validation shows at its field (#191)", async () => {
     const badge = page.locator(".card.cc:has([data-p=\"mqtt.keepalive_s\"]) > h2.ch > .ebadge");
     assert.equal(await badge.textContent(), "1 error");
 
-    // a correct value and Validate again: the error goes away
-    await page.fill('[data-p="mqtt.keepalive_s"]', "30");
-    await page.click("#b-check");
-    await page.locator("#msg").getByText("The configuration is valid.").waitFor();
+    assert.deepEqual(writes(), ["PUT /api/config?dry_run=1"], "an error stops before the confirmation");
+    // a correct value and Save and restart again: the error goes away
+    await page.fill('[data-p="mqtt.keepalive_s"]', "31");
+    assert.equal(await check(), true);
     assert.equal(await page.locator(".ferr").count(), 0);
 });
 
@@ -293,7 +296,7 @@ test("an error in a closed device row opens the row and shows at the tag field (
     await editJson((j) => {
         j.devices[0].tags[1].address = 70000;
     });
-    await page.click("#b-check");
+    await check();
     const f = '[data-p="devices.0.tags.1.address"]';
     await page.locator(`${f} + .ferr`).waitFor();
     assert.equal(await page.isVisible(f), true, "the card and the device row open");
@@ -308,10 +311,10 @@ test("an error sent from the JSON tab links to its field in the form (#191)", as
     const j = await rawJson();
     j.rs485.baud = 5;
     await page.fill("#raw", JSON.stringify(j, null, 2));
-    await page.click("#b-check");
+    await check();
     // q10 of the decisions of #310: the bar has the style of the form, with the card and the field
     await page.locator("#msg").getByText(/^1 error: RS485 · /).waitFor();
-    assert.match(await page.textContent("#msg"), /: Value 5 out of range/, "the bar also gives the message");
+    assert.match(await page.textContent("#msg"), /: Value 5 out of range .* · Show in the form$/, "the bar also gives the message");
     await page.locator("#msg a").getByText("Show in the form").click();
     assert.equal(await page.isVisible("#tab-config"), true);
     await page.locator('[data-p="rs485.baud"] + .ferr').waitFor();
@@ -387,6 +390,43 @@ async function dialog(title) {
     await page.locator("#dlg[open]").waitFor();
     assert.equal(await page.textContent("#dlg-t"), title);
     return page.locator("#dlg-ok");
+}
+
+/** The confirmation of Save and restart (#290), after the dry run. */
+async function saveDialog() {
+    await page.locator("#dlg[open]").waitFor();
+    assert.match(await page.textContent("#dlg-t"), /^Save the .+ and restart\?$/);
+    return page.locator("#dlg-ok");
+}
+
+/** Save and restart, and OK in its confirmation. */
+async function save() {
+    await page.click("#b-save");
+    await (await saveDialog()).click();
+}
+
+/**
+ * Save and restart up to its confirmation, then Cancel: only the dry run of #290. An error of the
+ * dry run stops before the confirmation. Returns true when the dry run accepts the document.
+ */
+async function check() {
+    await page.click("#b-save");
+    const dlg = page.locator("#dlg[open]");
+    await dlg.or(page.locator("#msg").getByText(/^(1 error: |Error \d+: )/)).first().waitFor();
+    if (await dlg.isVisible()) {
+        await saveDialog();
+        await page.click("#dlg-no");
+        // "Not saved."; with no change, the bar closes (#290)
+        await page.locator("#msg").getByText(/^Not saved\./).or(page.locator("#bar.hidden")).first().waitFor({ state: "attached" });
+        return true;
+    }
+    return false;
+}
+
+/** #290: with no change, the bar of the changes is not shown. */
+async function noChanges() {
+    await page.waitForTimeout(300);   // the bar updates 150 ms after an input
+    assert.equal(await page.isVisible("#bar"), false, "no change");
 }
 
 test("Restart, safe mode and factory reset ask first; Cancel and Esc send nothing", async () => {
@@ -520,7 +560,7 @@ test("a new web password needs the same value two times (#194)", async () => {
     assert.deepEqual(writes(), [], "no save with two different values");
 
     await page.fill("#i-pw2", "new-password-1");
-    await page.click("#b-save");
+    await save();
     await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
     assert.equal(JSON.parse(mock.requests.at(-1).body).web.password, "new-password-1");
     assert.deepEqual(mock.state.secrets.sort(), ["mqtt", "web", "wifi"]);
@@ -530,11 +570,11 @@ test("a save that removes the web password or turns off the web UI asks first (#
     await open();
     await tab("config");
     await page.fill('[data-p="web.password"]', "");
-    await page.click("#b-save");
+    await save();
     await dialog("Remove the web password?");
     await page.click("#dlg-no");
-    assert.deepEqual(writes(), []);
-    await page.click("#b-save");
+    assert.deepEqual(writes(), ["PUT /api/config?dry_run=1"], "Cancel sends no save");
+    await save();
     await (await dialog("Remove the web password?")).click();
     await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
     assert.deepEqual(mock.state.secrets.sort(), ["mqtt", "wifi"], "the web password is removed");
@@ -543,11 +583,12 @@ test("a save that removes the web password or turns off the web UI asks first (#
     await page.locator("#tab-status").waitFor();
     await tab("config");
     await page.uncheck('[data-p="web.enabled"]');
-    await page.click("#b-save");
+    const before = writes().length;
+    await save();
     await dialog("Turn off the web interface?");
     await page.keyboard.press("Escape");
-    assert.deepEqual(writes(), ["PUT /api/config"], "Esc sends nothing");
-    await page.click("#b-save");
+    assert.deepEqual(writes().slice(before), ["PUT /api/config?dry_run=1"], "Esc sends no save");
+    await save();
     await (await dialog("Turn off the web interface?")).click();
     await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
     assert.equal(JSON.parse(mock.requests.at(-1).body).web.enabled, false);
@@ -583,14 +624,13 @@ test("add and remove a device, a tag and a device type; the result is valid", as
     j = await rawJson();
     assert.deepEqual(j.devices.map((x) => x.name), ["Meter1", "Dev1"]);
     assert.deepEqual(j.device_types.map((t) => t.name), ["PumpType"]);
-    await page.click("#b-check");
-    await page.locator("#msg").getByText("The configuration is valid.").waitFor();
+    assert.equal(await check(), true, "the result is valid");
 });
 
-/** Change the document in the JSON tab with @p change, then Validate in the Configuration tab. */
+/** Change the document in the JSON tab with @p change, then the dry run of Save and restart in the Configuration tab. */
 async function validateWith(change) {
     await editJson(change);
-    await page.click("#b-check");
+    await check();
     await page.locator("#msg").getByText(/^(1 error: |Error 400: )/).waitFor();
 }
 
@@ -633,7 +673,7 @@ for (const [what, change, card, title, text] of [
         assert.equal(await page.textContent(`.card.cc[data-cc="${card}"] > h2.ch > .ebadge`), "1 error");
         assert.equal(await page.getAttribute(`.card.cc[data-cc="${card}"]`, "class").then((c) => /\bopen\b/.test(c)), true,
             "the card opens");
-        assert.equal((await page.textContent("#msg")).startsWith(`1 error: ${title} `), true);
+        assert.equal((await page.textContent("#msg")).startsWith(`1 error: ${title} · `), true);
         assert.equal(await page.locator("#msg a").textContent(), "Go to the card");
     });
 }
@@ -644,29 +684,29 @@ test("an error sent from the JSON tab links to its field also before a view of t
     const j = await rawJson();
     j.rs485.baud = 5;
     await page.fill("#raw", JSON.stringify(j, null, 2));
-    await page.click("#b-check");
+    await check();
     await page.locator("#msg a").getByText("Show in the form").click();
     await page.locator('[data-p="rs485.baud"] + .ferr').waitFor();
     assert.equal(await page.evaluate(() => document.activeElement.dataset.p), "rs485.baud");
 });
 
-// q1 of the decisions of #310: one write at a time
-test("a double click on Save or Validate sends one request", async () => {
+// q1 of the decisions of #310 and #290: one write at a time
+test("a double click on Save and restart sends one request", async () => {
     await open();
     await tab("config");
-    await page.dblclick("#b-check");
-    await page.locator("#msg").getByText("The configuration is valid.").waitFor();
-    assert.equal(writes().length, 1);
-    // the buttons stay disabled until the answer
+    await page.fill('[data-p="mqtt.client_id"]', "gw01-new");
+    await page.dblclick("#b-save");
+    await saveDialog();
+    assert.deepEqual(writes(), ["PUT /api/config?dry_run=1"], "one dry run for two clicks");
+    // the button stays disabled during the confirmation and until the answer to the save
+    assert.equal(await page.isDisabled("#b-save"), true);
     const hold = deferred();
     await page.route("**/api/config", async (r) => { await hold.p; await r.continue(); });
-    await page.click("#b-save");
-    await waitRequest("PUT", "/api/config").catch(() => {});
+    await page.click("#dlg-ok");
+    await page.locator("#msg").getByText("Saving…").waitFor();
     assert.equal(await page.isDisabled("#b-save"), true);
-    assert.equal(await page.isDisabled("#b-check"), true);
     hold.release();
     await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
-    assert.equal(await page.isDisabled("#b-save"), false);
     assert.deepEqual(writes(), ["PUT /api/config?dry_run=1", "PUT /api/config"]);
     assert.equal(mock.state.restarts, 1);
 });
@@ -728,12 +768,11 @@ test("a list shows a value that the parser refuses as (invalid value), and keeps
     await tab("json");
     assert.equal((await rawJson()).mqtt.protocol, 5, "the form keeps the stored value");
     await tab("config");
-    await page.click("#b-check");
+    await check();
     await page.locator(`${sel} + .ferr`).waitFor();
     // the option "(invalid value)" has the stored value too: select the item of the list by its text
     await page.selectOption(sel, { label: "5" });
-    await page.click("#b-check");
-    await page.locator("#msg").getByText("The configuration is valid.").waitFor();
+    assert.equal(await check(), true, "the dry run accepts the document");
     await tab("json");
     assert.equal((await rawJson()).mqtt.protocol, "5");
 });
@@ -745,7 +784,7 @@ test("an empty field of Local I/O adds no entry and no change", async () => {
     // fixture: DI 3 has no entry in local_io.di, DO 4 none in do_pulse_ms
     await page.fill('#lio-di tr[data-i="2"] [data-lio="deb"]', "");
     await page.fill('#lio-do tr[data-i="3"] [data-lio="pulse"]', "");
-    await waitText("#b-chg", /No changes/);
+    await noChanges();
     await tab("json");
     assert.deepEqual(await rawJson(), exported());
     // an empty field on a key that the document has removes the key (DI 1: debounce_ms 30)
@@ -841,7 +880,7 @@ test("an error from the JSON tab names the field of the document that was sent",
     j.devices.splice(0, 1);
     j.devices[0].unit_id = 300;
     await page.fill("#raw", JSON.stringify(j, null, 2));
-    await page.click("#b-check");
+    await check();
     await page.locator("#msg").getByText(/^1 error: Pump1 · Unit ID: Value 300 out of range/).waitFor();
 });
 
@@ -913,14 +952,16 @@ test("a save waits for its answer also after 30 s", async () => {
     const hold = deferred();
     await open(undefined, async (p) => {
         await p.clock.install();
-        await p.route("**/api/config", async (r) => {
+        // only the save: the dry run of #290 gets its answer
+        await p.route((u) => u.pathname === "/api/config" && !u.search, async (r) => {
             if (r.request().method() === "PUT") await hold.p;
             await r.continue();
         });
     });
     await tab("config");
-    await page.click("#b-save");
-    await waitRequest("GET", "/api/config");
+    await page.fill('[data-p="mqtt.client_id"]', "gw01-new");
+    await save();
+    await page.locator("#msg").getByText("Saving…").waitFor();
     await page.clock.runFor(40000);
     hold.release();
     await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();

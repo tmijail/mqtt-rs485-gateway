@@ -29,8 +29,8 @@ A save restarts the gateway. The gateway sends the NDEATH, and the polling and t
 
    ![The card 'Web interface' of the Configuration tab: the user admin, a new password in the field 'Password (8 to 63)', the same password in the field 'Confirm the password'. Above them are Enabled, HTTPS, HTTPS port and HTTP port. Below the second field: after the restart, the browser asks for the new password, and the Wi-Fi password of the access point changes to the new password.](../images/web-password-field.png)
 
-6. Click **Validate** in the bar at the bottom of the window. If the bar gives an error, read the error below the field, and correct the value.
-7. Click **Save and restart**. The page loads again after 15 s.
+6. Click **Save and restart** in the bar at the bottom of the window. If the bar gives an error, read the error below the field. Correct the value, and click **Save and restart** again.
+7. In the dialog, click **Save and restart**. The page loads again after 15 s.
 8. When the browser asks for the user name and the password, type the user name and the new password.
 
 If the power goes off during the save, try the new password first, then the old password. Then do the procedure again. After such a power cut, the access point can ask for the commissioning password, not for the web password. Refer to [The access point](../reference/access-point.md#a-web-password-without-a-pmk).

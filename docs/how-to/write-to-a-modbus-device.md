@@ -37,7 +37,7 @@ Write limits stop a host that sends a value that the device must not get, for ex
 1. In the web UI, click the tab **Configuration**.
 2. In the card **Devices and tags**, click **More** in the row of the writable tag.
 3. Type **Write min**, **Write max**, or the two values. Use the units of the tag, after the scale and the offset. Empty = no limit on that side.
-4. Click **Validate**. Then click **Save and restart**.
+4. Click **Save and restart**. In the dialog, click **Save and restart**.
 
    ![The details row of the writable tag Setpoint of Meter1: Write min 0 and Write max 150.](../images/tag-write-limits.png)
 

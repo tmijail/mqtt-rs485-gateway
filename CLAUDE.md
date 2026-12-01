@@ -78,7 +78,7 @@ Each key of the configuration document must have a control in the Configuration 
 - A small change of the web UI needs no prototype (decision of the product owner, 2026-11-18). A small change adjusts an existing control: its validation, the normalization of its input, its text or its explainer. The product owner can ask for a prototype for any change.
 - Each key has a control now (#221). Keep it so: a new key without a control is not accepted.
 - The decisions of the product owner for the behaviour of the page (#310, 2026-11-30). The browser tests (`idf/test/web/test_webui.mjs`) examine each one:
-  - Validate and Save send one request at a time: the two buttons stay disabled until the answer.
+  - Save and restart sends one request at a time: the button stays disabled from the click to the answer of the save, also during its confirmation (#290).
   - The Status tab sends a new `GET /api/status` only after the answer to the last one.
   - An error without a control shows with its JSON path in the header of its card. An error of a list item shows at the control of the item (for example the Run hours checkbox of its channel).
   - The form never removes or changes a value alone: a duplicate list item stays, and an empty field of Local I/O is the default of the parser and adds no entry.
