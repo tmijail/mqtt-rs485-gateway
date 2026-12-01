@@ -1,5 +1,5 @@
 {
-  "_comment": "Issue #310: the answers of the mock REST API (mock_api.mjs) for the browser tests. The E2E scenario web compares the keys and the JSON types of each answer with the answer of the firmware in QEMU (api_shape_diff in idf/tools/e2e/e2e.py). Keep the values in agreement with fixtures/config-full.json.",
+  "_comment": "Issue #310: the answers of the mock REST API (mock_api.mjs) for the browser tests: the GET answers by route, and the answers of the writes in writes (#320). The E2E compares the keys and the JSON types of each answer with the answer of the firmware in QEMU (api_shape_diff in idf/tools/e2e/e2e.py). Keep the values in agreement with fixtures/config-full.json.",
   "GET /api/status": {
     "mode": "normal", "fault": "", "firmware": "0.9.0-test", "reset_reason": "power-on", "uptime_s": 3725,
     "config": { "ok": true, "source": "littlefs", "error": "", "path": "" },
@@ -77,5 +77,35 @@
   "GET /api/log": {
     "since": 0, "last": 2, "next": 3, "first": 1, "lost": 0, "count": 2, "bytes": 90, "size": 16384, "dropped": 0,
     "lines": ["I (35210) web: identify requested through the REST API", "W (35300) poll: Meter1: timeout"]
+  },
+  "writes": {
+    "_comment": "Issue #320: the answers of the writes, as {status, body}. The status and the body are the ones of the handler in idf/components/gw_web/gw_web.c (named in WEBUI_WRITES of idf/tools/e2e/e2e.py). A key with a query matches only that query. The mock copies the values of the request into the answers of /api/time, /api/do, /api/modbus/read and /api/log/level, and the warnings or the error of build-host/cfg_api into the answers of PUT /api/config. The E2E compares the status, the keys and the JSON types of each answer with the firmware in QEMU, in both directions.",
+    "PUT /api/config?dry_run=1": { "status": 200, "body": {
+      "ok": true, "saved": false,
+      "warnings": [ { "path": "devices[0].name", "message": "level 1 'line 3' has a space: UMH changes it to '_'" } ],
+      "warning_count": 1 } },
+    "PUT /api/config": { "status": 200, "body": {
+      "ok": true, "saved": true, "restart": true,
+      "warnings": [ { "path": "devices[0].name", "message": "level 1 'line 3' has a space: UMH changes it to '_'" } ],
+      "warning_count": 1 } },
+    "PUT /api/config (refused)": { "status": 400, "body": {
+      "ok": false, "error": "devices[0].tags[0].type: invalid value (expected bool|uint16|int16|uint32|int32|float32|uint64|int64|float64|string|bytes)",
+      "path": "devices[0].tags[0].type", "line": 0, "column": 0 } },
+    "POST /api/config?restore_prev=1": { "status": 404, "body": {
+      "ok": false, "error": "no configuration from before the update", "path": "", "line": 0, "column": 0 } },
+    "POST /api/restart": { "status": 202, "body": { "ok": true, "restart": true } },
+    "POST /api/restart?safe=1": { "status": 202, "body": { "ok": true, "restart": true, "safe_mode": true } },
+    "POST /api/factory-reset?confirm=1": { "status": 202, "body": { "ok": true, "erased": true, "restart": "commissioning" } },
+    "POST /api/identify": { "status": 202, "body": { "ok": true, "identify_left_s": 10 } },
+    "POST /api/rebirth": { "status": 202, "body": { "ok": true, "rebirth": true } },
+    "POST /api/ap/stop": { "status": 202, "body": { "ok": true, "stopping": true } },
+    "POST /api/card/format?confirm=1": { "status": 202, "body": { "ok": true, "started": true } },
+    "DELETE /api/coredump": { "status": 200, "body": { "ok": true, "erased": true } },
+    "POST /api/time": { "status": 200, "body": { "ok": true, "utc_ms": 1767225600000, "source": "browser" } },
+    "POST /api/do": { "status": 200, "body": { "ok": true, "do": 8, "on": true, "state": true } },
+    "POST /api/modbus/read": { "status": 200, "body": {
+      "ok": true, "unit": 1, "area": "holding", "address": 10, "count": 1, "values": [100] } },
+    "POST /api/log/level": { "status": 200, "body": { "ok": true, "tag": "spb", "level": "debug" } },
+    "POST /api/log/level (reset)": { "status": 200, "body": { "ok": true, "reset": true } }
   }
 }
