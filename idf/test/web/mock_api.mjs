@@ -25,6 +25,7 @@ const API = join(HERE, "fixtures/api.json");
  * route) and of docs/reference/rest-api.md. A key with a query matches only that query.
  */
 const ACTIONS = {
+    "POST /api/config?restore_prev=1": [404, { ok: false, error: "no configuration from before the update" }],
     "POST /api/restart": [202, { ok: true, restart: true }],                          // restart_post
     "POST /api/restart?safe=1": [202, { ok: true, restart: true, safe_mode: true }],
     "POST /api/factory-reset?confirm=1": [202, { ok: true, erased: true, restart: "commissioning" }],
@@ -51,11 +52,17 @@ export function cfgApiPath() {
     return join(process.env.GW_HOST_BUILD || join(ROOT, "build-host"), "cfg_api");
 }
 
+/** The answers of fixtures/api.json by route, without its "_comment" (parsed one time). */
+const FIXTURES = (() => {
+    const all = JSON.parse(readFileSync(API, "utf8"));
+    delete all._comment;
+    return all;
+})();
+
 /** A deep copy of the answer of @p route ("GET /api/status") in fixtures/api.json. */
 export function fixture(route) {
-    const all = JSON.parse(readFileSync(API, "utf8"));
-    if (!(route in all)) throw new Error(`fixtures/api.json has no ${route}`);
-    return all[route];
+    if (!(route in FIXTURES)) throw new Error(`fixtures/api.json has no ${route}`);
+    return structuredClone(FIXTURES[route]);
 }
 
 /**
@@ -72,8 +79,7 @@ export async function startMock(opts = {}) {
         secrets: opts.secrets ?? ["mqtt", "wifi", "web"],
         restarts: 0,
     };
-    const fixed = JSON.parse(readFileSync(API, "utf8"));
-    delete fixed._comment;
+    const fixed = structuredClone(FIXTURES);
     const over = {};
     const requests = [], unknown = [];
     const run = (cmd, text) => {
@@ -112,8 +118,7 @@ export async function startMock(opts = {}) {
                 if (out.startsWith("{\"ok\":false")) return send(409, out);
                 return send(200, out);
             }
-            if (route === "PUT /api/config" || route === "POST /api/config") {
-                if (url.searchParams.has("restore_prev")) return send(404, { ok: false, error: "none" });
+            if (route === "PUT /api/config") {
                 const dry = url.searchParams.get("dry_run") === "1";
                 const r = JSON.parse(run("validate", body));
                 if (!r.ok) return send(400, r);
@@ -127,7 +132,7 @@ export async function startMock(opts = {}) {
             }
             if (route in over) return send(over[route].status ?? 200, over[route].body);
             if (route in fixed) return send(200, fixed[route]);
-            const act = ACTIONS[route + (url.search ? url.search : "")] ?? ACTIONS[route];
+            const act = ACTIONS[route + url.search] ?? ACTIONS[route];
             if (act) return send(act[0], typeof act[1] === "function" ? act[1](body) : act[1]);
             unknown.push(`${req.method} ${url.pathname}${url.search}`);
             return send(404, { ok: false, error: `the mock has no ${route}` });

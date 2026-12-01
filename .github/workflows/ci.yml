@@ -81,14 +81,36 @@ jobs:
         run: node --test idf/test/web/test_ip4norm.mjs
       - name: Unit test of the install tool of the documentation site (issue #219)
         run: node --test idf/test/web/test_flash_tool.mjs
-      # Issue #310: the browser tests of the web UI. Chromium with Playwright (pinned in
-      # idf/test/web/package-lock.json) opens www/index.html against the mock REST API of
-      # idf/test/web/mock_api.mjs, which runs cfg_api of build-host (the validation of gw_core).
-      - name: Browser tests of the web UI with Playwright (issue #310)
+
+  # Issue #310: the browser tests of the web UI, in a job of their own that runs at the same time
+  # as host-tests. Chromium with Playwright (pinned in idf/test/web/package-lock.json) opens
+  # www/index.html against the mock REST API of idf/test/web/mock_api.mjs, which runs cfg_api (the
+  # validation and the export of gw_core). actions/cache keeps the browser of Playwright, with a
+  # key from the lock file; the install then gets only the system libraries.
+  webui:
+    name: Browser tests of the web UI (issue #310)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build cfg_api (the validation and the export of gw_core)
+        run: |
+          cmake -S idf/test/host -B build-host -DGW_RULE_CHECKS=OFF
+          cmake --build build-host -j"$(nproc)" --target cfg_api
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('idf/test/web/package-lock.json') }}
+      - name: Install Playwright and Chromium
         run: |
           npm ci --prefix idf/test/web --no-audit --no-fund
           idf/test/web/node_modules/.bin/playwright install --with-deps chromium
-          GW_HOST_BUILD=build-host node --test idf/test/web/test_webui.mjs
+      - name: Browser tests of the web UI with Playwright
+        run: GW_HOST_BUILD=build-host node --test idf/test/web/test_webui.mjs
 
   # Issue #225: the same host tests and Sparkplug payloads with AddressSanitizer and
   # UndefinedBehaviorSanitizer (GW_SANITIZE=ON: -fsanitize=address,undefined

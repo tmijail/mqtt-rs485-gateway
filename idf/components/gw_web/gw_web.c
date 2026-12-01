@@ -1007,7 +1007,7 @@ static char *read_body(httpd_req_t *req, size_t *len, const char **status)
 /* #169: the warnings of an accepted document go into the answer as they come: the answer starts
  * at the first one (status 200, chunked), so nothing holds them in RAM. At most WEB_LINT_MAX;
  * "warning_count" gives all of them. */
-#define WEB_LINT_MAX 50
+#define WEB_LINT_MAX GW_CONFIG_LINT_MAX
 
 typedef struct {
     httpd_req_t *req;

@@ -8991,9 +8991,10 @@ def check_index_gzip(st, hdr, page, source):
 
 # Issue #310: the answers of the mock REST API of the browser tests of the web UI
 WEBUI_API = HERE.parent.parent / "test" / "web" / "fixtures" / "api.json"
-# the keys that docs/reference/rest-api.md gives as optional (absent in some states)
-API_OPTIONAL = {"syslog", "card", "spill", "card_format", "core_dump", "ap", "sha256_expected",
-                "sha256_file"}
+# the keys that docs/reference/rest-api.md gives as optional (absent in some states), as paths of
+# api_shape_diff: a key of the same name at another path is not optional
+API_OPTIONAL = {"$.syslog", "$.card", "$.spill", "$.card_format", "$.core_dump", "$.ap",
+                "$.sha256_expected", "$.sha256_file"}
 
 
 def json_kind(v):
@@ -9023,7 +9024,7 @@ def api_shape_diff(mock, real, path="$"):
         for k, v in mock.items():
             if k in real:
                 out += api_shape_diff(v, real[k], f"{path}.{k}")
-            elif k not in API_OPTIONAL:
+            elif f"{path}.{k}" not in API_OPTIONAL:
                 out.append(f"{path}.{k}: not in the answer of the firmware")
     elif km == "array" and mock and real:
         out += api_shape_diff(mock[0], real[0], f"{path}[0]")

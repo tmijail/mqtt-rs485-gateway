@@ -26,8 +26,6 @@
 #include "gw_cfgdoc.h"
 #include "gw_config.h"
 
-#define LINT_MAX 50   /* WEB_LINT_MAX of gw_web.c: the warnings in one answer */
-
 static gw_config_t s_cfg;
 
 static char *read_all(const char *path, size_t *len)
@@ -106,7 +104,7 @@ static bool lint_cb(void *ctx, gw_lint_level_t level, const char *path, const ch
     cJSON_AddStringToObject(w, "path", path);
     cJSON_AddStringToObject(w, "message", msg);
     cJSON_AddItemToArray(l->list, w);
-    return ++l->sent < LINT_MAX;
+    return ++l->sent < GW_CONFIG_LINT_MAX;
 }
 
 static int cmd_validate(const char *file, const char *secrets)
@@ -236,6 +234,8 @@ typedef struct {
     const names_t *cand;
     names_t seen;      /* "<pattern>|<key>": a key that the document has */
     names_t allowed;   /* "<pattern>|<key>": a key that the parser accepts */
+    names_t tried;     /* "<pattern>|<key>": a probe that ran (an object of the same pattern
+                        * gives the same answer) */
     names_t maps;      /* the patterns of the objects that accept any key */
     unsigned objects;
 } probe_t;
@@ -273,10 +273,10 @@ static void probe_object(probe_t *pr, cJSON *obj, const char *path, const char *
         for (size_t i = 0; i < pr->cand->n; i++) {
             const char *k = pr->cand->names[i];
             snprintf(pk, sizeof(pk), "%s|%s", pattern, k);
-            if (names_has(&pr->allowed, pk) ||
-                cJSON_GetObjectItemCaseSensitive(obj, k) != NULL) {
+            if (names_has(&pr->tried, pk) || cJSON_GetObjectItemCaseSensitive(obj, k) != NULL) {
                 continue;
             }
+            names_add(&pr->tried, pk);
             if (!refused_as_unknown(pr, obj, path, k)) {
                 names_add(&pr->allowed, pk);
             }
@@ -341,6 +341,7 @@ static int cmd_probe(const char *file, const char *source)
     cJSON_Delete(pr.root);
     names_free(&pr.seen);
     names_free(&pr.allowed);
+    names_free(&pr.tried);
     names_free(&pr.maps);
     names_free(&cand);
     free(json);

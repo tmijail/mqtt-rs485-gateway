@@ -26,9 +26,9 @@ before(async () => {
 });
 after(async () => { await browser?.close(); });
 
-/** Open the page on a new mock; @p opts go to startMock(). @p before(page) runs before the load
+/** Open the page on a new mock; @p opts go to startMock(). @p setup(page) runs before the load
  *  (for example to install the fake clock of Playwright). */
-async function open(opts, before) {
+async function open(opts, setup) {
     mock = await startMock(opts);
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     page = await ctx.newPage();
@@ -38,12 +38,10 @@ async function open(opts, before) {
     page.on("console", (m) => {
         if (m.type() === "error" && !/^Failed to load resource/.test(m.text())) errors.push(`console: ${m.text()}`);
     });
-    // the page asks for each card of the Configuration tab at its first view: the tests start
-    // with all the cards open (localStorage is empty in a new context)
-    if (before) await before(page);
+    if (setup) await setup(page);
+    const config = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/config");
     await page.goto(mock.url);
-    await page.locator("#tab-status").waitFor();
-    await waitRequest("GET", "/api/config");
+    await config;
 }
 beforeEach(() => { mock = null; page = null; });
 afterEach(async () => {
@@ -55,25 +53,25 @@ afterEach(async () => {
     assert.deepEqual(unknown, [], "requests to routes that the mock does not know");
 });
 
-async function waitRequest(method, path) {
-    for (let i = 0; i < 100; i++) {
-        if (mock.requests.some((r) => r.method === method && r.path === path)) return;
-        await page.waitForTimeout(50);
+/** Wait until @p ok() is true (a state of the test process, not of the page), at most @p ms. */
+async function until(ok, what, ms = 5000) {
+    for (const end = Date.now() + ms; !ok();) {
+        if (Date.now() > end) assert.fail(`timeout: ${what}`);
+        await new Promise((r) => setTimeout(r, 20));
     }
-    assert.fail(`no request ${method} ${path}`);
+}
+const waitRequest = (method, path) =>
+    until(() => mock.requests.some((r) => r.method === method && r.path === path), `no request ${method} ${path}`);
+/** A promise and its resolve function: a route of a test holds an answer until the test releases it. */
+function deferred() {
+    let release;
+    const p = new Promise((r) => { release = r; });
+    return { p, release };
 }
 
 const tab = (name) => page.click(`nav button[data-tab="${name}"]`);
 /** Wait until the text of @p sel matches @p re (the bar of changes updates after 150 ms). */
-async function waitText(sel, re) {
-    let t = "";
-    for (let i = 0; i < 60; i++) {
-        t = await page.textContent(sel);
-        if (re.test(t)) return t;
-        await page.waitForTimeout(50);
-    }
-    assert.match(t, re, sel);
-}
+const waitText = (sel, re) => page.locator(sel).filter({ hasText: re }).waitFor({ timeout: 5000 });
 /**
  * The control of the configuration key @p path ("." before an array index) with the value @p v:
  * [selector, the value that the control must show]. The attributes of the page give the key:
@@ -84,12 +82,10 @@ async function waitText(sel, re) {
 function keyControl(path, v) {
     let m;
     if ((m = /^devices\.(\d+)\.params\.(.+)$/.exec(path))) return [`[data-dpar="${m[1]}"][data-pn="${m[2]}"]`, v];
-    if ((m = /^local_io\.run_hours\.\d+$/.exec(path)) && (m = /^D([IO])\/(\d)$/.exec(v))) {
-        return [`#lio-d${m[1].toLowerCase()} tr[data-i="${m[2] - 1}"] [data-lio="rh"]`, true];
-    }
+    if (/^local_io\.run_hours\.\d+$/.test(path)) return [`[data-perr="${path}"]`, true];
     if (/^local_io\.buzzer\.alarms\.\d+$/.test(path)) return [`[data-lio-al="${v}"]`, true];
     if ((m = /^local_io\.rules\.(\d+)\.(di|do)$/.exec(path))) {
-        const r = exported().local_io.rules[m[1]];
+        const r = EXPORTED.local_io.rules[m[1]];
         return [`#lio-do tr[data-i="${r.do - 1}"] [data-lio="rule"][data-perr="local_io.rules.${m[1]}"]`, String(r.di)];
     }
     if ((m = /^local_io\.fast_counters\.(\d+)\.di$/.exec(path))) {
@@ -97,10 +93,14 @@ function keyControl(path, v) {
     }
     return [`[data-p="${path}"],[data-perr="${path}"]`, v];
 }
-/** The value that the control @p sel shows: checked for a checkbox, the value of an input or a
- *  select, and the levels with ":" for the group of sparkplug.device_prefix (renderPrefix). */
-const shown = (sel) => page.$eval(sel, (e) => e.type === "checkbox" ? e.checked
-    : "value" in e ? e.value : [...e.querySelectorAll("[data-lvl]")].map((x) => x.value).join(":"));
+/** The values that the controls @p sels show, in one call to the page: null for a selector without
+ *  a control; checked for a checkbox, the value of an input or a select, and the levels with ":"
+ *  for the group of sparkplug.device_prefix (renderPrefix). */
+const shownAll = (sels) => page.evaluate((ss) => ss.map((sel) => {
+    const e = document.querySelector(sel);
+    return !e ? null : e.type === "checkbox" ? e.checked
+        : "value" in e ? e.value : [...e.querySelectorAll("[data-lvl]")].map((x) => x.value).join(":");
+}), sels);
 /** The leaves of a JSON document: [path, value], with "." before an array index. */
 function leaves(v, path = "", out = []) {
     if (v !== null && typeof v === "object" && Object.keys(v).length) {
@@ -108,7 +108,17 @@ function leaves(v, path = "", out = []) {
     } else out.push([path, v]);
     return out;
 }
-const exported = () => JSON.parse(execFileSync(cfgApiPath(), ["export", FULL_CONFIG, "mqtt,wifi,web"], { encoding: "utf8" }));
+/** The document of GET /api/config for the full configuration (the export of gw_core, one time). */
+const EXPORTED = JSON.parse(execFileSync(cfgApiPath(), ["export", FULL_CONFIG, "mqtt,wifi,web"], { encoding: "utf8" }));
+const exported = () => structuredClone(EXPORTED);
+/** Change the document in the JSON tab with @p change, then go to the Configuration tab. */
+async function editJson(change) {
+    await tab("json");
+    const j = await rawJson();
+    change(j);
+    await page.fill("#raw", JSON.stringify(j, null, 2));
+    await tab("config");
+}
 const rawJson = async () => JSON.parse(await page.inputValue("#raw"));
 
 test("the full configuration of the tests has each key of the parser (#221)", () => {
@@ -164,13 +174,13 @@ test("the Configuration tab shows the loaded configuration; the secrets stay mas
 test("each key of the configuration document has a control in the Configuration tab (#221)", async () => {
     await open();
     await tab("config");
-    const missing = [], wrong = [];
-    for (const [path, v] of leaves(exported())) {
-        const [sel, want] = keyControl(path, v);
-        if (await page.locator(sel).count() === 0) { missing.push(path); continue; }
-        const got = await shown(sel);
-        if (typeof got === "boolean" ? got !== want : got !== String(want)) wrong.push(`${path}: ${got} (${want})`);
-    }
+    const missing = [], wrong = [], keys = leaves(exported()).map(([path, v]) => [path, ...keyControl(path, v)]);
+    const got = await shownAll(keys.map(([, sel]) => sel));
+    keys.forEach(([path, , want], i) => {
+        const g = got[i];
+        if (g === null) missing.push(path);
+        else if (typeof g === "boolean" ? g !== want : g !== String(want)) wrong.push(`${path}: ${g} (${want})`);
+    });
     assert.deepEqual(missing, [], "keys without a control");
     assert.deepEqual(wrong, [], "controls that do not show the value of their key");
 });
@@ -280,11 +290,9 @@ test("an error in a closed device row opens the row and shows at the tag field (
     await tab("config");
     // close all the cards and rows, then put an error in the second tag of the first device
     await page.click("#cc-close");
-    await tab("json");
-    const j = await rawJson();
-    j.devices[0].tags[1].address = 70000;
-    await page.fill("#raw", JSON.stringify(j, null, 2));
-    await tab("config");
+    await editJson((j) => {
+        j.devices[0].tags[1].address = 70000;
+    });
     await page.click("#b-check");
     const f = '[data-p="devices.0.tags.1.address"]';
     await page.locator(`${f} + .ferr`).waitFor();
@@ -580,11 +588,7 @@ test("add and remove a device, a tag and a device type; the result is valid", as
 
 /** Change the document in the JSON tab with @p change, then Validate in the Configuration tab. */
 async function validateWith(change) {
-    await tab("json");
-    const j = await rawJson();
-    change(j);
-    await page.fill("#raw", JSON.stringify(j, null, 2));
-    await tab("config");
+    await editJson(change);
     await page.click("#b-check");
     await page.locator("#msg").getByText(/^(1 error: |Error 400: )/).waitFor();
 }
@@ -653,10 +657,13 @@ test("a double click on Save or Validate sends one request", async () => {
     await page.locator("#msg").getByText("The configuration is valid.").waitFor();
     assert.equal(writes().length, 1);
     // the buttons stay disabled until the answer
-    await page.route("**/api/config", async (r) => { await new Promise((ok) => setTimeout(ok, 500)); await r.continue(); });
+    const hold = deferred();
+    await page.route("**/api/config", async (r) => { await hold.p; await r.continue(); });
     await page.click("#b-save");
+    await waitRequest("PUT", "/api/config").catch(() => {});
     assert.equal(await page.isDisabled("#b-save"), true);
     assert.equal(await page.isDisabled("#b-check"), true);
+    hold.release();
     await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
     assert.equal(await page.isDisabled("#b-save"), false);
     assert.deepEqual(writes(), ["PUT /api/config?dry_run=1", "PUT /api/config"]);
@@ -665,16 +672,26 @@ test("a double click on Save or Validate sends one request", async () => {
 
 // q2 of the decisions of #310: one /api/status at a time
 test("the Status tab sends a new poll only after the answer to the last one", async () => {
+    const held = [];
     let busy = 0, most = 0, n = 0;
-    await open();
-    await page.route("**/api/status", async (r) => {
-        busy++; n++; most = Math.max(most, busy);
-        await new Promise((ok) => setTimeout(ok, 2500));
-        await r.continue(); busy--;
+    await open(undefined, async (p) => {
+        await p.clock.install();
+        await p.route("**/api/status", async (r) => {
+            busy++; n++; most = Math.max(most, busy);
+            const d = deferred();
+            held.push(d);
+            await d.p;
+            await r.continue(); busy--;
+        });
     });
-    await page.waitForTimeout(6500);
-    assert.ok(n >= 2, `${n} polls`);
+    await until(() => n === 1, "the first poll");
+    await page.clock.runFor(6000);   // three intervals of 2 s while the first poll waits
+    assert.equal(n, 1, "no new poll while the first one waits");
+    held[0].release();
+    for (let i = 0; i < 20 && n < 2; i++) await page.clock.runFor(2000);
+    await until(() => n >= 2, "a poll after the answer");
     assert.equal(most, 1, "polls at the same time");
+    held.forEach((d) => d.release());
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
@@ -701,11 +718,9 @@ test("Import refuses a JSON file that is not an object, and loads an object", as
 // q8 of the decisions of #310 (#167): an invalid value of a list
 test("a list shows a value that the parser refuses as (invalid value), and keeps it until a selection", async () => {
     await open();
-    await tab("json");
-    const j = await rawJson();
-    j.mqtt.protocol = 5;
-    await page.fill("#raw", JSON.stringify(j, null, 2));
-    await tab("config");
+    await editJson((j) => {
+        j.mqtt.protocol = 5;
+    });
     const sel = '[data-p="mqtt.protocol"]';
     assert.deepEqual(await page.$$eval(`${sel} option`, (os) => os.map((o) => o.textContent)), ["(invalid value)", "3.1.1 (default)", "5"]);
     assert.equal(await page.$eval(sel, (e) => e.selectedOptions[0].textContent), "(invalid value)");
@@ -745,8 +760,11 @@ test("at a phone width of 390 px no tab scrolls the page to the side", async () 
     const wide = [];
     for (const t of ["status", "config", "json"]) {
         await tab(t);
-        if (t === "config") await page.click("#cc-open");
-        await page.waitForTimeout(300);
+        if (t === "config") {
+            await page.click("#cc-open");
+            await waitRequest("GET", "/api/web/certificate");   // the last part of the form
+        }
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
         const w = await page.evaluate(() => document.documentElement.scrollWidth);
         if (w > 390) {
             const who = await page.evaluate(() => [...document.querySelectorAll("body *")]
@@ -780,8 +798,7 @@ test("a poll that gets no answer ends after 30 s, and the next poll starts", asy
     await page.clock.runFor(10000);
     assert.equal(sent, 1, "no new poll while the first one waits");
     await page.clock.runFor(25000);
-    for (let i = 0; i < 50 && sent < 2; i++) await page.waitForTimeout(50);
-    assert.ok(sent >= 2, `${sent} polls`);
+    await until(() => sent >= 2, "a poll after the end of the first one");
     await page.locator("#tab-status").getByText(fixture("GET /api/status").devices[0].name).first().waitFor();
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
@@ -789,13 +806,11 @@ test("a poll that gets no answer ends after 30 s, and the next poll starts", asy
 // The review of PR #318: q8 also for the device type and for the selects of Local I/O
 test("an invalid device type and invalid Local I/O values stay until a selection", async () => {
     await open();
-    await tab("json");
-    const j = await rawJson();
-    j.devices[1].type = 1;
-    j.local_io.rules[0].di = "1";
-    j.local_io.do_failsafe[1] = 5;
-    await page.fill("#raw", JSON.stringify(j, null, 2));
-    await tab("config");
+    await editJson((j) => {
+        j.devices[1].type = 1;
+        j.local_io.rules[0].di = "1";
+        j.local_io.do_failsafe[1] = 5;
+    });
     const text = (sel) => page.$eval(sel, (e) => e.selectedOptions[0].textContent);
     assert.equal(await text('[data-p="devices.1.type"]'), "(invalid value)");
     assert.equal(await text('#lio-do tr[data-i="0"] [data-lio="rule"]'), "(invalid value)");

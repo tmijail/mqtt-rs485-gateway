@@ -1203,6 +1203,9 @@ class WebuiApiShape(unittest.TestCase):
                 "files": []}
         real = {"temperature_c": None, "pending": {"source": "new"}, "lines": [], "files": [{"x": 1}]}
         self.assertEqual(e2e.api_shape_diff(mock, real), [])
+        # an optional key is optional only at its path
+        self.assertEqual(e2e.api_shape_diff({"x": {"card": 1}}, {"x": {}}),
+                         ["$.x.card: not in the answer of the firmware"])
 
     def test_the_fixtures_name_routes_that_the_web_ui_reads(self):
         routes = json.loads(e2e.WEBUI_API.read_text())
