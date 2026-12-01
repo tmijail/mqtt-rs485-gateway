@@ -153,6 +153,7 @@ The browser tests open the web UI in Chromium against a mock of the REST API (#3
 
 - To use another host build, set `GW_HOST_BUILD=<dir>`, for example `GW_HOST_BUILD=build-asan`.
 - To use a Chromium that is already on the computer, set `GW_CHROMIUM=<executable>`. Then step 3 is not necessary.
+- To change the number of tests that run at the same time, set `GW_WEBUI_JOBS=<n>`. The default is the number of CPUs, at most 4. `GW_WEBUI_JOBS=1` runs the tests one after the other.
 
 ## Run CodeQL
 

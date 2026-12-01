@@ -10,48 +10,78 @@
 //
 // GW_HOST_BUILD=<dir>: the host build with cfg_api (default build-host/ of the repository).
 // GW_CHROMIUM=<file>: a Chromium executable in place of the browser of Playwright.
-import { test, before, after, beforeEach, afterEach } from "node:test";
+// GW_WEBUI_JOBS=<n>: the number of tests at the same time (issue #321; default: the CPUs, at most 4).
+import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { FULL_CONFIG, cfgApiPath, fixture, startMock } from "./mock_api.mjs";
 
 const ROOT = join(new URL(".", import.meta.url).pathname, "../../..");
-let browser, mock, page, errors;
 
-before(async () => {
-    browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});
+/* Issue #321: the tests run at the same time. Each test has its own browser context, page and mock
+ * (startMock() gives a new server on a free port); only the browser process is shared. The state of
+ * a test is in an AsyncLocalStorage store, and `page` and `mock` below forward each access to the
+ * page and the mock of the test that runs: the bodies and the helpers do not change for this.
+ * GW_WEBUI_JOBS=<n>: the number of tests at the same time (default: the CPUs, at most 4; 1 runs
+ * the tests one after the other). A higher number gives no gain: each test also loads the CPU with
+ * its Chromium renderer and with cfg_api, and the tests wait for the debounce of the page (150 ms). */
+const JOBS = Math.max(1, Number(process.env.GW_WEBUI_JOBS) || Math.min(4, availableParallelism()));
+const store = new AsyncLocalStorage();
+const current = (key) => {
+    const v = store.getStore()?.[key];
+    if (!v) throw new Error(`no ${key}: call open() in the test first`);
+    return v;
+};
+/** An object that forwards each property to current(@p key); a method stays bound to it. */
+const forward = (key) => new Proxy({}, {
+    get(_, k) {
+        const o = current(key), v = o[k];
+        return typeof v === "function" ? v.bind(o) : v;
+    },
 });
-after(async () => { await browser?.close(); });
+const page = forward("page"), mock = forward("mock");
+let browser;
+const TESTS = [];
+/** Register a test; the describe() at the end of the file runs them. */
+const test = (name, fn) => TESTS.push([name, fn]);
 
 /** Open the page on a new mock; @p opts go to startMock(). @p setup(page) runs before the load
  *  (for example to install the fake clock of Playwright). */
 async function open(opts, setup) {
-    mock = await startMock(opts);
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-    page = await ctx.newPage();
-    errors = [];
-    page.on("pageerror", (e) => errors.push(`page error: ${e.message}`));
+    const s = store.getStore();
+    s.mock = await startMock(opts);
+    s.ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    s.page = await s.ctx.newPage();
+    s.page.on("pageerror", (e) => s.errors.push(`page error: ${e.message}`));
     // Chromium also logs each answer with an error status (the 400 of a validation): not an error
-    page.on("console", (m) => {
-        if (m.type() === "error" && !/^Failed to load resource/.test(m.text())) errors.push(`console: ${m.text()}`);
+    s.page.on("console", (m) => {
+        if (m.type() === "error" && !/^Failed to load resource/.test(m.text())) s.errors.push(`console: ${m.text()}`);
     });
-    if (setup) await setup(page);
-    const config = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/config");
-    await page.goto(mock.url);
+    if (setup) await setup(s.page);
+    const config = s.page.waitForResponse((r) => new URL(r.url()).pathname === "/api/config");
+    await s.page.goto(s.mock.url);
     await config;
 }
-beforeEach(() => { mock = null; page = null; });
-afterEach(async () => {
-    const e = errors, unknown = mock ? [...mock.unknown] : [];
-    await page?.context().close();
-    await mock?.close();
-    assert.deepEqual(e ?? [], [], "the page writes no error");
+/** Run the test @p fn with its own state; then close its context and its mock, and examine them. */
+async function runTest(fn) {
+    const s = { mock: null, ctx: null, page: null, errors: [] };
+    await store.run(s, async () => {
+        try {
+            await fn();
+        } finally {
+            await s.ctx?.close();
+            await s.mock?.close();
+        }
+    });
+    assert.deepEqual(s.errors, [], "the page writes no error");
     // a route that the mock does not know is a gap of the mock, or a wrong path of the page
-    assert.deepEqual(unknown, [], "requests to routes that the mock does not know");
-});
+    assert.deepEqual(s.mock ? [...s.mock.unknown] : [], [], "requests to routes that the mock does not know");
+}
 
 /** Wait until @p ok() is true (a state of the test process, not of the page), at most @p ms. */
 async function until(ok, what, ms = 5000) {
@@ -385,6 +415,9 @@ test("the fixtures of the mock agree with the full configuration", () => {
 
 /** The writes (not GET) that the page sent, as "METHOD path". */
 const writes = () => mock.requests.filter((r) => r.method !== "GET").map((r) => `${r.method} ${r.path}`);
+/** The document of the last save (PUT /api/config without dry_run). Not the last request: a poll of
+ *  the Status tab can come after the save (#321: more frequent with the tests at the same time). */
+const saved = () => JSON.parse(mock.requests.findLast((r) => r.method === "PUT" && r.path === "/api/config").body);
 /** Wait for the confirmation dialog with the title @p title; returns its OK button. */
 async function dialog(title) {
     await page.locator("#dlg[open]").waitFor();
@@ -562,7 +595,7 @@ test("a new web password needs the same value two times (#194)", async () => {
     await page.fill("#i-pw2", "new-password-1");
     await save();
     await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
-    assert.equal(JSON.parse(mock.requests.at(-1).body).web.password, "new-password-1");
+    assert.equal(saved().web.password, "new-password-1");
     assert.deepEqual(mock.state.secrets.sort(), ["mqtt", "web", "wifi"]);
 });
 
@@ -591,7 +624,7 @@ test("a save that removes the web password or turns off the web UI asks first (#
     await save();
     await (await dialog("Turn off the web interface?")).click();
     await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
-    assert.equal(JSON.parse(mock.requests.at(-1).body).web.enabled, false);
+    assert.equal(saved().web.enabled, false);
 });
 
 test("add and remove a device, a tag and a device type; the result is valid", async () => {
@@ -966,4 +999,12 @@ test("a save waits for its answer also after 30 s", async () => {
     hold.release();
     await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
     await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+describe("web UI", { concurrency: JOBS }, () => {
+    before(async () => {
+        browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});
+    });
+    after(async () => { await browser?.close(); });
+    for (const [name, fn] of TESTS) it(name, () => runTest(fn));
 });

@@ -332,7 +332,11 @@ The test reads `index.html`, takes the source of each function and runs it in a 
 
 ## Browser tests of the web UI
 
-`idf/test/web/test_webui.mjs` opens `index.html` in Chromium with Playwright, and runs with `node --test` (#310). The page is the source file, not the compressed file of the build. Playwright is pinned in `idf/test/web/package-lock.json`. To run the tests, refer to [Run the browser tests of the web UI](../how-to/run-the-tests.md#run-the-browser-tests-of-the-web-ui).
+`idf/test/web/test_webui.mjs` opens `index.html` in Chromium with Playwright, and runs with `node --test` (#310). The page is the source file, not the compressed file of the build. Playwright is pinned in `idf/test/web/package-lock.json`.
+
+The tests run at the same time (#321). Each test has its own browser context, its own page and its own mock of the REST API on a free port. Only the Chromium process is shared. Thus a test does not depend on the order of the tests or on the state of another test.
+
+To run the tests, refer to [Run the browser tests of the web UI](../how-to/run-the-tests.md#run-the-browser-tests-of-the-web-ui).
 
 ### What the tests examine
 
