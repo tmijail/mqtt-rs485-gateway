@@ -523,6 +523,10 @@ typedef bool (*gw_lint_cb_t)(void *ctx, gw_lint_level_t level, const char *path,
  */
 size_t gw_config_lint(const gw_config_t *cfg, gw_lint_cb_t cb, void *ctx);
 
+/** #169: the most warnings that one answer of PUT /api/config gives (gw_web.c; the mock of the
+ *  browser tests, idf/test/host/cfg_api.c, gives the same) */
+#define GW_CONFIG_LINT_MAX 50
+
 /** Index of the device named @p name (length @p len), or -1. */
 int gw_config_find_device(const gw_config_t *cfg, const char *name, size_t len);
 

@@ -1,0 +1,969 @@
+// Issue #310: the browser tests of the web UI (idf/components/gw_web/www/index.html). Chromium
+// opens the page with Playwright. The REST API is the mock of mock_api.mjs: the configuration
+// side runs the validation and the export of gw_core (build-host/cfg_api), the other answers come
+// from fixtures/api.json. docs/reference/tests.md tells what each test examines and why the tests
+// use a mock and not the gateway in QEMU.
+//
+//   cmake -S idf/test/host -B build-host && cmake --build build-host -j --target cfg_api
+//   npm ci --prefix idf/test/web && npx --prefix idf/test/web playwright install chromium
+//   node --test idf/test/web/test_webui.mjs
+//
+// GW_HOST_BUILD=<dir>: the host build with cfg_api (default build-host/ of the repository).
+// GW_CHROMIUM=<file>: a Chromium executable in place of the browser of Playwright.
+import { test, before, after, beforeEach, afterEach } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { chromium } from "playwright";
+import { FULL_CONFIG, cfgApiPath, fixture, startMock } from "./mock_api.mjs";
+
+const ROOT = join(new URL(".", import.meta.url).pathname, "../../..");
+let browser, mock, page, errors;
+
+before(async () => {
+    browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});
+});
+after(async () => { await browser?.close(); });
+
+/** Open the page on a new mock; @p opts go to startMock(). @p setup(page) runs before the load
+ *  (for example to install the fake clock of Playwright). */
+async function open(opts, setup) {
+    mock = await startMock(opts);
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    page = await ctx.newPage();
+    errors = [];
+    page.on("pageerror", (e) => errors.push(`page error: ${e.message}`));
+    // Chromium also logs each answer with an error status (the 400 of a validation): not an error
+    page.on("console", (m) => {
+        if (m.type() === "error" && !/^Failed to load resource/.test(m.text())) errors.push(`console: ${m.text()}`);
+    });
+    if (setup) await setup(page);
+    const config = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/config");
+    await page.goto(mock.url);
+    await config;
+}
+beforeEach(() => { mock = null; page = null; });
+afterEach(async () => {
+    const e = errors, unknown = mock ? [...mock.unknown] : [];
+    await page?.context().close();
+    await mock?.close();
+    assert.deepEqual(e ?? [], [], "the page writes no error");
+    // a route that the mock does not know is a gap of the mock, or a wrong path of the page
+    assert.deepEqual(unknown, [], "requests to routes that the mock does not know");
+});
+
+/** Wait until @p ok() is true (a state of the test process, not of the page), at most @p ms. */
+async function until(ok, what, ms = 5000) {
+    for (const end = Date.now() + ms; !ok();) {
+        if (Date.now() > end) assert.fail(`timeout: ${what}`);
+        await new Promise((r) => setTimeout(r, 20));
+    }
+}
+const waitRequest = (method, path) =>
+    until(() => mock.requests.some((r) => r.method === method && r.path === path), `no request ${method} ${path}`);
+/** A promise and its resolve function: a route of a test holds an answer until the test releases it. */
+function deferred() {
+    let release;
+    const p = new Promise((r) => { release = r; });
+    return { p, release };
+}
+
+const tab = (name) => page.click(`nav button[data-tab="${name}"]`);
+/** Wait until the text of @p sel matches @p re (the bar of changes updates after 150 ms). */
+const waitText = (sel, re) => page.locator(sel).filter({ hasText: re }).waitFor({ timeout: 5000 });
+/**
+ * The control of the configuration key @p path ("." before an array index) with the value @p v:
+ * [selector, the value that the control must show]. The attributes of the page give the key:
+ * data-p (one control), data-perr (a control or a group of one key, for example a cell of a
+ * table) and data-dpar/data-pn (a device parameter, #276). The lists of local_io are tables with
+ * a row for each channel (renderLio): a list item is the control of its channel.
+ */
+function keyControl(path, v) {
+    let m;
+    if ((m = /^devices\.(\d+)\.params\.(.+)$/.exec(path))) return [`[data-dpar="${m[1]}"][data-pn="${m[2]}"]`, v];
+    if (/^local_io\.run_hours\.\d+$/.test(path)) return [`[data-perr="${path}"]`, true];
+    if (/^local_io\.buzzer\.alarms\.\d+$/.test(path)) return [`[data-lio-al="${v}"]`, true];
+    if ((m = /^local_io\.rules\.(\d+)\.(di|do)$/.exec(path))) {
+        const r = EXPORTED.local_io.rules[m[1]];
+        return [`#lio-do tr[data-i="${r.do - 1}"] [data-lio="rule"][data-perr="local_io.rules.${m[1]}"]`, String(r.di)];
+    }
+    if ((m = /^local_io\.fast_counters\.(\d+)\.di$/.exec(path))) {
+        return [`#lio-di tr[data-i="${v - 1}"] [data-lio="cnt"][data-perr="local_io.fast_counters.${m[1]}"]`, "fast"];
+    }
+    return [`[data-p="${path}"],[data-perr="${path}"]`, v];
+}
+/** The values that the controls @p sels show, in one call to the page: null for a selector without
+ *  a control; checked for a checkbox, the value of an input or a select, and the levels with ":"
+ *  for the group of sparkplug.device_prefix (renderPrefix). */
+const shownAll = (sels) => page.evaluate((ss) => ss.map((sel) => {
+    const e = document.querySelector(sel);
+    return !e ? null : e.type === "checkbox" ? e.checked
+        : "value" in e ? e.value : [...e.querySelectorAll("[data-lvl]")].map((x) => x.value).join(":");
+}), sels);
+/** The leaves of a JSON document: [path, value], with "." before an array index. */
+function leaves(v, path = "", out = []) {
+    if (v !== null && typeof v === "object" && Object.keys(v).length) {
+        for (const [k, x] of Object.entries(v)) leaves(x, path ? `${path}.${k}` : k, out);
+    } else out.push([path, v]);
+    return out;
+}
+/** The document of GET /api/config for the full configuration (the export of gw_core, one time). */
+const EXPORTED = JSON.parse(execFileSync(cfgApiPath(), ["export", FULL_CONFIG, "mqtt,wifi,web"], { encoding: "utf8" }));
+const exported = () => structuredClone(EXPORTED);
+/** Change the document in the JSON tab with @p change, then go to the Configuration tab. */
+async function editJson(change) {
+    await tab("json");
+    const j = await rawJson();
+    change(j);
+    await page.fill("#raw", JSON.stringify(j, null, 2));
+    await tab("config");
+}
+const rawJson = async () => JSON.parse(await page.inputValue("#raw"));
+
+test("the full configuration of the tests has each key of the parser (#221)", () => {
+    const out = execFileSync(cfgApiPath(), ["probe", FULL_CONFIG,
+        join(ROOT, "idf/components/gw_core/src/gw_config.c")], { encoding: "utf8" });
+    const r = JSON.parse(out);
+    assert.deepEqual(r.missing, [], "keys that the parser accepts and fixtures/config-full.json does not have");
+    assert.deepEqual(r.maps, ["devices[].params"], "the objects with free keys");
+});
+
+test("the three tabs: Status, Configuration and JSON", async () => {
+    await open();
+    const st = fixture("GET /api/status");
+    await page.locator("#tab-status").getByText(st.devices[0].name).first().waitFor();
+    assert.equal(await page.isVisible("#tab-status"), true);
+    assert.equal(await page.isVisible("#bar"), false, "no save bar on the Status tab");
+    assert.equal(await page.isVisible("#actions"), false, "no Export and Import on the Status tab");
+
+    await tab("config");
+    assert.equal(await page.isVisible("#tab-config"), true);
+    assert.equal(await page.isVisible("#tab-status"), false);
+    assert.equal(await page.isVisible("#bar"), false, "#290: no change, no bar");
+    assert.equal(await page.isVisible("#actions"), true);
+    assert.match(await page.getAttribute('nav button[data-tab="config"]', "class"), /\bsel\b/);
+    await waitRequest("GET", "/api/files");
+    await waitRequest("GET", "/api/web/certificate");
+
+    await tab("json");
+    assert.equal(await page.isVisible("#tab-json"), true);
+    assert.equal(await page.isVisible("#tab-config"), false);
+    assert.deepEqual(await rawJson(), exported());
+
+    await tab("status");
+    assert.equal(await page.isVisible("#tab-status"), true);
+    assert.equal(await page.isVisible("#tab-json"), false);
+});
+
+test("the Configuration tab shows the loaded configuration; the secrets stay masked", async () => {
+    await open();
+    await tab("config");
+    const doc = exported();
+    assert.equal(doc.mqtt.password, "********", "the export masks the secrets (gw_cfgdoc_export)");
+    assert.equal(await page.inputValue('[data-p="mqtt.host"]'), doc.mqtt.host);
+    assert.equal(await page.inputValue('[data-p="mqtt.port"]'), String(doc.mqtt.port));
+    assert.equal(await page.inputValue('[data-p="mqtt.protocol"]'), doc.mqtt.protocol);
+    assert.equal(await page.inputValue('[data-p="rs485.parity"]'), doc.rs485.parity);
+    assert.equal(await page.inputValue('[data-p="mqtt.password"]'), "********");
+    assert.equal(await page.isChecked('[data-p="network.dhcp"]'), doc.network.dhcp);
+    assert.equal(await page.inputValue('[data-p="devices.0.tags.0.word_order"]'), doc.devices[0].tags[0].word_order);
+    await noChanges();
+});
+
+test("each key of the configuration document has a control in the Configuration tab (#221)", async () => {
+    await open();
+    await tab("config");
+    const missing = [], wrong = [], keys = leaves(exported()).map(([path, v]) => [path, ...keyControl(path, v)]);
+    const got = await shownAll(keys.map(([, sel]) => sel));
+    keys.forEach(([path, , want], i) => {
+        const g = got[i];
+        if (g === null) missing.push(path);
+        else if (typeof g === "boolean" ? g !== want : g !== String(want)) wrong.push(`${path}: ${g} (${want})`);
+    });
+    assert.deepEqual(missing, [], "keys without a control");
+    assert.deepEqual(wrong, [], "controls that do not show the value of their key");
+});
+
+test("the JSON tab and the Configuration tab agree in the two directions", async () => {
+    await open();
+    await tab("config");
+    // the form changes nothing in a document that it shows
+    await tab("json");
+    assert.deepEqual(await rawJson(), exported(), "Configuration -> JSON without a change");
+
+    // a change in the form goes to the JSON tab
+    await tab("config");
+    await page.fill('[data-p="mqtt.host"]', "broker2.plant");
+    await page.fill('[data-p="devices.0.tags.1.address"]', "11");
+    await page.selectOption('[data-p="rs485.parity"]', "odd");
+    await tab("json");
+    let j = await rawJson();
+    assert.equal(j.mqtt.host, "broker2.plant");
+    assert.equal(j.devices[0].tags[1].address, 11, "a number stays a number");
+    assert.equal(j.rs485.parity, "odd");
+
+    // a change in the JSON tab goes to the form
+    j.mqtt.keepalive_s = 45;
+    j.gateway.name = "Renamed";
+    await page.fill("#raw", JSON.stringify(j, null, 2));
+    await tab("config");
+    assert.equal(await page.inputValue('[data-p="mqtt.keepalive_s"]'), "45");
+    assert.equal(await page.inputValue('[data-p="gateway.name"]'), "Renamed");
+    await waitText("#b-chg", /5 changes, not saved/);
+
+    // a JSON text that is not valid stays in the JSON tab
+    await tab("json");
+    await page.fill("#raw", "{ not json");
+    await tab("config");
+    assert.equal(await page.isVisible("#tab-json"), true);
+    assert.match(await page.textContent("#msg"), /JSON not valid/);
+});
+
+test("Save and restart sends a dry run first and shows the warnings at their fields (#290)", async () => {
+    await open();
+    await tab("config");
+    await page.fill('[data-p="mqtt.client_id"]', "gw01-new");
+    assert.equal(await check(), true);
+    const put = mock.requests.find((r) => r.method === "PUT");
+    assert.equal(put.path, "/api/config?dry_run=1");
+    const want = exported();
+    want.mqtt.client_id = "gw01-new";
+    assert.deepEqual(JSON.parse(put.body), want, "the body is the loaded document with the change");
+    assert.deepEqual(writes(), ["PUT /api/config?dry_run=1"], "Cancel sends no save");
+    assert.equal(mock.state.restarts, 0);
+    // the warnings of gw_config_lint (cfg_api validate): one is sparkplug.primary_host_id
+    const w = page.locator('[data-p="sparkplug.primary_host_id"] + .fwarn');
+    await w.waitFor();
+    assert.match(await w.textContent(), /UMH Core cannot be the primary host/);
+    assert.equal(await page.getAttribute('[data-p="sparkplug.primary_host_id"]', "aria-describedby"),
+        await w.getAttribute("id"));
+});
+
+test("Save and restart sends the document; the next load shows the saved values", async () => {
+    await open();
+    await tab("config");
+    await page.fill('[data-p="mqtt.client_id"]', "gw01-new");
+    await save();
+    await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
+    const put = mock.requests.filter((r) => r.method === "PUT").at(-1);
+    assert.equal(put.path, "/api/config");
+    const sent = JSON.parse(put.body);
+    assert.equal(sent.mqtt.client_id, "gw01-new");
+    assert.equal(sent.mqtt.password, "********", "the mask keeps the stored secret");
+    assert.equal(mock.state.restarts, 1);
+    assert.deepEqual(mock.state.secrets.sort(), ["mqtt", "web", "wifi"], "the secrets stay stored");
+    assert.equal(await page.textContent("#b-chg"), "", "no change after the save");
+
+    await page.reload();
+    await page.locator("#tab-status").waitFor();
+    await tab("config");
+    assert.equal(await page.inputValue('[data-p="mqtt.client_id"]'), "gw01-new");
+    assert.equal(await page.inputValue('[data-p="mqtt.password"]'), "********");
+});
+
+test("an error of the validation shows at its field (#191)", async () => {
+    await open();
+    await tab("config");
+    await page.fill('[data-p="mqtt.keepalive_s"]', "2");
+    await check();
+    const e = page.locator('[data-p="mqtt.keepalive_s"] + .ferr');
+    await e.waitFor();
+    // the text is the message of gw_config.c without the path
+    assert.match(await e.textContent(), /^[A-Z]/);
+    assert.doesNotMatch(await e.textContent(), /mqtt\.keepalive_s/);
+    assert.equal(await page.getAttribute('[data-p="mqtt.keepalive_s"]', "aria-invalid"), "true");
+    assert.match(await page.textContent("#msg"), /^1 error: /);
+    assert.equal(await page.locator("#msg a").textContent(), "Go to the field");
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.p), "mqtt.keepalive_s");
+    assert.equal(mock.state.restarts, 0);
+    // the error count in the header of the card
+    const badge = page.locator(".card.cc:has([data-p=\"mqtt.keepalive_s\"]) > h2.ch > .ebadge");
+    assert.equal(await badge.textContent(), "1 error");
+
+    assert.deepEqual(writes(), ["PUT /api/config?dry_run=1"], "an error stops before the confirmation");
+    // a correct value and Save and restart again: the error goes away
+    await page.fill('[data-p="mqtt.keepalive_s"]', "31");
+    assert.equal(await check(), true);
+    assert.equal(await page.locator(".ferr").count(), 0);
+});
+
+test("an error in a closed device row opens the row and shows at the tag field (#191)", async () => {
+    await open();
+    await tab("config");
+    // close all the cards and rows, then put an error in the second tag of the first device
+    await page.click("#cc-close");
+    await editJson((j) => {
+        j.devices[0].tags[1].address = 70000;
+    });
+    await check();
+    const f = '[data-p="devices.0.tags.1.address"]';
+    await page.locator(`${f} + .ferr`).waitFor();
+    assert.equal(await page.isVisible(f), true, "the card and the device row open");
+    assert.match(await page.textContent("#msg"), /^1 error: Meter1 · Setpoint · /);
+});
+
+test("an error sent from the JSON tab links to its field in the form (#191)", async () => {
+    await open();
+    // the link needs the form: the Configuration tab made it before
+    await tab("config");
+    await tab("json");
+    const j = await rawJson();
+    j.rs485.baud = 5;
+    await page.fill("#raw", JSON.stringify(j, null, 2));
+    await check();
+    // q10 of the decisions of #310: the bar has the style of the form, with the card and the field
+    await page.locator("#msg").getByText(/^1 error: RS485 · /).waitFor();
+    assert.match(await page.textContent("#msg"), /: Value 5 out of range .* · Show in the form$/, "the bar also gives the message");
+    await page.locator("#msg a").getByText("Show in the form").click();
+    assert.equal(await page.isVisible("#tab-config"), true);
+    await page.locator('[data-p="rs485.baud"] + .ferr').waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.p), "rs485.baud");
+});
+
+test("each (?) button opens its explainer (#190)", async () => {
+    await open();
+    await tab("config");
+    const keys = await page.$$eval("#tab-config button.qi", (bs) => bs.map((b) => b.dataset.x));
+    // #190 names the fields of a device that need an explainer
+    const dev = await page.$$eval('#f-dev [data-dev="0"] button.qi', (bs) => bs.map((b) => b.getAttribute("aria-label")));
+    for (const l of ["About Name", "About Unit ID", "About Poll interval (ms)", "About Offline after (cycles)", "About Device type"]) {
+        assert.ok(dev.includes(l), `${l} in the device row`);
+    }
+    const empty = await page.evaluate((ks) => ks.filter((k) => !(typeof HELP[k] === "string" && HELP[k].trim())), keys);
+    assert.deepEqual(empty, [], "(?) buttons without a text in HELP");
+    const statusKeys = await page.$$eval("#tab-status button.qi", (bs) => bs.map((b) => b.dataset.x));
+    assert.deepEqual(await page.evaluate((ks) => ks.filter((k) => !HELP[k]), statusKeys), []);
+
+    // open and close one explainer with the mouse and with Escape
+    const b = page.locator('#tab-config button.qi[data-x="keep"]');
+    await b.click();
+    await page.locator("#xpl").waitFor();
+    assert.equal(await b.getAttribute("aria-expanded"), "true");
+    assert.equal(await page.textContent("#xpl-t"), await b.getAttribute("data-t"));
+    assert.match(await page.textContent("#xpl-b"), /keepalive/);
+    await page.keyboard.press("Escape");
+    await page.locator("#xpl").waitFor({ state: "hidden" });
+    assert.equal(await b.getAttribute("aria-expanded"), "false");
+
+    // #190: the pointer and the keyboard focus also open it; a click outside closes it
+    const n = page.locator('#tab-config button.qi[data-x="group"]');
+    await n.hover();
+    await page.locator("#xpl").waitFor();
+    assert.equal(await page.textContent("#xpl-t"), await n.getAttribute("data-t"));
+    await page.mouse.move(0, 0);
+    await page.locator("#xpl").waitFor({ state: "hidden" });
+    await page.focus('[data-p="mqtt.host"]');
+    await b.focus();
+    await page.locator("#xpl").waitFor();
+    assert.equal(await page.textContent("#xpl-t"), await b.getAttribute("data-t"));
+    await page.focus('[data-p="mqtt.host"]');
+    await b.click();
+    await page.locator("#xpl").waitFor();
+    await page.mouse.click(5, 5);
+    await page.locator("#xpl").waitFor({ state: "hidden" });
+
+    // a second button replaces the first explainer
+    await b.click();
+    const g = page.locator('#tab-config button.qi[data-x="group"]');
+    await g.click();
+    assert.equal(await page.textContent("#xpl-t"), await g.getAttribute("data-t"));
+    assert.equal(await b.getAttribute("aria-expanded"), "false");
+});
+
+test("the fixtures of the mock agree with the full configuration", () => {
+    // the names in the status answer are the names of the document: the Status tab and the
+    // Configuration tab show the same devices
+    const doc = JSON.parse(readFileSync(FULL_CONFIG, "utf8"));
+    const st = fixture("GET /api/status");
+    assert.deepEqual(st.devices.map((d) => d.name), doc.devices.map((d) => d.name));
+    assert.deepEqual(st.devices[0].tags.map((t) => t.name), doc.devices[0].tags.map((t) => t.name));
+    assert.equal(st.sparkplug.edge_node_id, doc.sparkplug.edge_node_id);
+    const files = fixture("GET /api/files").files.map((f) => f.name);
+    for (const k of ["ca_file", "cert_file", "key_file"]) assert.ok(files.includes(doc.mqtt.tls[k]), k);
+});
+
+/** The writes (not GET) that the page sent, as "METHOD path". */
+const writes = () => mock.requests.filter((r) => r.method !== "GET").map((r) => `${r.method} ${r.path}`);
+/** Wait for the confirmation dialog with the title @p title; returns its OK button. */
+async function dialog(title) {
+    await page.locator("#dlg[open]").waitFor();
+    assert.equal(await page.textContent("#dlg-t"), title);
+    return page.locator("#dlg-ok");
+}
+
+/** The confirmation of Save and restart (#290), after the dry run. */
+async function saveDialog() {
+    await page.locator("#dlg[open]").waitFor();
+    assert.match(await page.textContent("#dlg-t"), /^Save the .+ and restart\?$/);
+    return page.locator("#dlg-ok");
+}
+
+/** Save and restart, and OK in its confirmation. */
+async function save() {
+    await page.click("#b-save");
+    await (await saveDialog()).click();
+}
+
+/**
+ * Save and restart up to its confirmation, then Cancel: only the dry run of #290. An error of the
+ * dry run stops before the confirmation. Returns true when the dry run accepts the document.
+ */
+async function check() {
+    await page.click("#b-save");
+    const dlg = page.locator("#dlg[open]");
+    await dlg.or(page.locator("#msg").getByText(/^(1 error: |Error \d+: )/)).first().waitFor();
+    if (await dlg.isVisible()) {
+        await saveDialog();
+        await page.click("#dlg-no");
+        // "Not saved."; with no change, the bar closes (#290)
+        await page.locator("#msg").getByText(/^Not saved\./).or(page.locator("#bar.hidden")).first().waitFor({ state: "attached" });
+        return true;
+    }
+    return false;
+}
+
+/** #290: with no change, the bar of the changes is not shown. */
+async function noChanges() {
+    await page.waitForTimeout(300);   // the bar updates 150 ms after an input
+    assert.equal(await page.isVisible("#bar"), false, "no change");
+}
+
+test("Restart, safe mode and factory reset ask first; Cancel and Esc send nothing", async () => {
+    await open();
+    await page.click("#rr-restart");
+    await dialog("Restart the gateway?");
+    await page.click("#dlg-no");
+    await page.click("#rr-safe");
+    await dialog("Restart into safe mode?");
+    await page.keyboard.press("Escape");
+    await page.locator("#dlg[open]").waitFor({ state: "detached" });
+    assert.deepEqual(writes(), [], "Cancel and Esc send nothing");
+
+    await page.click("#rr-restart");
+    await (await dialog("Restart the gateway?")).click();
+    await page.locator("#rr-msg").getByText("Restarting…").waitFor();
+    await page.click("#rr-safe");
+    await (await dialog("Restart into safe mode?")).click();
+    await page.locator("#rr-msg").getByText("Restarting into safe mode…").waitFor();
+
+    // the factory reset needs the word ERASE
+    await page.click("#rr-reset");
+    const ok = await dialog("Do a factory reset of the gateway?");
+    assert.equal(await ok.isDisabled(), true);
+    await page.fill("#dlg-i", "ERAS");
+    assert.equal(await ok.isDisabled(), true, "not the word");
+    // q6 of the decisions of #310: the case and the spaces around the word do not count
+    await page.fill("#dlg-i", " erase ");
+    assert.equal(await ok.isDisabled(), false);
+    await ok.click();
+    await page.locator("#rr-msg").getByText(/^Erased: the gateway restarts in commissioning mode/).waitFor();
+    assert.deepEqual(writes(), ["POST /api/restart", "POST /api/restart?safe=1", "POST /api/factory-reset?confirm=1"]);
+});
+
+test("a DO button asks one time, then sends {do, on}", async () => {
+    await open();
+    // fixture: DO 1 has a local rule, DO 2 is on, DO 3 is a pulse DO, DO 4 is off
+    const on4 = page.locator('#st-io button[data-do="4"]');
+    await on4.waitFor();
+    assert.equal(await page.locator('#st-io button[data-do="1"]').count(), 0, "no button for a DO with a rule");
+    assert.equal(await on4.textContent(), "Turn on");
+    await on4.click();
+    await dialog("Turn on DO 4?");
+    await page.click("#dlg-no");
+    assert.deepEqual(writes(), []);
+    await on4.click();
+    await (await dialog("Turn on DO 4?")).click();
+    await page.locator("#st-io").getByText("DO 4 is on.").waitFor();
+    // the second change does not ask again
+    await page.click('#st-io button[data-do="2"]');
+    await page.locator("#st-io").getByText("DO 2 is off.").waitFor();
+    assert.equal(await page.locator("#dlg[open]").count(), 0);
+    const bodies = mock.requests.filter((r) => r.path === "/api/do").map((r) => JSON.parse(r.body));
+    assert.deepEqual(bodies, [{ do: 4, on: true }, { do: 2, on: false }]);
+});
+
+test("card format, access point stop and core dump erase ask first", async () => {
+    const st = fixture("GET /api/status");
+    st.card = { state: "mounted", name: "SD16G", size_mb: 15193, fat: "FAT32", cluster: 32768, free_mb: 15000 };
+    st.ap = { ...st.ap, running: true, security: "wpa2", key: "web_password", clients: 1, left_s: 600 };
+    st.core_dump = { present: true, state: "valid", size: 65536 };
+    await open();
+    mock.answer("GET /api/status", st);
+    await page.reload();
+    await page.locator("#ap-stop").waitFor();
+
+    await page.click("#sd-fmt");
+    const ok = await dialog("Format the microSD card?");
+    assert.equal(await ok.isDisabled(), true);
+    await page.fill("#dlg-i", "FORMAT");
+    await ok.click();
+    await page.locator("#sd-msg").getByText("Format started").waitFor();
+
+    await page.click("#ap-stop");
+    await (await dialog("Close the access point?")).click();
+    await page.locator("#ap-msg").getByText("The access point stops in a few seconds.").waitFor();
+
+    await page.locator("#cd-del").waitFor();
+    await page.click("#cd-del");
+    await (await dialog("Erase the core dump?")).click();
+    await page.locator("#cd-msg").getByText("Erased.").waitFor();
+    assert.deepEqual(writes(), ["POST /api/card/format?confirm=1", "POST /api/ap/stop", "DELETE /api/coredump"]);
+});
+
+test("rebirth, identify, time and the Modbus test read send their requests", async () => {
+    await open();
+    await page.click("#rebirth");
+    await page.locator("#rb-msg").getByText("NBIRTH and every DBIRTH requested.").waitFor();
+    await page.click("#ident");
+    await page.locator("#id-msg").getByText(/The LED blinks/).waitFor();
+    assert.equal(await page.isDisabled("#ident"), true, "no second identify while one runs");
+    await page.click("#settime");
+    await page.locator("#tm-msg").getByText("Time set.").waitFor();
+    // the Modbus test read is a card of the Configuration tab
+    await tab("config");
+    await page.click("#cc-open");
+    await page.fill("#mb-unit", "1");
+    await page.selectOption("#mb-area", "input");
+    await page.fill("#mb-addr", "4");
+    await page.fill("#mb-count", "2");
+    await page.click("#mb-read");
+    await page.locator("#mb-msg").getByText("Unit 1, input 4: 100 101").waitFor();
+    const read = mock.requests.find((r) => r.path === "/api/modbus/read");
+    assert.deepEqual(JSON.parse(read.body), { unit: 1, area: "input", address: 4, count: 2 });
+    assert.deepEqual(writes(), ["POST /api/rebirth", "POST /api/identify", "POST /api/time", "POST /api/modbus/read"]);
+});
+
+test("the Status tab escapes the values of the network table", async () => {
+    const st = fixture("GET /api/status");
+    const bad = '<img src=x onerror="window.__xss=1">';
+    st.network.interfaces[0] = { ...st.network.interfaces[0], name: bad, ipv4: bad, ipv6: [bad] };
+    await open();
+    mock.answer("GET /api/status", st);
+    await page.reload();
+    await page.locator("#st-net").getByText(bad).first().waitFor();
+    assert.equal(await page.locator("#st-net img").count(), 0);
+    assert.equal(await page.evaluate(() => window.__xss), undefined);
+});
+
+test("a new web password needs the same value two times (#194)", async () => {
+    await open();
+    await tab("config");
+    // #194: no second field while the field has the mask or is empty
+    assert.equal(await page.isVisible("#pw2-f"), false);
+    await page.fill('[data-p="web.password"]', "new-password-1");
+    await page.locator("#pw2-f").waitFor();
+    await page.fill("#i-pw2", "new-password-2");
+    await page.click("#b-save");
+    await page.locator("#i-pw2 + .ferr").waitFor();
+    assert.match(await page.textContent("#msg"), /^1 error: /, "the bar also gives the error");
+    assert.deepEqual(writes(), [], "no save with two different values");
+
+    await page.fill("#i-pw2", "new-password-1");
+    await save();
+    await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
+    assert.equal(JSON.parse(mock.requests.at(-1).body).web.password, "new-password-1");
+    assert.deepEqual(mock.state.secrets.sort(), ["mqtt", "web", "wifi"]);
+});
+
+test("a save that removes the web password or turns off the web UI asks first (#194)", async () => {
+    await open();
+    await tab("config");
+    await page.fill('[data-p="web.password"]', "");
+    await save();
+    await dialog("Remove the web password?");
+    await page.click("#dlg-no");
+    assert.deepEqual(writes(), ["PUT /api/config?dry_run=1"], "Cancel sends no save");
+    await save();
+    await (await dialog("Remove the web password?")).click();
+    await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
+    assert.deepEqual(mock.state.secrets.sort(), ["mqtt", "wifi"], "the web password is removed");
+
+    await page.reload();
+    await page.locator("#tab-status").waitFor();
+    await tab("config");
+    await page.uncheck('[data-p="web.enabled"]');
+    const before = writes().length;
+    await save();
+    await dialog("Turn off the web interface?");
+    await page.keyboard.press("Escape");
+    assert.deepEqual(writes().slice(before), ["PUT /api/config?dry_run=1"], "Esc sends no save");
+    await save();
+    await (await dialog("Turn off the web interface?")).click();
+    await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
+    assert.equal(JSON.parse(mock.requests.at(-1).body).web.enabled, false);
+});
+
+test("add and remove a device, a tag and a device type; the result is valid", async () => {
+    await open();
+    await tab("config");
+    await page.click("#add-dev");
+    await page.click('[data-add-tag="devices.0"]');
+    await page.click('[data-del-tag="devices.0|1"]');
+    // the card Device types is closed by default (#213): "Open all" opens it
+    await page.click("#cc-open");
+    await page.click("#add-dt");
+    assert.equal(await page.isDisabled('[data-del-dt="0"]'), true, "a type in use cannot go");
+    await tab("json");
+    let j = await rawJson();
+    assert.equal(j.devices.length, 3);
+    // q5 of the decisions of #310: the first free name from 1, and no key with its default value;
+    // #289: the lowest unit that no device and not the local unit of Modbus TCP use
+    const d = j.devices[2];
+    assert.equal(d.name, "Dev1");
+    assert.equal(d.unit_id, 3);
+    assert.equal("poll_ms" in d || "offline_after" in d, false, "no default keys");
+    assert.equal(d.tags.length, 1);
+    assert.deepEqual(j.devices[0].tags.map((t) => t.name), ["Voltage", "Status", "Serial", "Tag1"]);
+    assert.deepEqual(j.device_types.map((t) => t.name), ["PumpType", "Type1"]);
+
+    await tab("config");
+    await page.click('[data-del-dt="1"]');
+    await page.click('[data-del-dev="1"]');
+    await tab("json");
+    j = await rawJson();
+    assert.deepEqual(j.devices.map((x) => x.name), ["Meter1", "Dev1"]);
+    assert.deepEqual(j.device_types.map((t) => t.name), ["PumpType"]);
+    assert.equal(await check(), true, "the result is valid");
+});
+
+/** Change the document in the JSON tab with @p change, then the dry run of Save and restart in the Configuration tab. */
+async function validateWith(change) {
+    await editJson(change);
+    await check();
+    await page.locator("#msg").getByText(/^(1 error: |Error 400: )/).waitFor();
+}
+
+// q4 of the decisions of #310: an error of a list item shows at the control of the item
+test("a duplicate channel in local_io.run_hours shows at the Run hours checkbox of the channel (#191)", async () => {
+    await open();
+    await validateWith((j) => { j.local_io.run_hours = ["DI/1", "DI/1"]; });
+    const cb = '#lio-di tr[data-i="0"] [data-lio="rh"]';
+    await page.locator(`${cb} + .ferr`).waitFor();
+    assert.match(await page.textContent(`${cb} + .ferr`), /^Duplicate channel DI\/1/);
+    assert.match(await page.textContent("#msg"), /^1 error: Local I\/O · /);
+    // the form alone does not remove the duplicate
+    await tab("json");
+    assert.deepEqual((await rawJson()).local_io.run_hours, ["DI/1", "DI/1"]);
+});
+
+test("a duplicate alarm in local_io.buzzer.alarms shows at the group of the alarms (#191)", async () => {
+    await open();
+    await validateWith((j) => { j.local_io.buzzer.alarms = ["mqtt_down", "mqtt_down"]; });
+    await page.locator('[data-perr="local_io.buzzer.alarms"] + .ferr').waitFor();
+    assert.match(await page.textContent("#msg"), /^1 error: /);
+});
+
+// q3 of the decisions of #310: an error without a control shows in the header of its card
+for (const [what, change, card, title, text] of [
+    ["a DI out of range in local_io.fast_counters", (j) => { j.local_io.fast_counters[0].di = 9; }, "lio", "Local I/O",
+        /^local_io\.fast_counters\[0\]\.di: value 9 out of range/],
+    ["a missing section", (j) => { delete j.mqtt; }, "mqtt", "MQTT", /^mqtt: missing required section/],
+    ["an unknown key in a tag", (j) => { j.devices[0].tags[0].foo = 1; }, "dev", "Devices and tags",
+        /^devices\[0\]\.tags\[0\]\.foo: unknown key/],
+]) {
+    test(`the error of ${what} shows in the header of its card (#191)`, async () => {
+        await open();
+        await tab("config");
+        await page.click("#cc-close");
+        await validateWith(change);
+        const e = page.locator(`#tab-config .card.cc[data-cc="${card}"] > h2.ch + .ferr`);
+        await e.waitFor();
+        assert.match(await e.textContent(), text, "the full message with its path");
+        assert.equal(await page.textContent(`.card.cc[data-cc="${card}"] > h2.ch > .ebadge`), "1 error");
+        assert.equal(await page.getAttribute(`.card.cc[data-cc="${card}"]`, "class").then((c) => /\bopen\b/.test(c)), true,
+            "the card opens");
+        assert.equal((await page.textContent("#msg")).startsWith(`1 error: ${title} · `), true);
+        assert.equal(await page.locator("#msg a").textContent(), "Go to the card");
+    });
+}
+
+test("an error sent from the JSON tab links to its field also before a view of the form (#191)", async () => {
+    await open();
+    await tab("json");
+    const j = await rawJson();
+    j.rs485.baud = 5;
+    await page.fill("#raw", JSON.stringify(j, null, 2));
+    await check();
+    await page.locator("#msg a").getByText("Show in the form").click();
+    await page.locator('[data-p="rs485.baud"] + .ferr').waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.p), "rs485.baud");
+});
+
+// q1 of the decisions of #310 and #290: one write at a time
+test("a double click on Save and restart sends one request", async () => {
+    await open();
+    await tab("config");
+    await page.fill('[data-p="mqtt.client_id"]', "gw01-new");
+    await page.dblclick("#b-save");
+    await saveDialog();
+    assert.deepEqual(writes(), ["PUT /api/config?dry_run=1"], "one dry run for two clicks");
+    // the button stays disabled during the confirmation and until the answer to the save
+    assert.equal(await page.isDisabled("#b-save"), true);
+    const hold = deferred();
+    await page.route("**/api/config", async (r) => { await hold.p; await r.continue(); });
+    await page.click("#dlg-ok");
+    await page.locator("#msg").getByText("Saving…").waitFor();
+    assert.equal(await page.isDisabled("#b-save"), true);
+    hold.release();
+    await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
+    assert.deepEqual(writes(), ["PUT /api/config?dry_run=1", "PUT /api/config"]);
+    assert.equal(mock.state.restarts, 1);
+});
+
+// q2 of the decisions of #310: one /api/status at a time
+test("the Status tab sends a new poll only after the answer to the last one", async () => {
+    const held = [];
+    let busy = 0, most = 0, n = 0;
+    await open(undefined, async (p) => {
+        await p.clock.install();
+        await p.route("**/api/status", async (r) => {
+            busy++; n++; most = Math.max(most, busy);
+            const d = deferred();
+            held.push(d);
+            await d.p;
+            await r.continue(); busy--;
+        });
+    });
+    await until(() => n === 1, "the first poll");
+    await page.clock.runFor(6000);   // three intervals of 2 s while the first poll waits
+    assert.equal(n, 1, "no new poll while the first one waits");
+    held[0].release();
+    for (let i = 0; i < 20 && n < 2; i++) await page.clock.runFor(2000);
+    await until(() => n >= 2, "a poll after the answer");
+    assert.equal(most, 1, "polls at the same time");
+    held.forEach((d) => d.release());
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+// q7 of the decisions of #310
+test("Import refuses a JSON file that is not an object, and loads an object", async () => {
+    await open();
+    await tab("json");
+    const before = await page.inputValue("#raw");
+    for (const text of ["null", "[1,2]", "\"x\""]) {
+        await page.setInputFiles("#b-import", { name: "c.json", mimeType: "application/json", buffer: Buffer.from(text) });
+        await page.locator("#msg").getByText(/must be a JSON object\. Nothing was imported\./).waitFor();
+        assert.equal(await page.inputValue("#raw"), before, text);
+        await page.evaluate(() => { document.getElementById("msg").textContent = ""; });
+    }
+    const doc = exported();
+    doc.gateway.name = "Imported";
+    await page.setInputFiles("#b-import", { name: "c.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(doc)) });
+    await page.locator("#msg").getByText("Imported into the editor").waitFor();
+    assert.equal((await rawJson()).gateway.name, "Imported");
+    await tab("config");
+    assert.equal(await page.inputValue('[data-p="gateway.name"]'), "Imported");
+});
+
+// q8 of the decisions of #310 (#167): an invalid value of a list
+test("a list shows a value that the parser refuses as (invalid value), and keeps it until a selection", async () => {
+    await open();
+    await editJson((j) => {
+        j.mqtt.protocol = 5;
+    });
+    const sel = '[data-p="mqtt.protocol"]';
+    assert.deepEqual(await page.$$eval(`${sel} option`, (os) => os.map((o) => o.textContent)), ["(invalid value)", "3.1.1 (default)", "5"]);
+    assert.equal(await page.$eval(sel, (e) => e.selectedOptions[0].textContent), "(invalid value)");
+    await tab("json");
+    assert.equal((await rawJson()).mqtt.protocol, 5, "the form keeps the stored value");
+    await tab("config");
+    await check();
+    await page.locator(`${sel} + .ferr`).waitFor();
+    // the option "(invalid value)" has the stored value too: select the item of the list by its text
+    await page.selectOption(sel, { label: "5" });
+    assert.equal(await check(), true, "the dry run accepts the document");
+    await tab("json");
+    assert.equal((await rawJson()).mqtt.protocol, "5");
+});
+
+// q9 of the decisions of #310: an empty field of Local I/O is the default of the parser
+test("an empty field of Local I/O adds no entry and no change", async () => {
+    await open();
+    await tab("config");
+    // fixture: DI 3 has no entry in local_io.di, DO 4 none in do_pulse_ms
+    await page.fill('#lio-di tr[data-i="2"] [data-lio="deb"]', "");
+    await page.fill('#lio-do tr[data-i="3"] [data-lio="pulse"]', "");
+    await noChanges();
+    await tab("json");
+    assert.deepEqual(await rawJson(), exported());
+    // an empty field on a key that the document has removes the key (DI 1: debounce_ms 30)
+    await tab("config");
+    await page.fill('#lio-di tr[data-i="0"] [data-lio="deb"]', "");
+    await tab("json");
+    assert.deepEqual((await rawJson()).local_io.di[0], { invert: true });
+});
+
+// q11 of the decisions of #310: at 390 px no tab scrolls the page to the side
+test("at a phone width of 390 px no tab scrolls the page to the side", async () => {
+    await open();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const wide = [];
+    for (const t of ["status", "config", "json"]) {
+        await tab(t);
+        if (t === "config") {
+            await page.click("#cc-open");
+            await waitRequest("GET", "/api/web/certificate");   // the last part of the form
+        }
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        const w = await page.evaluate(() => document.documentElement.scrollWidth);
+        if (w > 390) {
+            const who = await page.evaluate(() => [...document.querySelectorAll("body *")]
+                .filter((e) => e.getBoundingClientRect().right > 391 && e.offsetParent)
+                .slice(0, 3).map((e) => e.tagName + (e.id ? "#" + e.id : "") + "." + e.className).join(", "));
+            wide.push(`${t}: ${w} px (${who})`);
+        }
+    }
+    assert.deepEqual(wide, []);
+});
+
+test("the bar names a field under a sub-heading without the ? of its button", async () => {
+    await open();
+    await validateWith((j) => { j.sparkplug.device_prefix = "a/b"; });
+    const t = await page.textContent("#msg");
+    assert.match(t, /^1 error: Sparkplug · Device prefix \(location\) /);
+    assert.doesNotMatch(t, /\?/);
+});
+
+// The review of PR #318: a request without an answer must not stop the poll (q2)
+test("a poll that gets no answer ends after 30 s, and the next poll starts", async () => {
+    let held = 0, sent = 0;
+    await open(undefined, async (p) => {
+        await p.clock.install();
+        await p.route("**/api/status", async (r) => {
+            sent++;
+            if (held++ === 0) return;   // the first poll gets no answer: a half-open connection
+            await r.continue();
+        });
+    });
+    await page.clock.runFor(10000);
+    assert.equal(sent, 1, "no new poll while the first one waits");
+    await page.clock.runFor(25000);
+    await until(() => sent >= 2, "a poll after the end of the first one");
+    await page.locator("#tab-status").getByText(fixture("GET /api/status").devices[0].name).first().waitFor();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+// The review of PR #318: q8 also for the device type and for the selects of Local I/O
+test("an invalid device type and invalid Local I/O values stay until a selection", async () => {
+    await open();
+    await editJson((j) => {
+        j.devices[1].type = 1;
+        j.local_io.rules[0].di = "1";
+        j.local_io.do_failsafe[1] = 5;
+    });
+    const text = (sel) => page.$eval(sel, (e) => e.selectedOptions[0].textContent);
+    assert.equal(await text('[data-p="devices.1.type"]'), "(invalid value)");
+    assert.equal(await text('#lio-do tr[data-i="0"] [data-lio="rule"]'), "(invalid value)");
+    assert.equal(await text('#lio-do tr[data-i="1"] [data-lio="safe"]'), "(invalid value)");
+    await tab("json");
+    let k = await rawJson();
+    assert.equal(k.devices[1].type, 1, "the form keeps the number");
+    assert.equal(k.local_io.rules[0].di, "1", "the form keeps the text");
+    assert.equal(k.local_io.do_failsafe[1], 5);
+    // a selection writes the item of the list
+    await tab("config");
+    await page.selectOption('#lio-do tr[data-i="0"] [data-lio="rule"]', { label: "DI 1" });
+    await page.selectOption('#lio-do tr[data-i="1"] [data-lio="safe"]', "off");
+    await tab("json");
+    k = await rawJson();
+    assert.equal(k.local_io.rules[0].di, 1);
+    assert.equal(k.local_io.do_failsafe[1], "off");
+});
+
+// The second review of PR #318
+test("an error from the JSON tab names the field of the document that was sent", async () => {
+    await open();
+    await tab("config");   // the form has Meter1 and Pump1
+    await tab("json");
+    const j = await rawJson();
+    j.devices.splice(0, 1);
+    j.devices[0].unit_id = 300;
+    await page.fill("#raw", JSON.stringify(j, null, 2));
+    await check();
+    await page.locator("#msg").getByText(/^1 error: Pump1 · Unit ID: Value 300 out of range/).waitFor();
+});
+
+test("a view of the form changes no value of Local I/O alone", async () => {
+    await open();
+    let sent;
+    await editJson((j) => {
+        j.local_io.di[1] = { invert: "yes", debounce_ms: "20" };
+        j.local_io.rules = [{ di: 2, do: 1, mode: "invert" }, { di: 3, do: 1 }];
+        j.local_io.fast_counters = [{ di: 3, glitch_ns: 1000 }, { di: 3, glitch_ns: 500 }];
+        sent = structuredClone(j);
+    });
+    await tab("json");
+    assert.deepEqual(await rawJson(), sent);
+});
+
+test("the poll of an action runs after the poll in progress", async () => {
+    let n = 0, hold = null;
+    await open(undefined, async (p) => {
+        await p.clock.install();
+        await p.route("**/api/status", async (r) => {
+            n++;
+            if (hold) await hold.p;
+            await r.continue();
+        });
+    });
+    const on4 = page.locator('#st-io button[data-do="4"]');
+    await on4.waitFor();
+    // stop the clock: no poll of the interval can come while the test waits
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 50));
+    hold = deferred();
+    await page.clock.runFor(2000);
+    await until(() => n === 2, "a poll that waits");
+    await on4.click();
+    await (await dialog("Turn on DO 4?")).click();
+    await waitRequest("POST", "/api/do");
+    const h = hold;
+    hold = null;
+    h.release();
+    // no step of the clock: the poll of the action follows the answer
+    await until(() => n >= 3, "the poll of the action");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("the summary of a closed card shows an invalid value of a list", async () => {
+    await open();
+    await editJson((j) => { j.sparkplug.naming = "UMH"; });
+    await page.click('.card.cc[data-cc="spb"] > h2.ch > button.coll');
+    await waitText('.card.cc[data-cc="spb"] > h2.ch > .tsum', /naming UMH/);
+});
+
+test("an error of a list item without a field shows at the list with its path", async () => {
+    await open();
+    await validateWith((j) => { j.devices[1] = "x"; });
+    const e = page.locator('[data-perr="devices"] + .ferr');
+    await e.waitFor();
+    assert.match(await e.textContent(), /^devices\[1\]: expected a JSON object/);
+});
+
+test("an empty glitch filter removes the key of the fast counter", async () => {
+    await open();
+    await editJson((j) => { j.local_io.fast_counters = [{ di: 3, glitch_ns: 500 }]; });
+    await page.fill('#lio-di tr[data-i="2"] [data-lio="gl"]', "");
+    await tab("json");
+    assert.deepEqual((await rawJson()).local_io.fast_counters, [{ di: 3 }]);
+});
+
+test("a save waits for its answer also after 30 s", async () => {
+    const hold = deferred();
+    await open(undefined, async (p) => {
+        await p.clock.install();
+        // only the save: the dry run of #290 gets its answer
+        await p.route((u) => u.pathname === "/api/config" && !u.search, async (r) => {
+            if (r.request().method() === "PUT") await hold.p;
+            await r.continue();
+        });
+    });
+    await tab("config");
+    await page.fill('[data-p="mqtt.client_id"]', "gw01-new");
+    await save();
+    await page.locator("#msg").getByText("Saving…").waitFor();
+    await page.clock.runFor(40000);
+    hold.release();
+    await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});

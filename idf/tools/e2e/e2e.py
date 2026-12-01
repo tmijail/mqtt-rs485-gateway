@@ -8989,6 +8989,71 @@ def check_index_gzip(st, hdr, page, source):
           f"-> {st_na}")
 
 
+# Issue #310: the answers of the mock REST API of the browser tests of the web UI
+WEBUI_API = HERE.parent.parent / "test" / "web" / "fixtures" / "api.json"
+# the keys that docs/reference/rest-api.md gives as optional (absent in some states), as paths of
+# api_shape_diff: a key of the same name at another path is not optional
+API_OPTIONAL = {"$.syslog", "$.card", "$.spill", "$.card_format", "$.core_dump", "$.ap",
+                "$.sha256_expected", "$.sha256_file"}
+
+
+def json_kind(v):
+    """The JSON type of @v: null, bool, number, string, array or object."""
+    if v is None:
+        return "null"
+    if isinstance(v, bool):
+        return "bool"
+    if isinstance(v, (int, float)):
+        return "number"
+    return {str: "string", list: "array", dict: "object"}.get(type(v), type(v).__name__)
+
+
+def api_shape_diff(mock, real, path="$"):
+    """Issue #310: the differences between an answer of the mock of the browser tests (@mock) and
+    the answer of the firmware (@real). Each key of the mock must be in the real answer with the
+    same JSON type, also in the objects inside (an array: its first item, when the two arrays have
+    one). null agrees with each type (an unknown value, for example temperature_c in QEMU). A key
+    of API_OPTIONAL can be absent. Keys that only the real answer has are not differences."""
+    km, kr = json_kind(mock), json_kind(real)
+    if "null" in (km, kr):
+        return []
+    if km != kr:
+        return [f"{path}: {km} in the mock, {kr} in the firmware"]
+    out = []
+    if km == "object":
+        for k, v in mock.items():
+            if k in real:
+                out += api_shape_diff(v, real[k], f"{path}.{k}")
+            elif f"{path}.{k}" not in API_OPTIONAL:
+                out.append(f"{path}.{k}: not in the answer of the firmware")
+    elif km == "array" and mock and real:
+        out += api_shape_diff(mock[0], real[0], f"{path}[0]")
+    return out
+
+
+def check_webui_api(work):
+    """Issue #310: the browser tests of the web UI (idf/test/web/test_webui.mjs) run against a
+    mock of the REST API. Each answer of its fixtures/api.json must have the keys and the JSON
+    types of the answer of the firmware, so the mock cannot drift from the API. The answers of
+    the firmware go to webui-api.json in the work folder, to update the fixtures."""
+    fixtures = json.loads(WEBUI_API.read_text())
+    fixtures.pop("_comment", None)
+    real, diffs = {}, []
+    for route, mock in fixtures.items():
+        method, path = route.split(" ", 1)
+        st, _, body = http(method, path)
+        real[route] = as_json(body) if st == 200 else None
+        if st != 200 or real[route] is None:
+            diffs.append(f"{route}: status {st}")
+        else:
+            diffs += [f"{route} {d}" for d in api_shape_diff(mock, real[route])]
+    (work / "webui-api.json").write_text(json.dumps(real, indent=2))
+    check("Issue #310 the mock REST API of the browser tests of the web UI agrees with the firmware: "
+          "each key of idf/test/web/fixtures/api.json, with its JSON type, is in the answer of the "
+          "gateway", not diffs, "; ".join(diffs[:8]) + (f"; {len(diffs) - 8} more" if len(diffs) > 8
+                                                         else "") or f"{len(fixtures)} routes")
+
+
 def run_web(args, work):
     """CFG-4 REST API (and the web UI, CFG-3), in boots of their own with separate edge node ids:
     authentication, export with masked secrets, invalid import -> 400 with the JSON path,
@@ -9038,6 +9103,7 @@ def run_web(args, work):
           f"{status.get('mqtt')}, {DEVICE} online {devs.get(DEVICE, {}).get('online')}, Voltage "
           f"{volt[0] if volt else None}")
     check_index_gzip(st_p, hdr_p, page, built_index_page(args.elf))
+    check_webui_api(work)
     check_wifi_scan(gw)
     check_local_writes_off()
 

@@ -369,13 +369,20 @@ const NAMING=["sparkplug","umh"];
 const PROTO=["3.1.1","5"];
 const ROLE=["backup","primary"];
 const LEVEL=["error","warning","info","debug"];
+/* A read (GET) that gets no full answer in API_MS ends with status 0: a half-open connection must not
+   stop the poll of the Status tab (it starts a new poll only after the answer, q2 of #310). A write
+   has no time limit: a save of a large configuration can take longer, and its answer counts */
+const API_MS=30000;
 async function api(method,path,body){
  const h={"X-Requested-With":"gateway"};if(body)h["Content-Type"]="application/json";
- let r;
- try{r=await fetch(path,{method,headers:h,body,cache:"no-store"})}
- catch(e){return {status:0,json:{error:`no answer from the gateway (${e.message})`}}}
- let j=null;try{j=await r.json()}catch(e){}
- return {status:r.status,json:j};
+ const c=new AbortController(),t=method==="GET"?setTimeout(()=>c.abort(),API_MS):0;
+ try{
+  let r;
+  try{r=await fetch(path,{method,headers:h,body,cache:"no-store",signal:c.signal})}
+  catch(e){return {status:0,json:{error:c.signal.aborted?`no answer from the gateway in ${API_MS/1000} s`:`no answer from the gateway (${e.message})`}}}
+  let j=null;try{j=await r.json()}catch(e){}
+  return {status:r.status,json:j};
+ }finally{clearTimeout(t)}
 }
 function msg(t,cls){const m=$("#msg");m.textContent=t;m.className=cls||"mut"}
 /* #222: each card of the Configuration tab (.card.cc, data-cc = its key, data-t = its title)
@@ -470,16 +477,21 @@ function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;","
 function get(o,p){return p.split(".").reduce((a,k)=>a==null?undefined:a[k],o)}
 function set(o,p,v){const ks=p.split(".");let a=o;ks.slice(0,-1).forEach((k,i)=>{if(a[k]==null||typeof a[k]!=="object")a[k]=/^\d+$/.test(ks[i+1])?[]:{};a=a[k]});a[ks[ks.length-1]]=v}
 /* #167: a <select> shows its first option when the value is not in its list, and a save writes
-   that option back: a value that is not in the list stays as an option of its own. #250: an
+   that option back: a value that is not in the list stays as an option of its own, with only the
+   text "(invalid value)" (decision of the product owner, #310) and the attribute data-inv: a save keeps the stored value (also a number in place of
+   a text, as "protocol": 5), and a selection of a list item writes that item. #250: an
    optional key gives the default of the parser (def); its option has the text "(default)", and
    an absent key shows that option. A save does not add the key when the default stays selected
    (readForms), as for a checkbox: a checkbox of an absent key shows the default of the parser
    (opts = true or false) and a save does not add the key. */
+/* q8 of #310: the option of a value that the parser refuses. data-inv tells readForms and readLio to
+   keep the stored value until a selection (inv191) */
+const invOpt=v=>`<option value="${esc(v)}" data-inv selected>(invalid value)</option>`;
+const inv191=el=>!!el.selectedOptions[0]?.hasAttribute("data-inv");
 function selOpts(v,opts,def){
- const o=opts.map(x=>[x,def!=null&&x===def?`${x} (default)`:x]);
- if(v!=null&&!opts.includes(v))o.unshift([String(v),`${v} (not in the list)`]);
- const s=v!=null?String(v):def;
- return o.map(([x,t])=>`<option value="${esc(x)}" ${x===s?"selected":""}>${esc(t)}</option>`).join("");
+ const o=opts.map(x=>[x,def!=null&&x===def?`${x} (default)`:x]),bad=v!=null&&!opts.includes(v);
+ const s=v!=null?v:def;
+ return (bad?invOpt(String(v)):"")+o.map(([x,t])=>`<option value="${esc(x)}" ${!bad&&x===s?"selected":""}>${esc(t)}</option>`).join("");
 }
 /* #250: for a "sel", optional is the default value of an optional key (refer to selOpts).
    #170: x = {ml: maxlength (the byte limits of gw_config.h), help: a key of HELP (#190: the
@@ -757,12 +769,17 @@ function updTopics(){
    path of its error (#191), from the arrays that it writes. */
 const LIO_SAFE=["off","on","hold"],LIO_MODE=["follow","invert","toggle"],LIO_AL=[["config_error","Configuration rejected"],["mqtt_down","No MQTT session"],["device_offline","Device offline"]];
 const lioArr=(o,k)=>o&&Array.isArray(o[k])?o[k]:[];
-function lioEff(){const l=cfg&&cfg.local_io&&typeof cfg.local_io==="object"?cfg.local_io:{},di=lioArr(l,"di"),fs=lioArr(l,"do_failsafe"),pu=lioArr(l,"do_pulse_ms"),fc=lioArr(l,"fast_counters"),rh=lioArr(l,"run_hours"),ru=lioArr(l,"rules"),m={di:[],dout:[]};
+/* the defaults of gw_config.c for an absent key of Local I/O */
+const LIO_DEF={deb:20,pulse:0,glitch:1000};
+const lioDoc=()=>cfg&&cfg.local_io&&typeof cfg.local_io==="object"?cfg.local_io:{};
+function lioEff(){const l=lioDoc(),di=lioArr(l,"di"),fs=lioArr(l,"do_failsafe"),pu=lioArr(l,"do_pulse_ms"),fc=lioArr(l,"fast_counters"),rh=lioArr(l,"run_hours"),ru=lioArr(l,"rules"),m={di:[],dout:[]};
  for(let i=0;i<8;i++){const d=di[i]&&typeof di[i]==="object"?di[i]:{},f=fc.find(x=>x&&x.di===i+1),r=ru.find(x=>x&&x.do===i+1);
-  m.di.push({invert:d.invert??false,deb:d.debounce_ms??20,fast:!!f,glitch:f?(f.glitch_ns??1000):1000,rh:rh.includes(`DI/${i+1}`)});
-  m.dout.push({safe:fs[i]??"off",pulse:pu[i]??0,rule:r?r.di:0,mode:r?(r.mode??"follow"):"follow",rh:rh.includes(`DO/${i+1}`)})}
+  m.di.push({invert:d.invert??false,deb:d.debounce_ms??LIO_DEF.deb,fast:!!f,glitch:f?(f.glitch_ns??LIO_DEF.glitch):LIO_DEF.glitch,rh:rh.includes(`DI/${i+1}`)});
+  m.dout.push({safe:fs[i]??"off",pulse:pu[i]??LIO_DEF.pulse,rule:r?r.di:0,mode:r?(r.mode??"follow"):"follow",rh:rh.includes(`DO/${i+1}`)})}
  const bz=l.buzzer&&typeof l.buzzer==="object"?l.buzzer:{};m.alarms=lioArr(bz,"alarms");return m}
-const lioOpt=(v,opts)=>opts.map(([x,t])=>`<option value="${esc(x)}"${String(x)===String(v)?" selected":""}>${esc(t)}</option>`).join("")+(opts.some(([x])=>String(x)===String(v))?"":`<option value="${esc(v)}" selected>${esc(v)} (not in the list)</option>`);
+/* a value that is not an option (ok(v) false, when given) shows as "(invalid value)" (invOpt) */
+const lioOpt=(v,opts,ok)=>{const bad=ok?!ok(v):!opts.some(([x])=>String(x)===String(v));
+ return (bad?invOpt(String(v)):"")+opts.map(([x,t])=>`<option value="${esc(x)}"${!bad&&String(x)===String(v)?" selected":""}>${esc(t)}</option>`).join("")};
 const lioTh=(l,h,c)=>`<th${c?' class="chk"':""}><span class="lbl">${l}${qi(h,l)}</span></th>`;
 function renderLio(){
  const m=lioEff();
@@ -777,13 +794,14 @@ function renderLio(){
  $("#lio-do").innerHTML=`<colgroup><col style="width:64px"><col style="width:190px"><col style="width:130px"><col style="width:130px"><col style="width:130px"><col style="width:110px"><col></colgroup><tr><th>DO</th>${lioTh("Safe state","safe")+lioTh("Pulse (ms)","pulse")+lioTh("Local rule","rule")+lioTh("Mode","mode")+lioTh("Run hours","rhdo",1)}<th></th></tr>`+
   m.dout.map((d,i)=>{const n=`DO ${i+1}`;return `<tr data-i="${i}"><td class="ch">${n}</td><td style="white-space:normal"><select data-lio="safe" data-perr="local_io.do_failsafe.${i}" aria-label="${n} · Safe state">${lioOpt(d.safe,LIO_SAFE.map(x=>[x,x]))}</select></td>`+
    `<td><input data-lio="pulse" data-perr="local_io.do_pulse_ms.${i}" aria-label="${n} · Pulse (ms)" value="${esc(d.pulse)}"></td>`+
-   `<td><select data-lio="rule" aria-label="${n} · Local rule">${lioOpt(d.rule,rules)}</select></td>`+
+   `<td><select data-lio="rule" aria-label="${n} · Local rule">${lioOpt(d.rule,rules,v=>v===0||(Number.isInteger(v)&&v>=1&&v<=8))}</select></td>`+
    `<td><span class="mut${d.rule?" hidden":""}">—</span><select data-lio="mode" class="${d.rule?"":"hidden"}" aria-label="${n} · Mode">${lioOpt(d.mode,LIO_MODE.map(x=>[x,x]))}</select></td>`+
    `<td class="chk"><input type="checkbox" data-lio="rh" aria-label="${n} · Run hours"${d.rh?" checked":""}></td><td></td></tr>`}).join("");
  $("#f-bz").innerHTML=`<fieldset class="fld" style="grid-column:span 2" data-perr="local_io.buzzer.alarms" tabindex="-1"><legend class="lbl">Alarms ${qi("alarms","Alarms")}</legend><div class="row" style="gap:6px 18px;margin-top:6px">`+
   LIO_AL.map(([k,t])=>`<label class="cb"><input type="checkbox" data-lio-al="${k}"${m.alarms.includes(k)?" checked":""}> ${t}</label>`).join("")+`</div></fieldset>`+
   field("local_io.buzzer.alarm_after_s","Alarm after (s)","int",0,0,{help:"aafter"});
  lioUpd();
+ const l=lioDoc();lioMarks(lioArr(l,"rules"),lioArr(l,"fast_counters"),lioArr(l,"run_hours"));
 }
 /* the cells that depend on another cell: Glitch filter (a fast counter), Mode (a rule) */
 function lioUpd(){
@@ -791,31 +809,51 @@ function lioUpd(){
  const fn=$("#lio-fastn");if(fn)fn.textContent=`Fast counters: ${n} of 4 (PCNT units)`;
  document.querySelectorAll("#lio-do tr[data-i]").forEach(r=>{const on=r.querySelector('[data-lio="rule"]').value!=="0",s=r.querySelector('[data-lio="mode"]');s.classList.toggle("hidden",!on);s.previousElementSibling.classList.toggle("hidden",on)});
 }
+const okDo=x=>x&&typeof x==="object"&&Number.isInteger(x.do)&&x.do>=1&&x.do<=8,okDi=x=>x&&typeof x==="object"&&Number.isInteger(x.di)&&x.di>=1&&x.di<=8;
+/* #191: the data-perr of the list items of Local I/O on the controls of their channel: a rule, a fast
+   counter and an item of run_hours (q4 of #310; the last item of a channel wins). It writes nothing */
+function lioMarks(ru,fc,rl){const q=(r,k)=>r.querySelector(`[data-lio="${k}"]`),dr=[...document.querySelectorAll("#lio-di tr[data-i]")],or=[...document.querySelectorAll("#lio-do tr[data-i]")];
+ or.forEach(r=>{q(r,"rule").removeAttribute("data-perr");q(r,"mode").removeAttribute("data-perr")});
+ ru.forEach((x,k)=>{if(okDo(x)){const r=or[x.do-1];q(r,"rule").dataset.perr=`local_io.rules.${k}`;q(r,"mode").dataset.perr=`local_io.rules.${k}.mode`}});
+ dr.forEach(r=>{q(r,"cnt").removeAttribute("data-perr");q(r,"gl").removeAttribute("data-perr")});
+ fc.forEach((x,k)=>{if(okDi(x)){const r=dr[x.di-1];q(r,"cnt").dataset.perr=k===4?"local_io.fast_counters":`local_io.fast_counters.${k}`;q(r,"gl").dataset.perr=`local_io.fast_counters.${k}.glitch_ns`}});
+ dr.concat(or).forEach(r=>q(r,"rh").removeAttribute("data-perr"));
+ rl.forEach((c,k)=>{const m=/^D([IO])\/([1-8])$/.exec(c),r=m&&(m[1]==="I"?dr:or)[m[2]-1];if(r)q(r,"rh").dataset.perr=`local_io.run_hours.${k}`})}
 function readLio(){
  if(!cfg||!$("#lio-di tr[data-i]"))return;
  const e=lioEff(),q=(r,k)=>r.querySelector(`[data-lio="${k}"]`),num=v=>v.trim()===""?undefined:Number(v);
  const lio=()=>{if(!cfg.local_io||typeof cfg.local_io!=="object")cfg.local_io={};return cfg.local_io};
  const at=(k,i,fill)=>{const l=lio();if(!Array.isArray(l[k]))l[k]=[];while(l[k].length<=i)l[k].push(fill());return l[k]};
  const dr=[...document.querySelectorAll("#lio-di tr[data-i]")],or=[...document.querySelectorAll("#lio-do tr[data-i]")];
- const u={di:dr.map(r=>({invert:q(r,"inv").checked,deb:num(q(r,"deb").value),fast:q(r,"cnt").value==="fast",glitch:num(q(r,"gl").value),rh:q(r,"rh").checked})),
-  dout:or.map(r=>({safe:q(r,"safe").value,pulse:num(q(r,"pulse").value),rule:Number(q(r,"rule").value),mode:q(r,"mode").value,rh:q(r,"rh").checked}))};
+ /* q9 of the decisions of #310: an empty field is the default of the parser (debounce 20 ms, pulse
+   0, glitch filter 1000 ns). It adds no entry. On a key that the document has, it removes the key;
+   a pulse is an item of a list by position, so it becomes 0.
+   The form never changes a value alone: a field that still shows the stored value gives that value
+   ("20" as a text, a number that is not valid, "yes" for invert) */
+ const l0=lioDoc(),di0=lioArr(l0,"di"),pu0=lioArr(l0,"do_pulse_ms"),hasDeb=i=>!!di0[i]&&typeof di0[i]==="object"&&"debounce_ms" in di0[i];
+ const nv=(el,stored,empty)=>el.value===String(stored)?stored:num(el.value)??empty;
+ const u={di:dr.map((r,i)=>{const x=e.di[i],c=q(r,"inv").checked;
+   return {invert:c===!!x.invert?x.invert:c,deb:nv(q(r,"deb"),x.deb,hasDeb(i)?undefined:LIO_DEF.deb),fast:q(r,"cnt").value==="fast",glitch:nv(q(r,"gl"),x.glitch,undefined),rh:q(r,"rh").checked}}),
+  dout:or.map((r,i)=>{const x=e.dout[i],sv=(k,f=v=>v)=>inv191(q(r,k))?x[k]:f(q(r,k).value);
+   return {safe:sv("safe"),pulse:nv(q(r,"pulse"),x.pulse,pu0[i]===undefined?LIO_DEF.pulse:undefined),rule:sv("rule",Number),mode:sv("mode"),rh:q(r,"rh").checked}})};
  u.di.forEach((d,i)=>{const x=e.di[i];if(d.invert===x.invert&&d.deb===x.deb)return;const a=at("di",i,()=>({}));if(!a[i]||typeof a[i]!=="object")a[i]={};
   if(d.invert!==x.invert)a[i].invert=d.invert;if(d.deb!==x.deb){if(d.deb===undefined)delete a[i].debounce_ms;else a[i].debounce_ms=d.deb}});
  u.dout.forEach((d,i)=>{const x=e.dout[i];if(d.safe!==x.safe)at("do_failsafe",i,()=>"off")[i]=d.safe;if(d.pulse!==x.pulse)at("do_pulse_ms",i,()=>0)[i]=d.pulse===undefined?0:d.pulse});
  /* a list of objects (rules, fast_counters) or of strings: the entries that stay keep their place */
- const list=(k,keep,add)=>{const l=cfg.local_io&&typeof cfg.local_io==="object"?cfg.local_io:{},o=lioArr(l,k),r=[];o.forEach(x=>{const y=keep(x);if(y!==null)r.push(y)});add(r);
+ const list=(k,keep,add)=>{const l=lioDoc(),o=lioArr(l,k),r=[];o.forEach(x=>{const y=keep(x);if(y!==null)r.push(y)});add(r);
   if(JSON.stringify(r)!==JSON.stringify(o)){if(r.length||o.length)lio()[k]=r;if(!r.length)delete lio()[k]}return JSON.stringify(r)===JSON.stringify(o)?o:r};
- const okDo=x=>x&&typeof x==="object"&&Number.isInteger(x.do)&&x.do>=1&&x.do<=8,okDi=x=>x&&typeof x==="object"&&Number.isInteger(x.di)&&x.di>=1&&x.di<=8;
- const ru=list("rules",x=>{if(!okDo(x))return x;const d=u.dout[x.do-1];if(!d.rule)return null;return d.rule===x.di&&d.mode===(x.mode??"follow")?x:Object.assign({},x,{di:d.rule,mode:d.mode})},
+ /* the controls of a channel show its first rule or fast counter (lioEff): a second one stays as it is */
+ const first=k=>{const s=new Set();return x=>!s.has(x[k])&&!!s.add(x[k])},fDo=first("do"),fDi=first("di");
+ const ru=list("rules",x=>{if(!okDo(x)||!fDo(x))return x;const d=u.dout[x.do-1];if(!d.rule)return null;return d.rule===x.di&&d.mode===(x.mode??"follow")?x:Object.assign({},x,{di:d.rule,mode:d.mode})},
   r=>u.dout.forEach((d,i)=>{if(d.rule&&!r.some(x=>okDo(x)&&x.do===i+1))r.push({di:d.rule,do:i+1,mode:d.mode})}));
- or.forEach(r=>{q(r,"rule").removeAttribute("data-perr");q(r,"mode").removeAttribute("data-perr")});
- ru.forEach((x,k)=>{if(okDo(x)){const r=or[x.do-1];q(r,"rule").dataset.perr=`local_io.rules.${k}`;q(r,"mode").dataset.perr=`local_io.rules.${k}.mode`}});
- const fc=list("fast_counters",x=>{if(!okDi(x))return x;const d=u.di[x.di-1];if(!d.fast)return null;return d.glitch===(x.glitch_ns??1000)?x:Object.assign({},x,{glitch_ns:d.glitch})},
-  r=>u.di.forEach((d,i)=>{if(d.fast&&!r.some(x=>okDi(x)&&x.di===i+1))r.push(d.glitch===1000?{di:i+1}:{di:i+1,glitch_ns:d.glitch})}));
- dr.forEach(r=>{q(r,"cnt").removeAttribute("data-perr");q(r,"gl").removeAttribute("data-perr")});
- fc.forEach((x,k)=>{if(okDi(x)){const r=dr[x.di-1];q(r,"cnt").dataset.perr=k===4?"local_io.fast_counters":`local_io.fast_counters.${k}`;q(r,"gl").dataset.perr=`local_io.fast_counters.${k}.glitch_ns`}});
+ /* an empty glitch filter removes the key (q9) */
+ const fc=list("fast_counters",x=>{if(!okDi(x)||!fDi(x))return x;const d=u.di[x.di-1];if(!d.fast)return null;
+  if(d.glitch===undefined){if(!("glitch_ns" in x))return x;const y=Object.assign({},x);delete y.glitch_ns;return y}
+  return d.glitch===(x.glitch_ns??LIO_DEF.glitch)?x:Object.assign({},x,{glitch_ns:d.glitch})},
+  r=>u.di.forEach((d,i)=>{if(d.fast&&!r.some(x=>okDi(x)&&x.di===i+1))r.push(d.glitch===undefined||d.glitch===LIO_DEF.glitch?{di:i+1}:{di:i+1,glitch_ns:d.glitch})}));
  const ch=["DI","DO"].flatMap(g=>[...Array(8)].map((_,i)=>`${g}/${i+1}`)),on=c=>(c.startsWith("DI")?u.di:u.dout)[+c.slice(3)-1].rh;
- list("run_hours",x=>typeof x==="string"&&ch.includes(x)&&!on(x)?null:x,r=>ch.forEach(c=>{if(on(c)&&!r.includes(c))r.push(c)}));
+ const rl=list("run_hours",x=>typeof x==="string"&&ch.includes(x)&&!on(x)?null:x,r=>ch.forEach(c=>{if(on(c)&&!r.includes(c))r.push(c)}));
+ lioMarks(ru,fc,rl);
  const al=[...document.querySelectorAll("[data-lio-al]")].filter(c=>c.checked).map(c=>c.dataset.lioAl),ao=e.alarms,ar=ao.filter(x=>typeof x!=="string"||al.includes(x)||!LIO_AL.some(([k])=>k===x)).concat(al.filter(x=>!ao.includes(x)));
  if(JSON.stringify(ar)!==JSON.stringify(ao)){const l=lio();if(!l.buzzer||typeof l.buzzer!=="object")l.buzzer={};if(ar.length)l.buzzer.alarms=ar;else delete l.buzzer.alarms}
 }
@@ -873,8 +911,8 @@ function renderTypes(){
  <div class="row" style="margin-top:10px"><button data-add-tag="device_types.${j}">+ tag</button><button data-del-dt="${j}"${u.length?` disabled aria-describedby="dtu-${j}"`:""}>Remove type</button>${u.length?`<span class="mut" id="dtu-${j}">Used by ${plur(u.length,"device")}. Give them another type first.</span>`:""}</div></div></div>`}).join("");
  const c=$("#dt-card");if(!ts.length&&ccSt.dtypes===undefined&&c&&!c.classList.contains("open"))ccApply(c,true)}
 function dtSel(i,d){const ns=dtNames(),v=d.type==null?"":String(d.type),o=[["","(none: own tags)"],...ns.map(n=>[n,n])];
- if(v&&!ns.includes(v))o.push([v,`${v} (not in the list)`]);
- return `<div class="fld"><span class="lbl"><label for="i-devices.${i}.type">Device type</label>${qi("type","Device type")}</span><select id="i-devices.${i}.type" data-p="devices.${i}.type" data-k="sel" data-dtype="${i}" data-prev="${esc(v)}">${o.map(([x,t])=>`<option value="${esc(x)}"${x===v?" selected":""}>${esc(t)}</option>`).join("")}</select></div>`}
+ const bad=d.type!=null&&(typeof d.type!=="string"||!ns.includes(v));
+ return `<div class="fld"><span class="lbl"><label for="i-devices.${i}.type">Device type</label>${qi("type","Device type")}</span><select id="i-devices.${i}.type" data-p="devices.${i}.type" data-k="sel" data-dtype="${i}" data-prev="${esc(v)}">${bad?invOpt(v):""}${o.map(([x,t])=>`<option value="${esc(x)}"${!bad&&x===v?" selected":""}>${esc(t)}</option>`).join("")}</select></div>`}
 function devTinfo(d,i){const j=dtNames().indexOf(String(d.type)),t=j>=0?cfg.device_types[j]:null,n=t&&Array.isArray(t.tags)?t.tags.length:0;
  return `<div class="tinfo" data-perr="devices.${i}.tags" tabindex="-1"><p>${j<0?`Tags: no device type <b>${esc(d.type)}</b> in the card Device types. Select a type in the list.`:`Tags: the ${plur(n,"tag")} of the device type <b>${esc(d.type)}</b>. Edit them in the card Device types. <a href="#dt-${j}" data-goto-dt="${j}">Go to the type ${esc(d.type)}</a>`}</p></div>`}
 /* #276: the template parameters that the user defines. A type has a list of {name, type, default}
@@ -1049,7 +1087,7 @@ function readForms(){
  document.querySelectorAll("[data-p]").forEach(e=>{
   const p=e.dataset.p.replace(/\.(\d+)(?=\.|$)/g,".$1"),k=e.dataset.k;let v;
   if(k==="bool"){v=e.checked;if(get(cfg,p)===undefined&&v===(e.dataset.def==="1"))return}else if(k==="int"||k==="num"){if(e.value.trim()===""){unset(p);return}v=Number(e.value)}
-  else if(k==="sel"){const cur=get(cfg,p);if(cur!=null&&e.value===String(cur))return;if(cur===undefined&&e.dataset.def!==undefined&&e.value===e.dataset.def)return;if(e.value===""){unset(p);return}v=e.value}else v=e.value;
+  else if(k==="sel"){const cur=get(cfg,p);if(inv191(e)||(cur!=null&&e.value===cur))return;if(cur===undefined&&e.dataset.def!==undefined&&e.value===e.dataset.def)return;if(e.value===""){unset(p);return}v=e.value}else v=e.value;
   if((k==="str"||k==="pw")&&v===""&&get(cfg,p)===undefined)return;
   set(cfg,p,v);
  });
@@ -1100,24 +1138,37 @@ let base191=null,fn191=0,t191=0;
 function fld191(path){if(!path)return null;const m=/^devices\[(\d+)\]\.params\.(.+)$/.exec(path);
  if(m)return [...document.querySelectorAll(`[data-dpar="${m[1]}"]`)].find(e=>e.dataset.pn===m[2])||document.querySelector(`[data-perr="devices.${m[1]}.params"]`);
  try{return document.querySelector(pathSel(path))}catch(e){return null}}
+/* the decisions of #310: an item of a list with a group control (local_io.buzzer.alarms[1]) is that
+   group (q4); an error without a field shows in the header of the card that holds the controls of
+   its nearest parent key (q3) */
+function item191(path){const l=/^(.*)\[\d+\]$/.exec(path||"");return l?fld191(l[1]):null}
+function card191(path){const p=String(path||"").replace(/\[(\d+)\]/g,".$1").split(".");
+ for(let n=p.length;n>0;n--){const k=p.slice(0,n).join(".");let e=null;
+  try{e=document.querySelector(`#tab-config :is([data-p^="${k}."],[data-perr^="${k}."],[data-p="${k}"],[data-perr="${k}"])`)}catch(x){}
+  const c=e&&e.closest(".card.cc");if(c)return c.querySelector(":scope>h2.ch")}
+ return null}
+/* the place of an error: [element, at its own field] */
+function at191(path){const e=fld191(path);if(e)return [e,true];const i=item191(path)||card191(path);return [i,false]}
 function bare191(m,path){m=String(m||"");if(path&&m.startsWith(path+": "))m=m.slice(path.length+2);return m.charAt(0).toUpperCase()+m.slice(1)}
 function clear191(){document.querySelectorAll(".ferr,.fwarn").forEach(e=>e.remove());
  document.querySelectorAll(".err,.wrn").forEach(e=>{e.classList.remove("err","wrn");e.removeAttribute("aria-invalid");e.removeAttribute("aria-describedby")});ccBadge()}
 function note191(el,text,cls){const s=document.createElement("span");s.className=cls==="err"?"ferr":"fwarn";s.id="fm"+(++fn191);s.textContent=text;
  el.classList.add(cls);el.insertAdjacentElement("afterend",s);if(cls==="err")el.setAttribute("aria-invalid","true");el.setAttribute("aria-describedby",s.id);ccReveal(el);ccBadge()}
 /* the device, the tag and the label of a field, for example "Pump1 · Unit ID" */
+/* the text of a label, a heading or a table head without its (?) button */
+function lbl191(e){const c=e.cloneNode(true);c.querySelectorAll("button.qi").forEach(b=>b.remove());return c.textContent}
 function where191(el){
  const p=(el.dataset.p||el.dataset.perr||"").split("."),w=[];
  /* "devices" or "device_types" without an index (the list itself): the card, as for other keys */
  if(p[0]==="devices"&&p[1]!==undefined){w.push(val(`devices.${p[1]}.name`)||`Device ${+p[1]+1}`);if(p[2]==="tags"&&p[3]!==undefined)w.push(val(`devices.${p[1]}.tags.${p[3]}.name`)||`Tag ${+p[3]+1}`)}
  else if(p[0]==="device_types"&&p[1]!==undefined){w.push(`Type ${val(`device_types.${p[1]}.name`)||+p[1]+1}`);if(p[2]==="tags"&&p[3]!==undefined)w.push(val(`device_types.${p[1]}.tags.${p[3]}.name`)||`Tag ${+p[3]+1}`);
   if(p[2]==="params"&&p[3]!==undefined&&p[4]!=="name")w.push(val(`device_types.${p[1]}.params.${p[3]}.name`)||`Parameter ${+p[3]+1}`)}
- else{const h=el.closest(".card"),h2=h&&h.querySelector("h2");if(h&&h.dataset.t)w.push(h.dataset.t);else if(h2)w.push(h2.textContent.replace(/\?$/,""))}
+ else{const h=el.closest(".card"),h2=h&&h.querySelector("h2");if(h&&h.dataset.t)w.push(h.dataset.t);else if(h2)w.push(lbl191(h2))}
  let l=el.getAttribute("aria-label")||"",f;
  if(!l&&el.id&&(f=document.querySelector(`label[for="${el.id}"]`)))l=f.textContent;
  if(!l&&(f=el.closest("label")))l=f.firstChild&&f.firstChild.nodeType===3?f.firstChild.textContent:f.textContent;
- if(!l&&(f=el.closest("td"))&&el.closest("table"))l=el.closest("table").rows[0].cells[f.cellIndex].textContent;
- if(!l){f=el.previousElementSibling;while(f&&f.tagName!=="H2")f=f.previousElementSibling;if(f)l=f.textContent}
+ if(!l&&(f=el.closest("td"))&&el.closest("table"))l=lbl191(el.closest("table").rows[0].cells[f.cellIndex]);
+ if(!l){f=el.previousElementSibling;while(f&&f.tagName!=="H2")f=f.previousElementSibling;if(f)l=lbl191(f)}
  if(l.trim())w.push(l.trim());
  return w.join(" · ");
 }
@@ -1125,10 +1176,16 @@ function goto191(el){if(typeof revealField==="function")revealField(el);el.scrol
 function link191(t,fn){const a=document.createElement("a");a.href="#";a.textContent=t;a.onclick=e=>{e.preventDefault();fn()};return a}
 /* #290: the error of a result at its field (#191), the tab of the field opens and the field gets
    the focus; in the JSON tab without the field, the error and its line in the bar */
-function err290(r,j){const e=fld191(j.path),m=$("#msg"),form=tab==="config";
- if(e&&form){note191(e,bare191(j.error,j.path),"err");msg(`1 error: ${where191(e)} · `,"bad fe");m.append(link191("Go to the field",()=>goto191(e)));goto191(e);return}
- msg(`Error ${r.status}: ${j.error||"no answer"}`+(j.line?` (line ${j.line}, column ${j.column})`:""),"bad");
- if(e)m.append(" · ",link191("Show in the form",()=>{show("config");clear191();const f=fld191(j.path);if(f){note191(f,bare191(j.error,j.path),"err");goto191(f)}}))}
+function err290(r,j){const m=$("#msg"),form=tab==="config";
+ /* q10 of the decisions of #310: from the JSON tab, the form is made from the sent document first */
+ if(!form&&j.path){pfx=null;renderForms()}
+ /* q3, q4: at its own field without the path; else at the control of its list item or in the
+    header of its card, with the path */
+ const txt=own=>own?bare191(j.error,j.path):String(j.error||""),[e,own]=j.path?at191(j.path):[null,false];
+ if(e&&form){note191(e,txt(own),"err");msg(`1 error: ${where191(e)} · `,"bad fe");m.append(link191(own?"Go to the field":"Go to the card",()=>goto191(e)));goto191(e);return}
+ /* q10: in the JSON tab, the bar has the style of the form */
+ if(e){msg(`1 error: ${where191(e)}: ${txt(own)} · `,"bad");m.append(link191("Show in the form",()=>{show("config");clear191();const [f,o]=at191(j.path);if(f){note191(f,txt(o),"err");goto191(f)}}));return}
+ msg(`Error ${r.status}: ${j.error||"no answer"}`+(j.line?` (line ${j.line}, column ${j.column})`:""),"bad")}
 /* #169 #289 #290: the warnings of an accepted document at their fields. A warning never stops a save:
    the page does not move and the focus stays. The warnings without a field go in the bar. */
 function warn290(j){const ws=j.warnings||[],off=[],m=$("#msg"),form=tab==="config";
@@ -1240,9 +1297,18 @@ $("#st-io").addEventListener("click",async e=>{const b=e.target.closest?e.target
  b.disabled=true;const r=await api("POST","/api/do",JSON.stringify({do:n,on}));
  doMsg=r.status===200?(p?`DO ${n} is on for ${grp(p)} ms, then off. The host gets the two states in the next NDATA messages.`:`DO ${n} is ${on?"on":"off"}. The host gets the new state in the next NDATA.`)
   :`<span class="bad">DO ${n} did not change (${r.status}): ${esc((r.json||{}).error||"no answer")}</span>`;
- poll()});
-async function poll(){
+ poll(true)});
+/* q2 of the decisions of #310: a poll starts only when the one before it has its answer (a slow
+   gateway gets no queue of requests). The poll of an action (@again) then runs after it: the answer
+   in progress can be from before the action */
+let pollBusy=false,pollAgain=false;
+async function poll(again){
  if(fwUp)return;   /* #215: during an upload the gateway does not answer the other requests */
+ if(pollBusy){pollAgain=pollAgain||again===true;return}
+ pollBusy=true;try{await poll1()}finally{pollBusy=false}
+ if(pollAgain){pollAgain=false;poll()}
+}
+async function poll1(){
  const r=await api("GET","/api/status");if(r.status!==200||!r.json)return;
  const s=r.json,ban=$("#banner");const rec0=rec290();st0=s;const sm=sm0=s.safe_mode||{};if(rec0!==rec290())upd191();
  $("#node").textContent=s.sparkplug?`${s.sparkplug.group_id} / ${s.sparkplug.edge_node_id}`:"";
@@ -1255,7 +1321,7 @@ async function poll(){
  $("#rr-safe").disabled=!!sm.active||s.mode==="fault";$("#rr-note").classList.toggle("hidden",!sm.active);
  $("#rr-restart").title=sm.active?"Ends safe mode. The gateway starts in normal mode.":"The gateway disconnects from MQTT, stops the polling and starts again.";
  lgChg(s.log_levels);
- $("#st-net").innerHTML=`<p>Network ${yes(s.network.up,"up","no IP")} · MQTT ${yes(s.mqtt.connected,"connected",tm.waiting?"waiting for a valid clock":"disconnected")}${s.syslog?` · syslog ${esc(s.syslog)}`:""}</p><table><tr><th>Interface</th><th>State</th><th>IPv4</th><th>IPv6</th></tr>${s.network.interfaces.map(i=>`<tr><td>${i.name}${i.active?" (active)":""}</td><td>${!i.configured?"not configured":!i.link?"no link":i.usable?"up":"no address"}</td><td>${i.ipv4||""}</td><td>${(i.ipv6||[]).join("<br>")}</td></tr>`).join("")}</table>`;
+ $("#st-net").innerHTML=`<p>Network ${yes(s.network.up,"up","no IP")} · MQTT ${yes(s.mqtt.connected,"connected",tm.waiting?"waiting for a valid clock":"disconnected")}${s.syslog?` · syslog ${esc(s.syslog)}`:""}</p><table><tr><th>Interface</th><th>State</th><th>IPv4</th><th>IPv6</th></tr>${s.network.interfaces.map(i=>`<tr><td>${esc(i.name)}${i.active?" (active)":""}</td><td>${!i.configured?"not configured":!i.link?"no link":i.usable?"up":"no address"}</td><td>${esc(i.ipv4||"")}</td><td>${(i.ipv6||[]).map(esc).join("<br>")}</td></tr>`).join("")}</table>`;
  const xf=!!xb&&document.activeElement===xb;
  $("#st-mb").innerHTML=s.devices.length?`<table><tr><th>Device</th><th>Unit</th><th>State</th><th>Cycles / failed</th><th>OK / timeout / CRC / frame / exception</th><th>Values</th></tr>${s.devices.map((d,i)=>d.enabled===false?`<tr><td>${esc(d.name)}</td><td>${d.unit_id}</td><td><span class="mut">disabled</span></td><td>—</td><td>—</td><td class="mut">not polled</td></tr>`:`<tr><td>${esc(d.name)}</td><td>${d.unit_id}</td><td>${yes(d.online,"online","offline")}${wref(d,i)}</td><td>${d.cycles} / ${d.failed}</td><td>${d.ok} / ${d.timeout} / ${d.crc} / ${d.frame} / ${d.exception}</td><td>${d.tags.map(t=>`${esc(t.name)}=${t.valid?esc(t.value_text??t.value):"—"}`).join(", ")}</td></tr>`).join("")}</table>`:"no devices";
  xKeep(xf);
@@ -1342,7 +1408,7 @@ const CS={unsupported:"not supported in this build",unchecked:"not checked",abse
 let sdc={};
 const mb=v=>v>=10240?`${(v/1024).toFixed(1)} GB`:`${v} MB`;
 function sd(s){const c=s.card||{},p=s.spill,f=s.card_format||{};sdc=c;
- let h=`Card: <b>${CS[c.state]||esc(c.state||"?")}</b>${c.name?` · ${esc(c.name)}`:""}${c.size_mb?` · ${mb(c.size_mb)}`:""}${c.fat?` · ${c.fat}, cluster ${c.cluster/1024} KB`:""}${c.free_mb!=null?` · ${mb(c.free_mb)} free`:""}${c.detail?` · ${esc(c.detail)}`:""}`;
+ let h=`Card: <b>${CS[c.state]||esc(c.state||"?")}</b>${c.name?` · ${esc(c.name)}`:""}${c.size_mb?` · ${mb(c.size_mb)}`:""}${c.fat?` · ${esc(c.fat)}, cluster ${c.cluster/1024} KB`:""}${c.free_mb!=null?` · ${mb(c.free_mb)} free`:""}${c.detail?` · ${esc(c.detail)}`:""}`;
  if(p)h+=`<br>Store &amp; forward spill: ${SP[p.state]||esc(p.state)}${p.detail?` · ${esc(p.detail)}`:""}${p.state==="on"?` · ${p.waiting} samples on the card${p.ready?"":" (reading the card)"}, ${p.overwritten} overwritten before the send, ${p.holes} blocks lost`:""}${p.stranded?` · ${p.stranded} samples stay on the card`:""}`;
  const t={running:`formatting… ${f.elapsed_s} s`,done:`<span class="ok">done in ${f.duration_s} s: ${esc(f.fat)}, cluster ${f.cluster/1024} KB, ${mb(f.size_mb)}. Restart the gateway to use the card.</span>`,failed:`<span class="bad">failed after ${f.duration_s} s: ${esc(f.error||"")}</span>`}[f.state];
  if(t)h+=`<br>Format${f.simulated?" (simulated)":""}: ${t}`;
@@ -1380,7 +1446,7 @@ $("#mb-read").onclick=async()=>{const q={unit:Number($("#mb-unit").value),area:$
  if(r.status===200&&j.ok){m.textContent=`Unit ${j.unit}, ${j.area} ${j.address}: ${j.values.join(" ")}`+("value" in j?` = ${"value_text" in j?j.value_text:JSON.stringify(j.value)} (${j.type}, ${j.word_order})`:"");m.className="ok"}
  else{m.textContent=`Error ${r.status}: ${j.error||"no answer"}`;m.className="bad"}};
 $("#cd-del").onclick=async()=>{if(!await ask({title:"Erase the core dump?",action:"Erase the core dump",danger:true,html:"<p>The gateway erases the dump from the flash. You cannot download it again. Download it first.</p>"}))return;const r=await api("DELETE","/api/coredump"),m=$("#cd-msg");m.textContent=r.status===200?"Erased.":`Not erased (${r.status}): ${(r.json||{}).error||""}`;m.className=r.status===200?"ok":"bad"};
-$("#settime").onclick=async()=>{const r=await api("POST","/api/time",JSON.stringify({utc_ms:Date.now()})),m=$("#tm-msg");m.textContent=r.status===200?"Time set.":`Time not set (${r.status}): ${(r.json||{}).error||""}`;m.className=r.status===200?"ok":"bad";poll()};
+$("#settime").onclick=async()=>{const r=await api("POST","/api/time",JSON.stringify({utc_ms:Date.now()})),m=$("#tm-msg");m.textContent=r.status===200?"Time set.":`Time not set (${r.status}): ${(r.json||{}).error||""}`;m.className=r.status===200?"ok":"bad";poll(true)};
 $("#rebirth").onclick=async()=>{const r=await api("POST","/api/rebirth"),m=$("#rb-msg");m.textContent=r.status===202?"NBIRTH and every DBIRTH requested.":`No rebirth (${r.status}): ${(r.json||{}).error||""}`;m.className=r.status===202?"ok":"bad"};
 $("#sd-rst").onclick=async()=>{if(!await ask(RST))return;const r=await api("POST","/api/restart");sdmsg(r.status===202?"Restarting…":`Not restarted (${r.status}): ${(r.json||{}).error||""}`,r.status===202?"":"bad")};
 // #192 #193: one <dialog> for every confirmation, in place of the dialogs of the browser. o = {title (the
@@ -1396,7 +1462,7 @@ function ask(o){const d=$("#dlg"),ok=$("#dlg-ok"),no=$("#dlg-no"),i=$("#dlg-i"),
   (f?`<div class="fld"><span class="lbl"><label for="dlg-n">${esc(f.label)}</label></span><input id="dlg-n" maxlength="${f.ml||255}" autocomplete="off" spellcheck="false" value="${esc(f.value||"")}" aria-describedby="dlg-nh"><span class="hint" id="dlg-nh">${esc(f.hint||"")}</span></div>`:"")+(o.html||"");
  ok.textContent=o.action;ok.className=o.danger?"dgo":"pri";$("#dlg-w").classList.toggle("hidden",!o.word);i.value="";ok.disabled=!!o.word;
  if(o.word)$("#dlg-wl").textContent=`Type ${o.word} to confirm`;
- i.oninput=()=>{ok.disabled=i.value.trim()!==o.word};i.onkeydown=e=>{if(e.key==="Enter"&&!ok.disabled)ok.click()};
+ i.oninput=()=>{ok.disabled=i.value.trim().toUpperCase()!==o.word.toUpperCase()};i.onkeydown=e=>{if(e.key==="Enter"&&!ok.disabled)ok.click()};
  const n=f?$("#dlg-n"):null,h=f?$("#dlg-nh"):null;
  if(n){n.oninput=()=>{n.classList.remove("err");n.removeAttribute("aria-invalid");h.className="hint";h.textContent=f.hint||""};n.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();ok.click()}}}
  return new Promise(res=>{const end=v=>{d.onclose=null;if(d.open)d.close();res(v)};
@@ -1453,7 +1519,7 @@ $("#fw-go").onclick=async()=>{fwref();const sha=fwShaRead();
    html:`<p>This page uploads the image into ${esc(slot)}. The gateway verifies it, then restarts into it. The MQTT hosts get the NDEATH.</p>${trial}`}))fwUpload(f,sha,false)}};
 async function fwDownload(u,sha,force){const b={url:u};if(sha)b.sha256=sha;if(force)b.force=true;
  const r=await api("POST","/api/firmware",JSON.stringify(b)),er=(r.json||{}).error||"";
- if(r.status===202){fwPend={url:u,sha};fwmsg("Download started: the gateway restarts at the end.","ok");poll()}
+ if(r.status===202){fwPend={url:u,sha};fwmsg("Download started: the gateway restarts at the end.","ok");poll(true)}
  else if(er.startsWith('"sha256"')){fwShaErr(cap1(er.replace(/^"sha256": /,"")));fwmsg("Not started: correct the SHA-256.","bad")}
  else fwmsg(`Not started (${r.status}): ${er}`,"bad")}
 /* #215: the upload with XMLHttpRequest, because fetch gives no progress of an upload */
@@ -1461,12 +1527,12 @@ function fwUpload(f,sha,force){fwref();fwShaErr("");fwmsg("");fwUp={name:f.name,
  const x=new XMLHttpRequest();x.open("POST","/api/firmware"+(force?"?force=1":""));
  x.setRequestHeader("Content-Type","application/octet-stream");x.setRequestHeader("X-Requested-With","gateway");if(sha)x.setRequestHeader("X-Image-SHA256",sha);
  x.upload.onprogress=e=>{if(!fwUp)return;fwUp.sent=e.loaded;if(e.lengthComputable)fwUp.total=e.total;fwRender()};
- x.onerror=x.ontimeout=async()=>{fwUp=null;fwRender();const w=(await api("GET","/api/firmware")).json;fwmsg("Upload interrupted"+(w&&w.detail?`: ${w.detail}`:"."),"bad");poll()};
+ x.onerror=x.ontimeout=async()=>{fwUp=null;fwRender();const w=(await api("GET","/api/firmware")).json;fwmsg("Upload interrupted"+(w&&w.detail?`: ${w.detail}`:"."),"bad");poll(true)};
  x.onload=()=>{fwUp=null;let j={};try{j=JSON.parse(x.responseText)||{}}catch(e){}const er=j.error||"";
   if(x.status===200)fwmsg("Image installed: restarting into the new version.","ok");
   else if(x.status===422)fwShaErr("The file has another SHA-256. Examine the file (or the URL) and the SHA-256.");
   else if(!(x.status===409&&fwref(er,f.name,"Install into recovery mode",(v,r)=>fwForce(`Install ${v} into recovery mode?`,"Install into recovery mode",f.name,v,r,()=>fwUpload(f,sha,true)))))fwmsg(`Refused (${x.status}): ${er}`,"bad");
-  fwRender();poll()};
+  fwRender();poll(true)};
  x.send(f)}
 async function fwother(force){const r=await api("POST","/api/firmware/other"+(force?"?force=1":"")),er=(r.json||{}).error||"";
  if(r.status===202)fwmsg("Restarting into the other slot…","ok");else if(!(r.status===409&&fwref(er,"the image of the other slot","Restart into recovery mode",(v,x)=>fwForce(`Restart into ${v} in recovery mode?`,"Restart into recovery mode",`${v} in ${(fwW||{}).other_slot||"the other slot"}`,v,x,()=>fwother(true)))))fwmsg(`Not restarted (${r.status}): ${er}`,"bad")}
@@ -1515,7 +1581,7 @@ function lgChg(c){c=c||[];const k=JSON.stringify(c);if(k===lgLast)return;lgLast=
 async function lgLevels(){const r=await api("GET","/api/log/level"),j=r.json;if(r.status!==200||!j)return;lgBuild=j.build;
  const t=$("#lg-tag"),tv=t.value,l=$("#lg-lvl"),lv=l.value;
  t.innerHTML='<option value="*">* (all the tags)</option>'+j.tags.filter(x=>x!=="*").sort().map(x=>`<option>${esc(x)}</option>`).join("");t.value=tv||"*";if(!t.value)t.value="*";
- l.innerHTML=j.levels.map(x=>`<option>${x}</option>`).join("");l.value=lv||(j.levels.includes("debug")?"debug":j.build);lgLast="";lgChg(j.changed)}
+ l.innerHTML=j.levels.map(x=>`<option>${esc(x)}</option>`).join("");l.value=lv||(j.levels.includes("debug")?"debug":j.build);lgLast="";lgChg(j.changed)}
 async function lgSet(b){const r=await api("POST","/api/log/level",JSON.stringify(b)),j=r.json||{},m=$("#lg-msg");
  m.textContent=r.status===200?(j.reset?`Every tag: ${lgBuild}`:`${j.tag}: ${j.level}`):`Not set (${r.status}): ${j.error||""}`;m.className=r.status===200?"ok":"bad";lgLevels()}
 $("#lg-card").addEventListener("toggle",()=>{const o=lgOpen();$("#lg-closed").classList.toggle("hidden",o);clearInterval(lgT);lgT=0;
@@ -1529,20 +1595,24 @@ $("#lg-chg").onclick=e=>{const t=e.target.dataset.lr;if(t===undefined)return;lgS
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>show(b.dataset.tab));
 $("#b-disc").onclick=discard290;$("#b-save").onclick=save290;
 $("#b-export").onclick=()=>{location.href="/api/config?download=1"};
-$("#b-import").onchange=async e=>{const f=e.target.files[0];if(!f)return;const t=await f.text();try{cfg=JSON.parse(t)}catch(x){msg("The file is not JSON: "+x.message,"bad");return}tab="";show("json");msg("Imported into the editor: examine it, then click Save and restart.");upd191()};
+/* q7 of #310: a refused file changes nothing; the bar stays with the error also with no change (pin290) */
+const imp290=t=>{pin290=true;upd191();msg(t,"bad")};
+$("#b-import").onchange=async e=>{const f=e.target.files[0];if(!f)return;const t=await f.text();let d;try{d=JSON.parse(t)}catch(x){imp290("The file is not JSON: "+x.message);return}
+ if(!d||typeof d!=="object"||Array.isArray(d)){imp290("The file is not a configuration document: it must be a JSON object. Nothing was imported.");return}cfg=d;tab="";show("json");msg("Imported into the editor: examine it, then click Save and restart.");upd191()};
 $("#f-pfx").onclick=e=>{const t=e.target.dataset;if(!(t.addLvl||t.delLvl))return;readForms();
  if(t.addLvl)pfx.push("");else pfx.splice(+t.delLvl,1);
  renderPrefix();readPrefix();const ins=document.querySelectorAll("[data-lvl]");if(t.addLvl&&ins.length)ins[ins.length-1].focus()};
 /* #289: the lowest unit that no device and not the local unit of Modbus TCP use, and a free name */
 $("#add-dev").onclick=()=>{readForms();const ds=cfg.devices=cfg.devices||[],us=ds.map(d=>+d.unit_id).concat(+(cfg.modbus_tcp||{}).local_unit_id||0);let u=1;while(us.includes(u))u++;
- const ns=ds.map(d=>String(d.name).toLowerCase());let k=ds.length+1;while(ns.includes(("dev"+k)))k++;
- ds.push({name:"Dev"+k,unit_id:u,poll_ms:1000,offline_after:3,tags:[{name:"Tag1",area:"holding",address:0,type:"uint16"}]});renderForms()};
+ ds.push({name:free191("Dev",ds.map(d=>d.name)),unit_id:u,tags:[{name:"Tag1",area:"holding",address:0,type:"uint16"}]});renderForms()};
+/* q5 of the decisions of #310: the first free <base><n> from 1, without a difference of case */
+function free191(base,names){const ns=names.map(n=>String(n).toLowerCase());let k=1;while(ns.includes((base+k).toLowerCase()))k++;return base+k}
 /* #213: a new type opens */
-$("#add-dt").onclick=()=>{readForms();const a=cfg.device_types=Array.isArray(cfg.device_types)?cfg.device_types:[],ns=dtNames();let k=a.length+1;while(ns.includes("Type"+k))k++;
- a.push({name:"Type"+k,tags:[{name:"Tag1",area:"holding",address:0,type:"uint16"}]});typeOpen.add("Type"+k);typeSave();renderForms()};
+$("#add-dt").onclick=()=>{readForms();const a=cfg.device_types=Array.isArray(cfg.device_types)?cfg.device_types:[],n=free191("Type",dtNames());
+ a.push({name:n,tags:[{name:"Tag1",area:"holding",address:0,type:"uint16"}]});typeOpen.add(n);typeSave();renderForms()};
 /* + tag, x (a tag), Remove device and Remove type; @base of a tag: "devices.<i>" or "device_types.<j>" */
 function tagOps(e){const t=e.target.dataset||{};if(!(t.addTag||t.delTag||t.delDev||t.delDt))return;readForms();
- if(t.addTag){const o=get(cfg,t.addTag);if(!Array.isArray(o.tags))o.tags=[];o.tags.push({name:"Tag"+(o.tags.length+1),area:"holding",address:0,type:"uint16"})}
+ if(t.addTag){const o=get(cfg,t.addTag);if(!Array.isArray(o.tags))o.tags=[];o.tags.push({name:free191("Tag",o.tags.map(t=>t&&t.name)),area:"holding",address:0,type:"uint16"})}
  if(t.delTag){const[b,k]=t.delTag.split("|"),o=get(cfg,b);if(o&&Array.isArray(o.tags))o.tags.splice(+k,1)}
  if(t.delDev)cfg.devices.splice(+t.delDev,1);
  if(t.delDt){cfg.device_types.splice(+t.delDt,1);if(!cfg.device_types.length)delete cfg.device_types}

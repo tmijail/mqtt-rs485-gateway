@@ -1,0 +1,74 @@
+{
+  "gateway": { "name": "Line 3 gateway", "location": "Hall B, panel 4", "comment": "Browser tests (#310)" },
+  "network": {
+    "dhcp": false, "ip": "192.168.1.50", "netmask": "255.255.255.0", "gateway": "192.168.1.1",
+    "dns": "192.168.1.1", "hostname": "gw01", "mdns": true,
+    "ipv6": { "enabled": true, "slaac": true, "address": "2001:db8::50", "dns": "2001:db8::53" },
+    "wifi": { "enabled": true, "ssid": "plant", "password": "********", "role": "backup", "failback_s": 30,
+              "dhcp": false, "ip": "192.168.2.50", "netmask": "255.255.255.0", "gateway": "192.168.2.1",
+              "dns": "192.168.2.1" }
+  },
+  "ntp": { "servers": ["pool.ntp.org", "192.168.1.1"] },
+  "mqtt": {
+    "host": "192.168.1.10", "port": 8883, "client_id": "gw01", "username": "gw", "password": "********",
+    "keepalive_s": 30, "protocol": "5",
+    "tls": { "enabled": true, "ca_file": "ca.pem", "server_name": "broker.plant", "cert_file": "gw01.crt",
+             "key_file": "gw01.key" },
+    "backup_brokers": [ { "host": "192.168.1.11", "port": 8883 } ],
+    "failover_after": 3, "primary_return_s": 600
+  },
+  "sparkplug": {
+    "group_id": "Plant1", "edge_node_id": "GW01", "primary_host_id": "SCADA", "diagnostics_s": 60,
+    "device_prefix": "acme:berlin", "naming": "sparkplug",
+    "store_forward": { "enabled": true, "sd": { "enabled": true, "max_kb": 131072 } }
+  },
+  "rs485": { "baud": 19200, "parity": "even", "stop_bits": 1, "response_timeout_ms": 200, "retries": 2,
+             "inter_frame_delay_ms": 5 },
+  "local_io": {
+    "di": [ { "invert": true, "debounce_ms": 30 }, { "invert": false, "debounce_ms": 20 } ],
+    "failsafe_s": 60,
+    "do_failsafe": ["off", "on"],
+    "do_pulse_ms": [0, 0, 500],
+    "counter_save_s": 600,
+    "fast_counters": [ { "di": 3, "glitch_ns": 1000 } ],
+    "run_hours": ["DI/1", "DO/2"],
+    "rules": [ { "di": 2, "do": 1, "mode": "invert" } ],
+    "buzzer": { "alarms": ["config_error", "mqtt_down"], "alarm_after_s": 30 }
+  },
+  "device_types": [
+    {
+      "name": "PumpType",
+      "params": [ { "name": "Model", "type": "string", "default": "P-100" },
+                  { "name": "Rated kW", "type": "float64", "default": 7.5 } ],
+      "tags": [
+        { "name": "Speed", "area": "holding", "address": 0, "type": "uint16", "writable": true },
+        { "name": "Fault", "area": "input", "address": 4, "type": "bool", "bit_offset": 3, "bit_width": 1 },
+        { "name": "Power", "area": "holding", "address": 6, "type": "int32", "word_order": "little", "scale": 0.01,
+          "offset": -1, "deadband": 0.5, "units": "kW", "eng_low": 0, "eng_high": 100, "writable": true,
+          "write_min": 0, "write_max": 90, "scan": "slow" },
+        { "name": "Label", "area": "input", "address": 30, "type": "bytes", "length": 4 }
+      ]
+    }
+  ],
+  "devices": [
+    {
+      "name": "Meter1", "unit_id": 1, "enabled": true, "poll_ms": 1000, "slow_poll_ms": 10000, "offline_after": 3,
+      "block_reads": true, "max_gap": 4, "write_multiple": false,
+      "tags": [
+        { "name": "Voltage", "area": "input", "address": 0, "type": "float32", "word_order": "CDAB",
+          "scale": 1.0, "offset": 0.0, "deadband": 0.1, "units": "V", "eng_low": 0, "eng_high": 500,
+          "scan": "fast" },
+        { "name": "Setpoint", "area": "holding", "address": 10, "type": "int16", "scale": 0.1,
+          "writable": true, "write_min": 0, "write_max": 100, "scan": "slow" },
+        { "name": "Status", "area": "holding", "address": 12, "type": "uint16", "bit_offset": 4, "bit_width": 4 },
+        { "name": "Serial", "area": "holding", "address": 20, "type": "string", "length": 8 }
+      ]
+    },
+    { "name": "Pump1", "unit_id": 2, "enabled": false, "type": "PumpType", "params": { "Model": "P-200" } }
+  ],
+  "modbus_tcp": { "enabled": true, "port": 502, "allowed_clients": ["192.168.1.0/24"], "idle_timeout_s": 60,
+                  "local_unit_id": 100, "local_writes": true },
+  "syslog": { "host": "192.168.1.20", "port": 514, "level": "warning" },
+  "ota": { "mqtt": true, "ca_file": "ca.pem" },
+  "web": { "enabled": true, "port": 80, "https": true, "https_port": 443, "username": "admin", "password": "********" }
+}

@@ -1,0 +1,81 @@
+{
+  "_comment": "Issue #310: the answers of the mock REST API (mock_api.mjs) for the browser tests. The E2E scenario web compares the keys and the JSON types of each answer with the answer of the firmware in QEMU (api_shape_diff in idf/tools/e2e/e2e.py). Keep the values in agreement with fixtures/config-full.json.",
+  "GET /api/status": {
+    "mode": "normal", "fault": "", "firmware": "0.9.0-test", "reset_reason": "power-on", "uptime_s": 3725,
+    "config": { "ok": true, "source": "littlefs", "error": "", "path": "" },
+    "network": { "up": true, "interfaces": [
+      { "name": "ethernet", "configured": true, "link": true, "usable": true, "active": true,
+        "ipv4": "192.168.1.50", "ipv6": ["fe80::1"] },
+      { "name": "wifi", "configured": true, "link": false, "usable": false, "active": false,
+        "ipv4": "", "ipv6": [] } ] },
+    "mqtt": { "connected": true },
+    "sparkplug": { "group_id": "Plant1", "edge_node_id": "GW01", "diagnostics_s": 60 },
+    "devices": [
+      { "name": "Meter1", "unit_id": 1, "enabled": true, "online": true, "cycles": 3600, "failed": 2, "ok": 14398,
+        "timeout": 2, "crc": 0, "frame": 0, "exception": 0, "write_refused": 1, "tags": [
+          { "name": "Voltage", "valid": true, "value": 229.8 },
+          { "name": "Setpoint", "valid": true, "value": 42.5 },
+          { "name": "Status", "valid": true, "value": 3 },
+          { "name": "Serial", "valid": false, "value": null } ] },
+      { "name": "Pump1", "unit_id": 2, "enabled": false, "online": false, "cycles": 0, "failed": 0, "ok": 0,
+        "timeout": 0, "crc": 0, "frame": 0, "exception": 0, "write_refused": 0, "tags": [
+          { "name": "Speed", "valid": false, "value": null } ] } ],
+    "io": { "di": 5, "do": 2, "do_unknown": false, "expander": { "ready": true, "retrying": false, "attempts": 1 },
+            "failsafe": false, "counters": [12, 0, 4021, 0, 0, 0, 0, 0], "rule_do": 1,
+            "rules": [ { "di": 2, "do": 1, "mode": "invert" } ], "pulse_ms": [0, 0, 500, 0, 0, 0, 0, 0],
+            "fast": 4, "run_hours": { "di": [3600, null, null, null, null, null, null, null],
+                                      "do": [null, 120, null, null, null, null, null, null] } },
+    "buzzer": { "alarm": "none", "enabled": ["mqtt_down", "config_error"] },
+    "time": { "utc_s": 1764518400, "synced": true, "valid": true, "source": "sntp", "waiting": false,
+              "rtc": { "present": true, "lost": false, "status": "ok", "stores": 3 } },
+    "card": { "state": "absent" },
+    "card_format": { "state": "idle" },
+    "spill": { "state": "off", "detail": "store_forward is off" },
+    "ap": { "available": true, "simulated": false, "running": false, "ssid": "GW-GW01", "security": null,
+            "key": null, "clients": 0, "left_s": null, "open_left_s": 0, "idle_stop_s": 0, "last_stop": "none",
+            "request_via_ap": false },
+    "gateway": { "name": "Line 3 gateway", "location": "Hall B, panel 4" },
+    "identify_left_s": 0,
+    "safe_mode": { "active": false, "cause": "", "left_s": 0 },
+    "log_levels": [],
+    "temperature_c": 41.5,
+    "core_dump": { "present": false, "state": "none", "size": 0 },
+    "heap": { "internal_free": 61234, "internal_min": 40211, "internal_largest": 31744, "psram_free": 7340032 }
+  },
+  "GET /api/files": {
+    "files": [
+      { "name": "ca.pem", "size": 1302, "kind": "certificates", "count": 1,
+        "certs": [ { "subject": "CN=ACME Plant Root CA", "not_after": "2034-03-01", "ca": true } ],
+        "used_by": ["mqtt.tls.ca_file", "ota.ca_file"] },
+      { "name": "gw01.crt", "size": 1100, "kind": "certificates", "count": 1,
+        "certs": [ { "subject": "CN=gw01", "not_after": "2030-01-01", "ca": false } ],
+        "used_by": ["mqtt.tls.cert_file"] },
+      { "name": "gw01.key", "size": 227, "kind": "key", "key_type": "EC P-256", "agrees_with": ["gw01.crt"],
+        "used_by": ["mqtt.tls.key_file"] } ],
+    "count": 3, "total_bytes": 2629, "max_files": 16, "max_file_bytes": 16384, "config_known": true,
+    "fs_total_bytes": 1048576, "fs_used_bytes": 28672
+  },
+  "GET /api/web/certificate": {
+    "https": true, "hostname": "gw01",
+    "current": { "source": "first-boot", "subject": "CN=gw01, O=RS485 Sparkplug gateway",
+                 "issuer": "CN=gw01, O=RS485 Sparkplug gateway", "sans": "DNS:gw01.local,DNS:gw01",
+                 "not_before": "2025-01-01", "not_after": "2099-12-31", "sha256": "A7:3C:15", "chain": 1,
+                 "self_signed": true, "key_type": "EC P-256", "hostname_in_sans": true },
+    "pending": null, "max_cert_bytes": 3999, "max_key_bytes": 3999
+  },
+  "GET /api/firmware": {
+    "running": "0.9.0-test", "slot": "ota_0", "other": "", "other_slot": "ota_1", "other_state": "empty",
+    "other_why": "", "can_boot_other": false, "mqtt": true, "phase": "idle", "state": "", "detail": "",
+    "progress": 0, "bytes": 0, "total": 0, "trial": false, "trial_left_s": 0, "expected_mode": "",
+    "boot_count": 0, "safe_mode": false, "cfg_prev": { "version": "", "saved": 0, "schema": 0 },
+    "cfg_prev_restore": false
+  },
+  "GET /api/log/level": {
+    "build": "info", "max": "verbose", "levels": ["none", "error", "warn", "info", "debug", "verbose"],
+    "tags": ["ap", "bus", "edge", "mb", "poll", "web"], "changed": []
+  },
+  "GET /api/log": {
+    "since": 0, "last": 2, "next": 3, "first": 1, "lost": 0, "count": 2, "bytes": 90, "size": 16384, "dropped": 0,
+    "lines": ["I (35210) web: identify requested through the REST API", "W (35300) poll: Meter1: timeout"]
+  }
+}
