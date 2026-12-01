@@ -353,12 +353,12 @@ The test reads `index.html`, takes the source of each function and runs it in a 
 | Actions of the Status tab | Restart, safe mode, factory reset, the format of the card, the stop of the access point and the erase of the core dump open a dialog first. Cancel and Esc send nothing. The factory reset needs the word `ERASE`, and the format needs `FORMAT`. The case and the spaces around the word do not count |
 | DO buttons | A DO with a local rule has no button. The first change asks first, and the next changes do not ask. The page sends `{"do": n, "on": true\|false}` |
 | Other actions | Rebirth, identify, the time of the browser and the Modbus test read send their requests and show their results |
-| Poll of the Status tab | The page sends a new `GET /api/status` only after the answer to the last one |
+| Poll of the Status tab | The page sends a new `GET /api/status` only after the answer to the last one. A request without an answer ends after 30 s, and the next poll starts |
 | Escape of the Status tab | A name or an address of a network interface with HTML shows as text |
 | Web password (#194) | The second field shows only for a new web password, and the new password needs the same value in it. The error shows at the field and in the bar. A save that removes the web password or turns off the web UI asks first |
 | Add and remove | A device, a tag and a device type. A new item gets the first free name from 1 (`Dev1`, `Tag1`, `Type1`). A new device gets the lowest free unit (#289) and no key with its default value. A device type in use cannot go. The validation of `gw_core` accepts the result |
 | Import | A JSON file that is not an object is refused, and the editor does not change. An object goes into the editor and into the form |
-| Value that is not in a list (#167) | A select shows a value that the parser refuses as the option "(invalid value)". The form keeps the stored value, also a number in place of a text. A selection of a list item writes that item |
+| Value that is not in a list (#167) | A select shows a value that the parser refuses as the option "(invalid value)": the lists of the form, the device type and the selects of Local I/O. The form keeps the stored value, also a number in place of a text. A selection of a list item writes that item |
 | Empty field of Local I/O | An empty field is the default of the parser. It adds no entry and gives no change. On a key that the document has, it removes the key |
 | Phone width | At 390 px, no tab of the page scrolls to the side |
 | Fixtures | The names of the devices and of the PEM files in the answers of the mock agree with the full configuration |

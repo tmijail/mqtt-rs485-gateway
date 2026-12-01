@@ -26,8 +26,9 @@ before(async () => {
 });
 after(async () => { await browser?.close(); });
 
-/** Open the page on a new mock; @p opts go to startMock(). */
-async function open(opts) {
+/** Open the page on a new mock; @p opts go to startMock(). @p before(page) runs before the load
+ *  (for example to install the fake clock of Playwright). */
+async function open(opts, before) {
     mock = await startMock(opts);
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     page = await ctx.newPage();
@@ -39,6 +40,7 @@ async function open(opts) {
     });
     // the page asks for each card of the Configuration tab at its first view: the tests start
     // with all the cards open (localStorage is empty in a new context)
+    if (before) await before(page);
     await page.goto(mock.url);
     await page.locator("#tab-status").waitFor();
     await waitRequest("GET", "/api/config");
@@ -762,4 +764,53 @@ test("the bar names a field under a sub-heading without the ? of its button", as
     const t = await page.textContent("#msg");
     assert.match(t, /^1 error: Sparkplug · Device prefix \(location\) /);
     assert.doesNotMatch(t, /\?/);
+});
+
+// The review of PR #318: a request without an answer must not stop the poll (q2)
+test("a poll that gets no answer ends after 30 s, and the next poll starts", async () => {
+    let held = 0, sent = 0;
+    await open(undefined, async (p) => {
+        await p.clock.install();
+        await p.route("**/api/status", async (r) => {
+            sent++;
+            if (held++ === 0) return;   // the first poll gets no answer: a half-open connection
+            await r.continue();
+        });
+    });
+    await page.clock.runFor(10000);
+    assert.equal(sent, 1, "no new poll while the first one waits");
+    await page.clock.runFor(25000);
+    for (let i = 0; i < 50 && sent < 2; i++) await page.waitForTimeout(50);
+    assert.ok(sent >= 2, `${sent} polls`);
+    await page.locator("#tab-status").getByText(fixture("GET /api/status").devices[0].name).first().waitFor();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+// The review of PR #318: q8 also for the device type and for the selects of Local I/O
+test("an invalid device type and invalid Local I/O values stay until a selection", async () => {
+    await open();
+    await tab("json");
+    const j = await rawJson();
+    j.devices[1].type = 1;
+    j.local_io.rules[0].di = "1";
+    j.local_io.do_failsafe[1] = 5;
+    await page.fill("#raw", JSON.stringify(j, null, 2));
+    await tab("config");
+    const text = (sel) => page.$eval(sel, (e) => e.selectedOptions[0].textContent);
+    assert.equal(await text('[data-p="devices.1.type"]'), "(invalid value)");
+    assert.equal(await text('#lio-do tr[data-i="0"] [data-lio="rule"]'), "(invalid value)");
+    assert.equal(await text('#lio-do tr[data-i="1"] [data-lio="safe"]'), "(invalid value)");
+    await tab("json");
+    let k = await rawJson();
+    assert.equal(k.devices[1].type, 1, "the form keeps the number");
+    assert.equal(k.local_io.rules[0].di, "1", "the form keeps the text");
+    assert.equal(k.local_io.do_failsafe[1], 5);
+    // a selection writes the item of the list
+    await tab("config");
+    await page.selectOption('#lio-do tr[data-i="0"] [data-lio="rule"]', "1");
+    await page.selectOption('#lio-do tr[data-i="1"] [data-lio="safe"]', "off");
+    await tab("json");
+    k = await rawJson();
+    assert.equal(k.local_io.rules[0].di, 1);
+    assert.equal(k.local_io.do_failsafe[1], "off");
 });

@@ -368,13 +368,19 @@ const NAMING=["sparkplug","umh"];
 const PROTO=["3.1.1","5"];
 const ROLE=["backup","primary"];
 const LEVEL=["error","warning","info","debug"];
+/* A request that gets no full answer in API_MS ends with status 0: a half-open connection must not
+   stop the poll of the Status tab (it starts a new poll only after the answer, q2 of #310) */
+const API_MS=30000;
 async function api(method,path,body){
  const h={"X-Requested-With":"gateway"};if(body)h["Content-Type"]="application/json";
- let r;
- try{r=await fetch(path,{method,headers:h,body,cache:"no-store"})}
- catch(e){return {status:0,json:{error:`no answer from the gateway (${e.message})`}}}
- let j=null;try{j=await r.json()}catch(e){}
- return {status:r.status,json:j};
+ const c=new AbortController(),t=setTimeout(()=>c.abort(),API_MS);
+ try{
+  let r;
+  try{r=await fetch(path,{method,headers:h,body,cache:"no-store",signal:c.signal})}
+  catch(e){return {status:0,json:{error:c.signal.aborted?`no answer from the gateway in ${API_MS/1000} s`:`no answer from the gateway (${e.message})`}}}
+  let j=null;try{j=await r.json()}catch(e){}
+  return {status:r.status,json:j};
+ }finally{clearTimeout(t)}
 }
 function msg(t,cls){const m=$("#msg");m.textContent=t;m.className=cls||"mut"}
 /* #222: each card of the Configuration tab (.card.cc, data-cc = its key, data-t = its title)
@@ -762,7 +768,11 @@ function lioEff(){const l=cfg&&cfg.local_io&&typeof cfg.local_io==="object"?cfg.
   m.di.push({invert:d.invert??false,deb:d.debounce_ms??20,fast:!!f,glitch:f?(f.glitch_ns??1000):1000,rh:rh.includes(`DI/${i+1}`)});
   m.dout.push({safe:fs[i]??"off",pulse:pu[i]??0,rule:r?r.di:0,mode:r?(r.mode??"follow"):"follow",rh:rh.includes(`DO/${i+1}`)})}
  const bz=l.buzzer&&typeof l.buzzer==="object"?l.buzzer:{};m.alarms=lioArr(bz,"alarms");return m}
-const lioOpt=(v,opts)=>opts.map(([x,t])=>`<option value="${esc(x)}"${String(x)===String(v)?" selected":""}>${esc(t)}</option>`).join("")+(opts.some(([x])=>String(x)===String(v))?"":`<option value="${esc(v)}" selected>(invalid value)</option>`);
+/* q8 of #310: a value that is not an option (ok(v) false, when given) shows as "(invalid value)", with
+   data-inv: readLio then keeps the stored value until a selection */
+const lioOpt=(v,opts,ok)=>{const bad=ok?!ok(v):!opts.some(([x])=>String(x)===String(v));
+ return (bad?'<option value="" data-inv selected>(invalid value)</option>':"")+opts.map(([x,t])=>`<option value="${esc(x)}"${!bad&&String(x)===String(v)?" selected":""}>${esc(t)}</option>`).join("")};
+const inv191=el=>!!(el.selectedOptions[0]&&el.selectedOptions[0].hasAttribute("data-inv"));
 const lioTh=(l,h,c)=>`<th${c?' class="chk"':""}><span class="lbl">${l}${qi(h,l)}</span></th>`;
 function renderLio(){
  const m=lioEff();
@@ -777,7 +787,7 @@ function renderLio(){
  $("#lio-do").innerHTML=`<colgroup><col style="width:64px"><col style="width:190px"><col style="width:130px"><col style="width:130px"><col style="width:130px"><col style="width:110px"><col></colgroup><tr><th>DO</th>${lioTh("Safe state","safe")+lioTh("Pulse (ms)","pulse")+lioTh("Local rule","rule")+lioTh("Mode","mode")+lioTh("Run hours","rhdo",1)}<th></th></tr>`+
   m.dout.map((d,i)=>{const n=`DO ${i+1}`;return `<tr data-i="${i}"><td class="ch">${n}</td><td style="white-space:normal"><select data-lio="safe" data-perr="local_io.do_failsafe.${i}" aria-label="${n} · Safe state">${lioOpt(d.safe,LIO_SAFE.map(x=>[x,x]))}</select></td>`+
    `<td><input data-lio="pulse" data-perr="local_io.do_pulse_ms.${i}" aria-label="${n} · Pulse (ms)" value="${esc(d.pulse)}"></td>`+
-   `<td><select data-lio="rule" aria-label="${n} · Local rule">${lioOpt(d.rule,rules)}</select></td>`+
+   `<td><select data-lio="rule" aria-label="${n} · Local rule">${lioOpt(d.rule,rules,v=>v===0||(Number.isInteger(v)&&v>=1&&v<=8))}</select></td>`+
    `<td><span class="mut${d.rule?" hidden":""}">—</span><select data-lio="mode" class="${d.rule?"":"hidden"}" aria-label="${n} · Mode">${lioOpt(d.mode,LIO_MODE.map(x=>[x,x]))}</select></td>`+
    `<td class="chk"><input type="checkbox" data-lio="rh" aria-label="${n} · Run hours"${d.rh?" checked":""}></td><td></td></tr>`}).join("");
  $("#f-bz").innerHTML=`<fieldset class="fld" style="grid-column:span 2" data-perr="local_io.buzzer.alarms" tabindex="-1"><legend class="lbl">Alarms ${qi("alarms","Alarms")}</legend><div class="row" style="gap:6px 18px;margin-top:6px">`+
@@ -800,7 +810,8 @@ function readLio(){
  /* q9 of the decisions of #310: an empty field is the default of the parser (debounce 20 ms, pulse
    0, glitch filter 1000 ns). It adds no entry; on a key that the document has, it removes the key */
  const u={di:dr.map(r=>({invert:q(r,"inv").checked,deb:num(q(r,"deb").value),fast:q(r,"cnt").value==="fast",glitch:num(q(r,"gl").value)??1000,rh:q(r,"rh").checked})),
-  dout:or.map(r=>({safe:q(r,"safe").value,pulse:num(q(r,"pulse").value),rule:Number(q(r,"rule").value),mode:q(r,"mode").value,rh:q(r,"rh").checked}))};
+  dout:or.map((r,i)=>{const x=e.dout[i],sv=(k,f)=>inv191(q(r,k))?x[k]:f(q(r,k).value);
+   return {safe:sv("safe",v=>v),pulse:num(q(r,"pulse").value),rule:sv("rule",Number),mode:sv("mode",v=>v),rh:q(r,"rh").checked}})};
  const l0=cfg.local_io&&typeof cfg.local_io==="object"?cfg.local_io:{},di0=lioArr(l0,"di"),pu0=lioArr(l0,"do_pulse_ms");
  u.di.forEach((d,i)=>{if(d.deb===undefined&&!(di0[i]&&typeof di0[i]==="object"&&"debounce_ms" in di0[i]))d.deb=e.di[i].deb});
  u.dout.forEach((d,i)=>{if(d.pulse===undefined&&pu0[i]===undefined)d.pulse=e.dout[i].pulse});
@@ -878,8 +889,8 @@ function renderTypes(){
  <div class="row" style="margin-top:10px"><button data-add-tag="device_types.${j}">+ tag</button><button data-del-dt="${j}"${u.length?` disabled aria-describedby="dtu-${j}"`:""}>Remove type</button>${u.length?`<span class="mut" id="dtu-${j}">Used by ${plur(u.length,"device")}. Give them another type first.</span>`:""}</div></div></div>`}).join("");
  const c=$("#dt-card");if(!ts.length&&ccSt.dtypes===undefined&&c&&!c.classList.contains("open"))ccApply(c,true)}
 function dtSel(i,d){const ns=dtNames(),v=d.type==null?"":String(d.type),o=[["","(none: own tags)"],...ns.map(n=>[n,n])];
- if(v&&!ns.includes(v))o.push([v,"(invalid value)"]);
- return `<div class="fld"><span class="lbl"><label for="i-devices.${i}.type">Device type</label>${qi("type","Device type")}</span><select id="i-devices.${i}.type" data-p="devices.${i}.type" data-k="sel" data-dtype="${i}" data-prev="${esc(v)}">${o.map(([x,t])=>`<option value="${esc(x)}"${x===v?" selected":""}>${esc(t)}</option>`).join("")}</select></div>`}
+ if(d.type!=null&&(typeof d.type!=="string"||!ns.includes(v)))o.push([v,"(invalid value)",1]);
+ return `<div class="fld"><span class="lbl"><label for="i-devices.${i}.type">Device type</label>${qi("type","Device type")}</span><select id="i-devices.${i}.type" data-p="devices.${i}.type" data-k="sel" data-dtype="${i}" data-prev="${esc(v)}">${o.map(([x,t,b])=>`<option value="${esc(x)}"${b?" data-inv":""}${x===v&&(b||!o.some(y=>y[2]))?" selected":""}>${esc(t)}</option>`).join("")}</select></div>`}
 function devTinfo(d,i){const j=dtNames().indexOf(String(d.type)),t=j>=0?cfg.device_types[j]:null,n=t&&Array.isArray(t.tags)?t.tags.length:0;
  return `<div class="tinfo" data-perr="devices.${i}.tags" tabindex="-1"><p>${j<0?`Tags: no device type <b>${esc(d.type)}</b> in the card Device types. Select a type in the list.`:`Tags: the ${plur(n,"tag")} of the device type <b>${esc(d.type)}</b>. Edit them in the card Device types. <a href="#dt-${j}" data-goto-dt="${j}">Go to the type ${esc(d.type)}</a>`}</p></div>`}
 /* #276: the template parameters that the user defines. A type has a list of {name, type, default}
