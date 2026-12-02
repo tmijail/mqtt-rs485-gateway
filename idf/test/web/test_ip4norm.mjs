@@ -9,9 +9,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const MODULE = new URL("../../components/gw_web/www/js/ip4.js", import.meta.url);
-const page = readFileSync(MODULE, "utf8");
+const src = readFileSync(MODULE, "utf8");
 
-// The page uses the browser class Event only to make the events of a changed field.
+// The module uses the browser class Event only to make the events of a changed field.
 class FakeEvent {
     constructor(type, opts) { this.type = type; this.bubbles = !!(opts && opts.bubbles); }
 }
@@ -100,5 +100,5 @@ test("ip4Blur does not change a correct value or a field without an IPv4 value",
 });
 
 test("the page calls ip4Blur when a field of the Configuration tab loses the focus", () => {
-    assert.ok(page.includes('$("#tab-config").addEventListener("focusout",ip4Blur);'));
+    assert.ok(src.includes('$("#tab-config").addEventListener("focusout",ip4Blur);'));
 });

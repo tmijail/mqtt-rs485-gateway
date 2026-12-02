@@ -1,6 +1,7 @@
 // Issue #310: the mock of the REST API of the gateway for the browser tests of the web UI
-// (test_webui.mjs). It serves the page of the firmware image before gzip: the bundle of www/index.html
-// and its modules in www/js/ (#311), and answers the routes that the page uses. Two measures keep it in agreement with the firmware:
+// (test_webui.mjs). It serves the page of the firmware image before gzip: the bundle of
+// www/index.html and its modules in www/js/ (#311). It answers the routes that the page uses. Two
+// measures keep it in agreement with the firmware:
 //   - GET and PUT /api/config run build-host/cfg_api, the validation, the warnings, the split of
 //     the secrets and the export of gw_core (the code of the firmware), not a copy in JavaScript;
 //   - the other answers, and the status and the keys of each write answer (PUT /api/config
@@ -16,7 +17,7 @@ import { join } from "node:path";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const ROOT = join(HERE, "../../..");
-export const SOURCE = join(ROOT, "idf/components/gw_web/www/index.html");
+const SOURCE = join(ROOT, "idf/components/gw_web/www/index.html");
 const BUILD_PAGE = join(ROOT, "idf/tools/web/build_page.mjs");
 export const FULL_CONFIG = join(HERE, "fixtures/config-full.json");
 const API = join(HERE, "fixtures/api.json");

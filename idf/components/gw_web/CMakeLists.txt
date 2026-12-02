@@ -7,15 +7,17 @@ idf_component_register(SRCS "gw_web.c" "gw_mdns.c" "gw_webcert.c" "gw_webtls.c"
 # Issue #311: the source of the page is www/index.html and its ES modules in www/js/. Vite (pinned in
 # idf/tools/web/package-lock.json) bundles them into one page (idf/tools/web/build_page.mjs). Two ways:
 #  - GW_WEB_PAGE=<absolute path> (a CMake variable, else the environment variable): a page that
-#    build_page.mjs made before, with its list of sources <page>.sources. The CI job webui-page
-#    makes it once for each set of sources. check_page.py refuses it when a source file differs,
-#    and the build needs no Node.js;
+#    build_page.mjs made before, with its list of inputs <page>.sources. The CI job webui-page
+#    makes it once for each set of sources. check_page.py refuses it when an input differs, and
+#    the build needs no Node.js;
 #  - else the build installs Vite with npm ci into its own build folder and bundles the page. It
 #    needs Node.js 20.19 or later and npm (docs/how-to/build-the-firmware.md).
 # No bundle is in git. Issue #309: the image holds the page compressed with gzip, and the server
 # sends it with Content-Encoding: gzip. ESLint and the tests read the source files in www/
 set(GW_WEB_TOOLS "${CMAKE_CURRENT_LIST_DIR}/../../tools/web")
 set(GW_INDEX_HTML "${CMAKE_CURRENT_BINARY_DIR}/index.html")
+# the files that make the page run the bundle or the check again. The same set is in the cache key
+# of .github/workflows/webui-page.yml and in build_page.mjs: a new input goes into the three places
 file(GLOB_RECURSE GW_WEB_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/www/*")
 list(FILTER GW_WEB_SOURCES EXCLUDE REGEX "/www/(claim|portal)\\.html$")
 list(APPEND GW_WEB_SOURCES "${GW_WEB_TOOLS}/package.json" "${GW_WEB_TOOLS}/package-lock.json"
@@ -64,11 +66,10 @@ else()
                        DEPENDS "${GW_WEB_TOOLS}/package.json" "${GW_WEB_TOOLS}/package-lock.json"
                        COMMENT "Installing the bundler of the web UI (npm ci, Vite)"
                        VERBATIM)
-    # build_page.mjs imports Vite from the node_modules next to it: the copy in the build folder
     add_custom_command(OUTPUT "${GW_INDEX_HTML}"
-                       COMMAND ${CMAKE_COMMAND} -E copy "${GW_WEB_TOOLS}/build_page.mjs" "${GW_WEB_DEPS}"
-                       COMMAND "${GW_NODE}" "${GW_WEB_DEPS}/build_page.mjs"
+                       COMMAND "${GW_NODE}" "${GW_WEB_TOOLS}/build_page.mjs"
                                "${CMAKE_CURRENT_LIST_DIR}/www/index.html" "${GW_INDEX_HTML}"
+                               "${GW_WEB_DEPS}/node_modules"
                        DEPENDS ${GW_WEB_SOURCES} "${GW_WEB_STAMP}"
                        COMMENT "Bundling the web UI page index.html and its modules (Vite)"
                        VERBATIM)

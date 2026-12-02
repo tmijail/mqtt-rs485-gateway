@@ -5,12 +5,10 @@
 
 A firmware build with GW_WEB_PAGE=<page.html> (the artifact of the CI job webui-page, or a page of
 build_page.mjs on another computer) runs this script in place of Node.js and Vite. The page must
-have its list of inputs, <page.html>.sources, from build_page.mjs: the SHA-256 of the page and of
-each input of the bundle (index.html, the modules that Vite read, the package files and
-build_page.mjs). The script refuses the page when the page or an input in the checkout differs
-from the list. A new module needs a change of a module that imports it, so the list also finds an
-added module. Then the firmware cannot embed the page of another commit. Else it copies the page
-to <output.html>, when given. Only the standard library: the IDF build runs this with its Python."""
+have its list of inputs, <page.html>.sources, from build_page.mjs (which tells what the inputs
+are). The script refuses the page when the page or an input in the checkout differs from the
+list. Then the firmware cannot embed the page of another commit. Else it copies the page to
+<output.html>, when given. Only the standard library: the IDF build runs this with its Python."""
 import hashlib
 import pathlib
 import shutil

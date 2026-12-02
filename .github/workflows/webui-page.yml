@@ -35,6 +35,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/webui
+          # the inputs of the page, as GW_WEB_SOURCES (gw_web/CMakeLists.txt) and build_page.mjs
           key: webui-page-${{ hashFiles('idf/components/gw_web/www/index.html', 'idf/components/gw_web/www/*/**', 'idf/tools/web/package.json', 'idf/tools/web/package-lock.json', 'idf/tools/web/build_page.mjs') }}
       - if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0

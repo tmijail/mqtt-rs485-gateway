@@ -3133,8 +3133,8 @@ def check_card_web(gw, since, psram, auth):
     want_spill = (spill == {"state": "not_started", "detail": "it needs PSRAM, and none was detected"}
                   if not psram else spill.get("state") == "on" and "waiting" in spill)
     st_p, _, page = http("GET", "/", auth=auth)
-    src = webui_source()   # #311: the text of the code is in the source, the page is a bundle
-    ui = st_p == 200 and all(x in src for x in ("<h2>microSD card</h2>", ">Format the card<",
+    src = webui_source()
+    ui = all(x in src for x in ("<h2>microSD card</h2>", ">Format the card<",
                                                 '"/api/card/format?confirm=1"', '"FORMAT"'))
     requested = gw.find(r"card format requested", since)
     check("Issue #139 POST /api/card/format: the same Basic auth and CSRF checks as every write "
@@ -4266,15 +4266,14 @@ def check_csrf(gw, since):
     st_cli, _, b_cli = http("PUT", dry, doc)
     st_page, _, _ = http("GET", "/")
     # the three writes of the page: the API helper and the PEM file load (fetch, an object of
-    # headers), and the image upload (#215, XMLHttpRequest.setRequestHeader). #311: the text of
-    # the code is in the source of the page; the firmware sends its bundle (check_index_gzip)
-    page = webui_source().encode()
-    sends = {"API helper": page.count(b'const h={"X-Requested-With":"gateway"}'),
-             "PEM file load": page.count(b'headers:{"Content-Type":"application/x-pem-file",'
-                                         b'"X-Requested-With":"gateway"}'),
-             "image upload": page.count(b'x.setRequestHeader("X-Requested-With","gateway")')}
-    ui_sends = page.count(b'"X-Requested-With":"gateway"') + \
-        page.count(b'setRequestHeader("X-Requested-With","gateway")')
+    # headers), and the image upload (#215, XMLHttpRequest.setRequestHeader)
+    page = webui_source()
+    sends = {"API helper": page.count('const h={"X-Requested-With":"gateway"}'),
+             "PEM file load": page.count('headers:{"Content-Type":"application/x-pem-file",'
+                                         '"X-Requested-With":"gateway"}'),
+             "image upload": page.count('x.setRequestHeader("X-Requested-With","gateway")')}
+    ui_sends = page.count('"X-Requested-With":"gateway"') + \
+        page.count('setRequestHeader("X-Requested-With","gateway")')
     up = gw.wait_log(r"restart requested through the REST API", 0.5, since) is None
     check("Issue #100 CSRF: writes without X-Requested-With or from another origin (Origin, "
           "Referer, 'null', http) -> 403 before the password check (also with a wrong password: "
@@ -8865,9 +8864,8 @@ def check_devices_gw02(obs, slave, gw, node, t0):
     st_s, _, b_s = http("GET", "/api/status", auth=auth)
     refusals = {d.get("name"): d.get("write_refused") for d in (as_json(b_s) or {}).get("devices", [])}
     st_p, _, _ = http("GET", "/", auth=auth)
-    # #311: the text of the code is in the source; the firmware sends its bundle (check_index_gzip)
-    text = webui_source() if st_p == 200 else ""
-    shown = ('${plur(d.write_refused,"write")} refused' in text and "d.write_refused>0?" in text
+    text = webui_source()
+    shown = st_p == 200 and ('${plur(d.write_refused,"write")} refused' in text and "d.write_refused>0?" in text
              and 'data-x="wref"' in text and "wref:\"The number of DCMD writes" in text)
     out.append(("#196 GET /api/status gives write_refused 1 for Drive (0 for the other devices), "
                 "and the Status tab shows '1 write refused' in the State cell, with an explainer",
@@ -9241,8 +9239,7 @@ def run_web(args, work):
     # Issue #170: the form has the byte limits of the names (maxlength 39 for device and tag names,
     # 32 for the Sparkplug IDs), the help texts of primary_host_id, type and bytes, the topic
     # preview (Sparkplug and UMH) and the device prefix as a list of levels (#172)
-    # #311: the text of the code is in the source; the firmware sends its bundle (check_index_gzip)
-    page_text = webui_source() if st_p == 200 else ""
+    page_text = webui_source()
     ui_items = {"maxlength 39": "ml:39" in page_text, "maxlength 32": "ml:32" in page_text,
                 "maxlength attribute": 'maxlength="${x.ml}"' in page_text,
                 "primary_host_id help": "UMH cannot be the primary host" in page_text,
@@ -9313,11 +9310,9 @@ def run_web(args, work):
     # it back (a CDAB tag became "big"). The lists of the page source must hold every value of the
     # configuration (float64, CDAB, DCBA, BADC tags here): then a save with no change sends the
     # exported document unchanged (the form keeps an absent optional key absent), and it is valid.
-    # #311: the lists are in the source (www/js/core.js); the firmware sends its bundle
-    text = webui_source()
     lists = {}
     for name in ("PAR", "AREA", "TYPE", "WO"):
-        m = re.search(r"\b%s=\[([^\]]*)\]" % name, text)
+        m = re.search(r"\b%s=\[([^\]]*)\]" % name, page_text)
         lists[name] = re.findall(r'"([^"]*)"', m.group(1)) if m else []
     used = [("PAR", doc.get("rs485", {}).get("parity", "none"))]
     for d in doc.get("devices", []):

@@ -196,7 +196,7 @@ An inline module is strict code and has no global names. It runs after the parse
 | Way | When | What the build does |
 |---|---|---|
 | `GW_WEB_PAGE=<absolute path>` | The CI, and Docker without Node.js | `check_page.py` compares the page and each input of its list with the checkout. It stops the build when the page or an input is different or missing. Then it copies the page. The build needs no Node.js |
-| No `GW_WEB_PAGE` | A computer with Node.js | The build copies `package.json`, `package-lock.json` and `build_page.mjs` into `webui/` in the build folder of `gw_web`, and runs `npm ci` there. Then it runs `build_page.mjs` |
+| No `GW_WEB_PAGE` | A computer with Node.js | The build copies `package.json` and `package-lock.json` into `webui/` in the build folder of `gw_web`, and runs `npm ci` there. Then it runs `build_page.mjs` with that `node_modules` folder |
 
 `GW_WEB_PAGE` is a CMake variable (`idf.py -D GW_WEB_PAGE=<path>`) or an environment variable. `run_e2e.sh` and `make_shots.sh` give the environment variable to each build. `check_page.py` uses only the Python of ESP-IDF. Thus the firmware cannot embed the page of a different commit.
 

@@ -73,6 +73,10 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            idf/tools/lint/package-lock.json
+            idf/tools/web/package-lock.json
       - name: ESLint on the scripts of the web UI (issue #229) and of the install tool (issue #219)
         run: |
           npm ci --prefix idf/tools/lint --no-audit --no-fund
