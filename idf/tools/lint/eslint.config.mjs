@@ -45,15 +45,9 @@ export default [
         rules,
     },
     {
-        // #311: the modules of index.html; idf/tools/web/build_page.mjs bundles them
-        files: ["idf/components/gw_web/www/js/*.js"],
-        languageOptions: { ecmaVersion: 2022, sourceType: "module", globals: { ...globals.browser } },
-        linterOptions: { reportUnusedDisableDirectives: "error" },
-        rules,
-    },
-    {
-        // the modules of the tool (boot.js loads app.js with import())
-        files: ["docs/flash/*.js"],
+        // the modules of index.html (#311: idf/tools/web/build_page.mjs bundles them) and of the
+        // install tool (boot.js loads app.js with import())
+        files: ["idf/components/gw_web/www/js/*.js", "docs/flash/*.js"],
         ignores: ["docs/flash/boot.js"],
         languageOptions: { ecmaVersion: 2022, sourceType: "module", globals: { ...globals.browser } },
         linterOptions: { reportUnusedDisableDirectives: "error" },

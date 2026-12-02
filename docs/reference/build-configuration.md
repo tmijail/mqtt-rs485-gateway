@@ -185,9 +185,9 @@ ESLint and the tests read these source files. The image does not hold them as th
 
 1. Vite bundles `js/main.js` and the modules that it imports into one minified ES module.
 2. The script writes the page with this module in an inline `<script type="module">`, in place of the module tag. The other bytes of `index.html` do not change.
-3. The script writes the list of the sources, `index.html.sources`, next to the page. The list has the SHA-256 of the page and of each source file.
+3. The script writes the list of the inputs, `index.html.sources`, next to the page. The list has the SHA-256 of the page and of each input.
 
-The source files are `www/index.html`, each file in a subfolder of `www/`, and `package.json`, `package-lock.json` and `build_page.mjs` of `idf/tools/web`. `claim.html` and `portal.html` are separate pages.
+The inputs are `www/index.html`, each module that Vite read, and `package.json`, `package-lock.json` and `build_page.mjs` of `idf/tools/web`. Vite gives the modules (the module graph of the bundle). A new module needs a change of a module that imports it, thus the list also finds an added module.
 
 An inline module is strict code and has no global names. It runs after the parse of the page, as the script at the end of `<body>` did before #311. The bundle is not in git.
 
@@ -195,7 +195,7 @@ An inline module is strict code and has no global names. It runs after the parse
 
 | Way | When | What the build does |
 |---|---|---|
-| `GW_WEB_PAGE=<absolute path>` | The CI, and Docker without Node.js | `check_page.py` compares the page and its list of sources with the checkout. It stops the build when the page or a source file is different, or when a source file was added or removed. Then it copies the page. The build needs no Node.js |
+| `GW_WEB_PAGE=<absolute path>` | The CI, and Docker without Node.js | `check_page.py` compares the page and each input of its list with the checkout. It stops the build when the page or an input is different or missing. Then it copies the page. The build needs no Node.js |
 | No `GW_WEB_PAGE` | A computer with Node.js | The build copies `package.json`, `package-lock.json` and `build_page.mjs` into `webui/` in the build folder of `gw_web`, and runs `npm ci` there. Then it runs `build_page.mjs` |
 
 `GW_WEB_PAGE` is a CMake variable (`idf.py -D GW_WEB_PAGE=<path>`) or an environment variable. `run_e2e.sh` and `make_shots.sh` give the environment variable to each build. `check_page.py` uses only the Python of ESP-IDF. Thus the firmware cannot embed the page of a different commit.

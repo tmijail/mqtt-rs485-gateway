@@ -10,43 +10,24 @@
 // An inline module is strict code without global names, and it runs after the parse of the page,
 // as the classic script at the end of <body> did before #311.
 //
-// It also writes <output.html>.sources: the SHA-256 of each source file of the page and of the
-// page itself (sources_of() below). A firmware build with GW_WEB_PAGE=<output.html> (a page of
-// the CI job webui-build) runs check_page.py, which refuses the page when a source file differs.
-// Thus the firmware never embeds the page of another commit.
+// It also writes <output.html>.sources: the SHA-256 of the page and of each input of the bundle,
+// that is index.html, each module that Vite read (the module graph of the chunk) and the package
+// files and this script. A firmware build with GW_WEB_PAGE=<output.html> (the artifact of the CI
+// job webui-page) runs check_page.py, which refuses the page when an input differs. A new module
+// needs a change of a module that imports it, thus the list also finds an added module.
 //
 // Vite is imported from the node_modules folder next to this script: the firmware build copies
 // the script, package.json and package-lock.json into its build folder and runs npm ci there.
 // The output is reproducible: the same sources and the same Vite give the same bytes.
 import { createHash } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, relative, resolve } from "node:path";
 
 const TAG = '<script type="module" src="js/main.js"></script>';
 
 function fail(text) {
     console.error(`build_page.mjs: ${text}`);
     process.exit(1);
-}
-
-/** The files under @p dir, recursive, as absolute paths. */
-function filesUnder(dir) {
-    return readdirSync(dir).flatMap((n) => {
-        const p = join(dir, n);
-        return statSync(p).isDirectory() ? filesUnder(p) : [p];
-    });
-}
-
-/**
- * The source files of the page: www/index.html, each file in a subfolder of www/ (claim.html and
- * portal.html are separate pages), and package.json, package-lock.json and build_page.mjs of
- * idf/tools/web. check_page.py has the same rule; its self-test compares the two.
- */
-export function sourcesOf(page, tools) {
-    const www = dirname(page);
-    const sub = readdirSync(www).filter((n) => statSync(join(www, n)).isDirectory())
-        .flatMap((n) => filesUnder(join(www, n)));
-    return [page, ...sub, ...["package.json", "package-lock.json", "build_page.mjs"].map((n) => join(tools, n))];
 }
 
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
@@ -89,11 +70,12 @@ async function main() {
     mkdirSync(dirname(resolve(out)), { recursive: true });
     writeFileSync(out, html.slice(0, at) + '<script type="module">\n' + code + "\n</script>" + html.slice(at + TAG.length));
 
-    // the list of the sources for check_page.py: "<sha256>  <path from the repository root>"
+    // the list of the inputs for check_page.py: "<sha256>  <path from the repository root>"
     const root = resolve(dirname(page), "../../../..");
-    const lines = sourcesOf(resolve(page), resolve(root, "idf/tools/web"))
-        .map((f) => `${sha256(readFileSync(f))}  ${relative(root, f)}`)
-        .sort((a, b) => (a.slice(66) < b.slice(66) ? -1 : 1));
+    const tools = ["package.json", "package-lock.json", "build_page.mjs"].map((n) => resolve(root, "idf/tools/web", n));
+    const modules = chunks[0].moduleIds.filter((id) => !id.startsWith("\0") && existsSync(id));
+    const inputs = [...new Set([resolve(page), ...modules, ...tools])].map((f) => relative(root, f)).sort();
+    const lines = inputs.map((f) => `${sha256(readFileSync(resolve(root, f)))}  ${f}`);
     writeFileSync(`${out}.sources`, `${sha256(readFileSync(out))}  page\n${lines.join("\n")}\n`);
 }
 

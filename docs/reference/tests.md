@@ -328,13 +328,13 @@ The script of `index.html` is in ES modules in `www/js/` (#311). The build bundl
 - `ip4Kind` gives the fields of the Configuration tab that hold an IPv4 value.
 - `ip4Blur` changes the field when it loses the focus, and sends the events `input` and `change`, as a typed change.
 
-The test reads `ip4.js`, takes the source of each function and runs it in a separate V8 context (`node:vm`). The test also makes sure that the module calls `ip4Blur` on `focusout`. Refer to [`network`](configuration.md#network) for the rule.
+The test imports `ip4.js` with a stub of the browser class `Event`. The module imports only `core.js`, which touches no DOM at its evaluation. The test also makes sure that the module calls `ip4Blur` on `focusout`. Refer to [`network`](configuration.md#network) for the rule.
 
 ## Browser tests of the web UI
 
 `idf/test/web/test_webui.mjs` opens the web UI page in Chromium with Playwright, and runs with `node --test` (#310). The page is the page of the firmware build before gzip: the mock bundles `index.html` and its modules with `idf/tools/web/build_page.mjs`, one time for each run (#311). `GW_WEBUI_PAGE=<file>` gives another page, for example the artifact `webui-page` in the CI. Playwright is pinned in `idf/test/web/package-lock.json`, and Vite in `idf/tools/web/package-lock.json`.
 
-`idf/tools/web/test_check_page.py` makes the page with `build_page.mjs`, and makes sure that `check_page.py` accepts it. Thus the two scripts have the same rule for the source files. Then it changes a module, adds and removes a module, changes the lock file and changes the page: `check_page.py` must refuse each one.
+`idf/tools/web/test_check_page.py` makes the page with `build_page.mjs`, and makes sure that `check_page.py` accepts it with its list of inputs. Then it changes a module, adds a module with its import, removes a module, changes the lock file and changes the page. `check_page.py` must refuse each one.
 
 The tests run at the same time (#321). Each test has its own browser context, its own page and its own mock of the REST API on a free port. Only the Chromium process is shared. Thus a test does not depend on the order of the tests or on the state of another test.
 
@@ -483,5 +483,5 @@ Each group has its own job, and the groups run at the same time (#121, #135, #23
 - ccache gives the compiler messages again at a hit. Thus the check for 0 warnings of the `firmware` job stays valid.
 - The C files of the own components (`gw_*`, `main`) compile without ccache (#227). At a hit, ccache 4.9 does not give the `.ci` file of `-fcallgraph-info` again.
 - The `e2e` and `e2e-poison` jobs need no cache for QEMU and the venv of the harness: the E2E image contains them.
-- The job `webui-page` keeps the web UI page in `actions/cache` (#311). The key is the hash of the source files of the page: `www/index.html`, the files in the subfolders of `www/`, and `package.json`, `package-lock.json` and `build_page.mjs` of `idf/tools/web`. With a hit, the job does not install Node.js and does not run Vite. With a miss, `actions/setup-node` keeps the npm cache with a key from the lock file. `check_page.py` also examines a page from the cache.
+- The job `webui-page` keeps the web UI page in `actions/cache` (#311). The key is the hash of `www/index.html`, the files in the subfolders of `www/`, and `package.json`, `package-lock.json` and `build_page.mjs` of `idf/tools/web`. This set includes all the inputs of the page. With a hit, the job does not install Node.js and does not run Vite. With a miss, `actions/setup-node` keeps the npm cache with a key from the lock file. `check_page.py` also examines a page from the cache.
 - `release.yml` uses no cache for the page: the release makes its page from the tag.

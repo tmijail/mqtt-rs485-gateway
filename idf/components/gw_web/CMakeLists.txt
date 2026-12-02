@@ -7,7 +7,7 @@ idf_component_register(SRCS "gw_web.c" "gw_mdns.c" "gw_webcert.c" "gw_webtls.c"
 # Issue #311: the source of the page is www/index.html and its ES modules in www/js/. Vite (pinned in
 # idf/tools/web/package-lock.json) bundles them into one page (idf/tools/web/build_page.mjs). Two ways:
 #  - GW_WEB_PAGE=<absolute path> (a CMake variable, else the environment variable): a page that
-#    build_page.mjs made before, with its list of sources <page>.sources. The CI job webui-build
+#    build_page.mjs made before, with its list of sources <page>.sources. The CI job webui-page
 #    makes it once for each set of sources. check_page.py refuses it when a source file differs,
 #    and the build needs no Node.js;
 #  - else the build installs Vite with npm ci into its own build folder and bundles the page. It

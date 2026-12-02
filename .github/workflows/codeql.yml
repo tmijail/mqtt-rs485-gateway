@@ -75,8 +75,7 @@ jobs:
 
   # Issue #311: the web UI page (webui-page.yml): the ESP-IDF image has no Node.js
   webui-page:
-    # "./": actionlint 1.7.12 refuses the "$/" form that the zizmor audit self-repository asks for
-    uses: ./.github/workflows/webui-page.yml  # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/webui-page.yml
 
   firmware:
     name: CodeQL security-extended on the firmware build (issue #232)
@@ -97,7 +96,6 @@ jobs:
       CCACHE_DIR: /tmp/ccache
       CCACHE_COMPILERCHECK: content
       CCACHE_MAXSIZE: 400M
-      GW_WEB_PAGE: /tmp/webui/index.html   # issue #311: the artifact webui-page
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -108,12 +106,8 @@ jobs:
           path: /tmp/ccache
           key: ccache-firmware-f81b6e07-${{ github.sha }}
           restore-keys: ccache-firmware-f81b6e07-
-      # Issue #311: the web UI page of the job webui-page (Vite, on the runner): the ESP-IDF image has
-      # no Node.js. GW_WEB_PAGE (env of the job) gives it to the build, and check_page.py examines it
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: webui-page
-          path: /tmp/webui
+      # Issue #311: the web UI page of the job webui-page; the ESP-IDF image has no Node.js
+      - uses: ./.github/actions/webui-page
       - name: Build the firmware (not traced)
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"

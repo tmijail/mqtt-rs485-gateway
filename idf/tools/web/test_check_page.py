@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Self-test of check_page.py (issue #311). It needs Node.js and the Vite of idf/tools/web
 (npm ci --prefix idf/tools/web --ignore-scripts): the first test builds the page with
-build_page.mjs, so it also makes sure that the two rules of the source files agree. Each other
-test changes one file of a copy of the sources, and check_page.py must refuse the page.
+build_page.mjs, and check_page.py must accept it with its list of inputs. Each other test changes
+one file of a copy of the inputs, and check_page.py must refuse the page.
 
     python3 idf/tools/web/test_check_page.py"""
 import pathlib
@@ -17,20 +17,22 @@ ROOT = HERE.parents[2]
 sys.path.insert(0, str(HERE))
 import check_page  # noqa: E402
 
+WWW = "idf/components/gw_web/www"
+
 
 class CheckPage(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
-        cls.root = pathlib.Path(cls.tmp.name) / "repo"
-        for name in check_page.sources_of(ROOT):
-            dst = cls.root / name
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(ROOT / name, dst)
         # the build runs on the real checkout (node_modules of idf/tools/web)
         cls.page = pathlib.Path(cls.tmp.name) / "index.html"
         subprocess.run(["node", str(HERE / "build_page.mjs"),
-                        str(ROOT / check_page.WWW / "index.html"), str(cls.page)], check=True)
+                        str(ROOT / WWW / "index.html"), str(cls.page)], check=True)
+        cls.root = pathlib.Path(cls.tmp.name) / "repo"
+        for line in cls.page.with_name("index.html.sources").read_text().splitlines()[1:]:
+            name = line.split("  ", 1)[1]
+            (cls.root / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / name, cls.root / name)
 
     @classmethod
     def tearDownClass(cls):
@@ -62,14 +64,17 @@ class CheckPage(unittest.TestCase):
         self.assertFalse((self.work / "out.html").exists())
 
     def test_a_changed_module_is_refused(self):
-        f = self.repo / check_page.WWW / "js" / "core.js"
+        f = self.repo / WWW / "js" / "core.js"
         f.write_text(f.read_text() + "\n")
         self.refused("js/core.js: changed after the build of the page")
 
     def test_a_new_and_a_removed_module_are_refused(self):
-        (self.repo / check_page.WWW / "js" / "new.js").write_text("export const x=1;\n")
-        (self.repo / check_page.WWW / "js" / "log.js").unlink()
-        self.refused("js/new.js: in the checkout, not in the list")
+        # a new module needs an import in a module of the list
+        (self.repo / WWW / "js" / "new.js").write_text("export const x=1;\n")
+        f = self.repo / WWW / "js" / "main.js"
+        f.write_text('import { x } from "./new.js";\n' + f.read_text())
+        (self.repo / WWW / "js" / "log.js").unlink()
+        self.refused("js/main.js: changed after the build of the page")
         self.refused("js/log.js: in the list, not in the checkout")
 
     def test_a_changed_lock_file_is_refused(self):

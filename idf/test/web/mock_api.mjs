@@ -115,8 +115,7 @@ export async function startMock(opts = {}) {
             throw e;
         }
     };
-    const file = pagePath();
-    const page = () => readFileSync(file);
+    const page = readFileSync(pagePath());
     const server = createServer((req, res) => {
         const chunks = [];
         req.on("data", (c) => chunks.push(c));
@@ -134,7 +133,7 @@ export async function startMock(opts = {}) {
                 return send(403, { ok: false, error: "missing X-Requested-With" });
             }
             const route = `${req.method} ${url.pathname}`;
-            if (route === "GET /") return send(200, page(), "text/html; charset=utf-8");
+            if (route === "GET /") return send(200, page, "text/html; charset=utf-8");
             if (route === "GET /favicon.ico") return send(204, "");
             if (route === "GET /api/config") {
                 const out = run("export", state.config);

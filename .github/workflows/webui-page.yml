@@ -1,8 +1,9 @@
 # Issue #311: the web UI page of the firmware, made once for each run that builds the firmware.
 # idf/tools/web/build_page.mjs bundles www/index.html and its modules with Vite (pinned in
 # idf/tools/web/package-lock.json) on the runner, with Node.js. The jobs that build the firmware in
-# the ESP-IDF image (it has no Node.js) download the artifact webui-page and set GW_WEB_PAGE;
-# check_page.py in the build refuses the page when a source file differs.
+# the ESP-IDF image (it has no Node.js) get the artifact webui-page with the action
+# .github/actions/webui-page (GW_WEB_PAGE); check_page.py in the build refuses the page when an
+# input of the bundle differs.
 #
 # The caches: actions/cache keeps the page with a key from its source files, thus a run without a
 # change of the web UI does not build it again (no Node.js, no npm ci). On a miss, setup-node keeps
@@ -50,8 +51,7 @@ jobs:
         env:
           HIT: ${{ steps.cache.outputs.cache-hit == 'true' }}
         run: |
-          python3 idf/tools/web/check_page.py /tmp/webui/index.html . /tmp/checked.html
-          ls -l /tmp/webui
+          python3 idf/tools/web/check_page.py /tmp/webui/index.html .
           gz="$(gzip -9 -c /tmp/webui/index.html | wc -c)"
           echo "Web UI page: $(wc -c < /tmp/webui/index.html) B, $gz B with gzip (cache hit: $HIT)" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

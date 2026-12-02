@@ -1212,17 +1212,11 @@ class WebuiApiShape(unittest.TestCase):
         routes = json.loads(e2e.WEBUI_API.read_text())
         routes.pop("_comment")
         routes.pop("writes")
-        page = webui_source()
+        page = e2e.webui_source()
         for r in routes:
             method, path = r.split(" ", 1)
             self.assertEqual(method, "GET", r)
             self.assertIn(f'"{path}', page, r)
-
-
-def webui_source():
-    """The source of the web UI: www/index.html and its modules in www/js/ (#311)."""
-    www = e2e.HERE.parent.parent / "components" / "gw_web" / "www"
-    return "".join(f.read_text() for f in [www / "index.html", *sorted((www / "js").glob("*.js"))])
 
 
 class WebuiWrites(unittest.TestCase):
@@ -1263,7 +1257,7 @@ class WebuiWrites(unittest.TestCase):
         names = {name for name, _ in scenarios.SCENARIOS}
         for key, scenario in e2e.WEBUI_WRITES.items():
             self.assertIn(scenario, names, key)
-        page = webui_source()
+        page = e2e.webui_source()
         for key, w in writes.items():
             self.assertEqual(set(w), {"status", "body"}, key)
             self.assertIsInstance(w["body"], dict, key)

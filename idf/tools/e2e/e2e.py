@@ -24,6 +24,7 @@ import argparse
 import asyncio
 import base64
 import copy
+import functools
 import gzip
 import http.client as httplib
 import json
@@ -8863,7 +8864,7 @@ def check_devices_gw02(obs, slave, gw, node, t0):
     auth = ("admin", commissioning_password(gw, t0, 5) or "?")
     st_s, _, b_s = http("GET", "/api/status", auth=auth)
     refusals = {d.get("name"): d.get("write_refused") for d in (as_json(b_s) or {}).get("devices", [])}
-    st_p, _, page = http("GET", "/", auth=auth)
+    st_p, _, _ = http("GET", "/", auth=auth)
     # #311: the text of the code is in the source; the firmware sends its bundle (check_index_gzip)
     text = webui_source() if st_p == 200 else ""
     shown = ('${plur(d.write_refused,"write")} refused' in text and "d.write_refused>0?" in text
@@ -8969,6 +8970,7 @@ def built_index_page(elf):
     return None
 
 
+@functools.cache
 def webui_source():
     """Issue #311: the source of the web UI page, www/index.html and its modules www/js/*.js, as
     one text. The page that the firmware sends is the minified bundle of these files, thus a check

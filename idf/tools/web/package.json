@@ -1,7 +1,7 @@
 {
-  "name": "gw-webui-build",
+  "name": "gw-webui-page",
   "private": true,
-  "description": "Issue #311: the bundler of the web UI (build_page.mjs, Vite). The CI job webui-build and a firmware build without GW_WEB_PAGE install it with npm ci. Refer to docs/reference/build-configuration.md.",
+  "description": "Issue #311: the bundler of the web UI (build_page.mjs, Vite). The CI job webui-page and a firmware build without GW_WEB_PAGE install it with npm ci. Refer to docs/reference/build-configuration.md.",
   "devDependencies": {
     "vite": "8.3.8"
   }

@@ -1,0 +1,6 @@
+# zizmor configuration (issue #229 runs zizmor --offline .github/workflows in the CI job host-tests).
+rules:
+  # Issue #311: the audit asks for the "$/" form of a local workflow or action. actionlint 1.7.12
+  # (idf/tools/lint/requirements.txt) refuses that form, and "./" is the same repository.
+  self-repository:
+    disable: true

@@ -52,7 +52,7 @@
 # the earlier image has the configuration of the board too.
 #
 # GW_WEB_PAGE=<absolute path> (issue #311): the web UI page that idf/tools/web/build_page.mjs made
-# (the CI job webui-build); each build of the script then needs no Node.js. Without it, each build
+# (the CI job webui-page); each build of the script then needs no Node.js. Without it, each build
 # bundles the page with Node.js and Vite. docs/reference/build-configuration.md
 #
 # E2E_PYTHON needs: paho-mqtt>=2, pymodbus==3.8.6, protobuf, grpcio-tools (tools/e2e/requirements.txt).
