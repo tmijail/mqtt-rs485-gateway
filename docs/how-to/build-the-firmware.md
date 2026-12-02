@@ -8,7 +8,9 @@ This guide tells how to install ESP-IDF, build the firmware, flash it on the boa
 
 You need:
 
-- A Linux or macOS computer with Git and Python 3. On Windows, or without a local ESP-IDF, use Docker: refer to [Run the E2E tests in Docker](run-e2e-in-docker.md).
+- A Linux or macOS computer with Git and Python 3. On Windows, or without a local ESP-IDF, use Docker: refer to [Run the E2E tests in Docker](run-e2e-in-docker.md). The Docker image has all the tools.
+- Node.js 20 or later, with npm. The build bundles the modules of the web UI with esbuild (#311). The CI uses Node.js 22.
+- Access to the npm registry (`registry.npmjs.org`) for the first build of each build folder.
 - A clone of this repository.
 - For the flash: the board and a USB-C cable.
 
@@ -35,6 +37,19 @@ The firmware needs ESP-IDF 6.x. The project uses v6.1. The reason for the limit 
    export IDF_TOOLS_PATH=~/sdk/idf/tools && . ~/sdk/idf/esp-idf/export.sh
    ```
 
+## Install Node.js
+
+Do this procedure only when `node --version` gives no version, or a version before 20.
+
+1. Install Node.js 22 LTS from <https://nodejs.org/>, or with the package manager of your computer.
+2. In a new terminal, make sure that Node.js and npm operate:
+
+   ```bash
+   node --version && npm --version
+   ```
+
+On Linux x86_64 and aarch64, `idf/tools/e2e/install_node.sh` installs the version of the CI into `/opt/node`, with a check of its SHA-256. Run it as root.
+
 ## Build the firmware
 
 1. Go to the folder `idf/` of the repository.
@@ -48,6 +63,10 @@ The firmware needs ESP-IDF 6.x. The project uses v6.1. The reason for the limit 
 4. Optional: show the size of the image with `idf.py size`.
 
 `idf.py set-target` makes a new `sdkconfig` from `sdkconfig.defaults`. A later `idf.py build` keeps that `sdkconfig`.
+
+The first build of a build folder runs `npm ci` and downloads esbuild into that folder. Then the build bundles `idf/components/gw_web/www/index.html` and its modules into one page, and compresses it. The steps are in [Build configuration](../reference/build-configuration.md#the-page-of-the-web-ui).
+
+If the configuration stops with `the build of the web UI needs Node.js 20 or later and npm`, install Node.js (refer to [Install Node.js](#install-nodejs)). Then build again.
 
 ## Flash the board
 

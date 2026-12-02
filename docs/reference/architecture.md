@@ -100,6 +100,41 @@ Two components come from third parties: nanopb (a copy in the repository) and `j
 
 A change of `littlefs` or of ESP-IDF can change a stored format. Such a change must pass the downgrade test (#148). Refer to [Firmware updates](firmware-updates.md).
 
+### The web UI
+
+The web UI page is one HTML file with ES modules, in [`idf/components/gw_web/www/`](https://github.com/tmijail/mqtt-rs485-gateway/tree/main/idf/components/gw_web/www/) (#311). The build bundles the modules into one inline script of the page. Refer to [Build configuration](build-configuration.md#the-page-of-the-web-ui).
+
+| Module (`www/js/`) | Function |
+|---|---|
+| `core.js` | The shared state (`cfg`, `tab`, `pfx`), the value lists of `gw_config.c` and the REST client `api()` |
+| `fields.js` | `esc()`, the path access `get()` and `set()`, the options of a `<select>` and `field()` |
+| `help.js` | The explainers of the (?) buttons (#190): the texts in `HELP` and the one popup |
+| `dialog.js` | The one `<dialog>` of the confirmations (#192, #193) |
+| `cards.js` | The cards of the Configuration tab that open and close (#222), the error count of a card and the summaries |
+| `tags.js` | The tag tables (#189) and the panel **More device settings** (#197) |
+| `umh.js` | The UMH topics of the metrics (#170) |
+| `localio.js` | The card **Local I/O** |
+| `types.js` | The card **Device types** (#213) and the template parameters (#276) |
+| `network.js` | The cards of the network, the services, MQTT, the web server and store & forward |
+| `form.js` | The Configuration form (`renderForms`, `readForms`), the agreement of the form and the JSON tab, and the tabs |
+| `save.js` | The web password (#194), the errors and warnings at their fields (#191, #290), **Save and restart**, **Discard** and the load of the configuration |
+| `status.js` | The Status tab and the poll of `GET /api/status` |
+| `firmware.js` | The card **Firmware** (#215) |
+| `maintenance.js` | The microSD card, the access point, the Modbus test read, **Identify** and the card **Restart and reset** |
+| `log.js` | The card **Log** (#199, #200) |
+| `actions.js` | The buttons and the listeners of the Configuration tab: the bar, Export and Import, the devices, the types and the tags |
+| `ip4.js` | The IPv4 normalization of the fields (#226) |
+| `certs.js` | The PEM files (#221) and the card **Certificates** (#205) |
+| `main.js` | The entry point: it calls the `init()` of each module, then loads the page |
+
+The rules of the modules:
+
+- `core.js` imports nothing. The other modules change `cfg`, `tab` and `pfx` only with `setCfg()`, `setTab()` and `setPfx()`, because a module cannot assign an imported binding.
+- A module puts its listeners in its `init()`. `main.js` calls the `init()` functions in the sequence of the page before #311. Thus two listeners of the same event on the same element run in the same sequence as before.
+- At evaluation time, a top-level value of a module reads only `core.js`. The other values come from functions at run time. In a cycle of imports, a value of another module can be not yet set.
+- The bundle has no global names. A browser test examines the page through the DOM, not through a variable of the script.
+- Each value in HTML goes through `esc()`, as before the modules (#308).
+
 ## Tasks, queues and ownership
 
 ```

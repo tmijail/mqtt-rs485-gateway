@@ -179,7 +179,7 @@ set_tests_properties(check_kconfig_names_selftest PROPERTIES
 # parser (a missing option silently changed a tag's word order on a save).
 add_test(NAME check_web_lists
          COMMAND ${CMAKE_COMMAND} -DCONFIG_C=${IDF_PROJECT_DIR}/components/gw_core/src/gw_config.c
-                 -DINDEX_HTML=${IDF_PROJECT_DIR}/components/gw_web/www/index.html
+                 -DLISTS_JS=${IDF_PROJECT_DIR}/components/gw_web/www/js/core.js
                  -P ${CMAKE_CURRENT_LIST_DIR}/check_web_lists.cmake)
 
 # Issue #83: the build's check of the sdkconfig against sdkconfig.defaults and its overlays.

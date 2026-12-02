@@ -21,7 +21,7 @@ CAUTION: Do not run the commands from Git Bash without `MSYS_NO_PATHCONV=1`. Git
    docker build -t gw-e2e idf/tools/e2e
    ```
 
-The first build downloads `espressif/idf:v6.1` (8.5 GB when unpacked). Do this step again when `idf/tools/e2e/Dockerfile` or `requirements.txt` changes.
+The first build downloads `espressif/idf:v6.1` (8.5 GB when unpacked). Do this step again when `idf/tools/e2e/Dockerfile`, `requirements.txt` or `install_node.sh` changes. The image has Node.js, because the firmware build bundles the web UI with esbuild (#311).
 
 The CI uses the same image, from `ghcr.io/tmijail/gw-e2e` (#253). You can also pull that image and give it the name `gw-e2e`. Use the digest that `.github/workflows/ci.yml` pins:
 
@@ -54,7 +54,7 @@ docker run --rm -v "${PWD}:/src:ro" -v gw-e2e:/work gw-e2e bash -c "git config -
 
 ## 3. Run the full E2E tests
 
-Each command builds the QEMU images of one variant in the volume and runs the scenarios of that variant. The full E2E is the three variants (issues #135 and #261). The container activates ESP-IDF when it starts.
+Each command builds the QEMU images of one variant in the volume and runs the scenarios of that variant. The first build of a build folder downloads esbuild from the npm registry, thus the container needs access to the internet. The full E2E is the three variants (issues #135 and #261). The container activates ESP-IDF when it starts.
 
 1. Run the octal PSRAM variant (the configuration of the board, most of the scenarios):
 

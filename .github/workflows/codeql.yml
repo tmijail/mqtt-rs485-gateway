@@ -101,6 +101,10 @@ jobs:
           path: /tmp/ccache
           key: ccache-firmware-f81b6e07-${{ github.sha }}
           restore-keys: ccache-firmware-f81b6e07-
+      # Issue #311: the build bundles the modules of the web UI with esbuild, thus it needs Node.js.
+      # The ESP-IDF image has none: install_node.sh installs the pinned version (SHA-256 checked)
+      - name: Install Node.js (the bundle of the web UI, issue #311)
+        run: idf/tools/e2e/install_node.sh
       - name: Build the firmware (not traced)
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"

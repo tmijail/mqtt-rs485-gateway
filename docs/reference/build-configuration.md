@@ -172,15 +172,26 @@ The two stacks come from the internal heap at the start. The change costs 1 536 
 
 ## The page of the web UI
 
-The source of the web UI is one file: `idf/components/gw_web/www/index.html`. ESLint and the web UI unit test read this file. The image does not hold this file as it is (#309):
+The source of the web UI page is in `idf/components/gw_web/www/` (#311):
 
-1. The build runs `idf/tools/web/gzip_page.py` with the Python of ESP-IDF.
-2. The script compresses the page with gzip, level 9, into `index.html.gz` in the build folder of `gw_web`.
-3. The script also writes the `ETag` of the page into `gw_index_etag.h`. The `ETag` is the start of the SHA-256 of the compressed page.
-4. `target_add_binary_data()` puts the compressed file into the image.
-5. The web server sends the file with `Content-Encoding: gzip`.
+- `index.html` has the HTML and the CSS. It loads its script with one tag: `<script type="module" src="js/main.js"></script>`.
+- `js/*.js` are the ES modules of the script. `js/main.js` is the entry point. [Architecture](architecture.md#the-web-ui) gives the modules.
 
-The script writes no file name and the time 0 in the gzip header. Thus two builds of the same commit with the same Python give the same compressed page and the same `ETag`. The build does these steps again only when `index.html` or the script changes.
+ESLint and the tests read these source files. The image does not hold them as they are. The build makes one page and compresses it:
+
+1. The build copies `idf/tools/web/package.json` and `package-lock.json` into the folder `webui/` in the build folder of `gw_web`. Then it runs `npm ci` there. This installs esbuild, with the version and the hash of the lock file.
+2. `idf/tools/web/build_page.mjs` bundles `js/main.js` and the modules that it imports into one minified script, with esbuild. It writes `index.html` into the build folder of `gw_web`, with this script inline in place of the module tag.
+3. The build runs `idf/tools/web/gzip_page.py` with the Python of ESP-IDF (#309).
+4. The script compresses the page with gzip, level 9, into `index.html.gz` in the build folder of `gw_web`.
+5. The script also writes the `ETag` of the page into `gw_index_etag.h`. The `ETag` is the start of the SHA-256 of the compressed page.
+6. `target_add_binary_data()` puts the compressed file into the image.
+7. The web server sends the file with `Content-Encoding: gzip`.
+
+Thus the build needs Node.js 20 or later and npm (refer to [Build and flash the firmware](../how-to/build-the-firmware.md#before-you-start)). Without them, the configuration of the build stops with an error. The first build of a build folder downloads esbuild from the npm registry. The next builds of that folder use the installed copy, until the lock file changes. No bundle is in git.
+
+The bundle is a classic script, as the page was before #311. It starts with `"use strict"`, because each module was strict code. It has no global names. esbuild changes no syntax (target `es2022`, the version of ESLint), and it writes the text of the page as UTF-8.
+
+The two steps are reproducible. esbuild writes no time and no absolute path, and the gzip header has no file name and the time 0. Thus two builds of the same commit give the same compressed page and the same `ETag`, also with a different Node.js. Only a different esbuild or Python can change the bytes, and the lock file pins esbuild. The build does the steps again only when a source file, a script or the lock file changes.
 
 The answer to `GET /` has `Cache-Control: no-cache` and the `ETag`. The browser keeps a copy of the page, and asks the gateway at each load. The gateway examines the credential first. Then it sends `304` without a body when `If-None-Match` names the same `ETag`. A firmware update with a different page changes the `ETag`, thus the browser gets the new page. The page holds no secret.
 

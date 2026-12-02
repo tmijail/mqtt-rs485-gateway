@@ -1,6 +1,7 @@
 # Issue #253: the E2E image (idf/tools/e2e/Dockerfile: the pinned ESP-IDF image plus mosquitto,
-# libslirp0, QEMU and the venv of the harness) on ghcr.io. The e2e and e2e-poison jobs of ci.yml
-# run in it, pinned by its digest, so they install nothing from Ubuntu or PyPI at job time.
+# libslirp0, QEMU, the venv of the harness and Node.js, #311) on ghcr.io. The e2e and e2e-poison
+# jobs of ci.yml run in it, pinned by its digest, so they install nothing from Ubuntu or PyPI at
+# job time.
 #
 # It runs when the image changes (on any branch, so that a pull request can pin the new digest)
 # and on request. The digest is in the job summary: copy it to E2E_IMAGE in ci.yml.
@@ -12,6 +13,7 @@ on:
     paths:
       - idf/tools/e2e/Dockerfile
       - idf/tools/e2e/requirements.txt
+      - idf/tools/e2e/install_node.sh
       - .github/workflows/e2e-image.yml
   workflow_dispatch:
 
@@ -35,11 +37,12 @@ jobs:
           persist-credentials: false
       - name: Build the image
         run: docker build -t gw-e2e idf/tools/e2e
-      - name: Smoke test (QEMU, mosquitto and the venv of the harness are in the image)
+      - name: Smoke test (QEMU, mosquitto, the venv of the harness and Node.js are in the image)
         run: |
           docker run --rm gw-e2e bash -c '. "$IDF_PATH/export.sh" >/dev/null &&
               qemu-system-xtensa --version | head -1 && command -v mosquitto &&
-              "$E2E_PYTHON" -c "import paho.mqtt, pymodbus; print(\"venv ok\")"'
+              "$E2E_PYTHON" -c "import paho.mqtt, pymodbus; print(\"venv ok\")" &&
+              node --version && npm --version'
       - name: Publish the image
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}

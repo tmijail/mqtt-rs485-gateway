@@ -121,7 +121,7 @@ Correct a real error in the code. When the code can be clearer for the analyzer,
    node --test idf/test/web/test_ip4norm.mjs idf/test/web/test_flash_tool.mjs
    ```
 
-ESLint needs Node.js 20.19 or later. For a false positive, add `# noqa: <rule>` or `# shellcheck disable=SCnnnn` with the reason. Do not add an ESLint comment to a web page, because the comment goes into the firmware image. Change an option in `eslint.config.mjs` instead.
+ESLint needs Node.js 20.19 or later. For a false positive, add `# noqa: <rule>` or `# shellcheck disable=SCnnnn` with the reason. Do not add an ESLint comment to a web page or to a module of the web UI. Change an option in `eslint.config.mjs` instead.
 
 ## Run the browser tests of the web UI
 
@@ -133,10 +133,10 @@ The browser tests open the web UI in Chromium against a mock of the REST API (#3
    cmake -S idf/test/host -B build-host && cmake --build build-host -j
    ```
 
-2. Install Playwright at the version of the lock file:
+2. Install Playwright and esbuild at the versions of the lock files. The mock bundles the page with esbuild, as the firmware build does (#311):
 
    ```bash
-   npm ci --prefix idf/test/web
+   npm ci --prefix idf/test/web && npm ci --prefix idf/tools/web --ignore-scripts
    ```
 
 3. Install the Chromium of Playwright. On Ubuntu, add `--with-deps` to also install the system libraries:
@@ -152,6 +152,7 @@ The browser tests open the web UI in Chromium against a mock of the REST API (#3
    ```
 
 - To use another host build, set `GW_HOST_BUILD=<dir>`, for example `GW_HOST_BUILD=build-asan`.
+- To examine the page of a firmware build, set `GW_WEBUI_PAGE=<file>`, for example `GW_WEBUI_PAGE=idf/build/esp-idf/gw_web/index.html`. Then the mock does not bundle the page.
 - To use a Chromium that is already on the computer, set `GW_CHROMIUM=<executable>`. Then step 3 is not necessary.
 - To change the number of tests that run at the same time, set `GW_WEBUI_JOBS=<n>`. The default is the number of CPUs, at most 4. `GW_WEBUI_JOBS=1` runs the tests one after the other.
 

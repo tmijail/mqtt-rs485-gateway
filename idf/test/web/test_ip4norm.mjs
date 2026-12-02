@@ -1,8 +1,9 @@
 // Issue #226: the unit test of the IPv4 normalization of the web UI (ip4Kind, ip4Norm, ip4Blur in
-// idf/components/gw_web/www/index.html). The functions are in the inline script of the page,
-// which goes into the firmware image as it is. Thus the test reads the page, takes the source of
-// each function (its first line starts with "function <name>(", its next lines start with one
-// space, as all the code of the page) and runs it in a separate V8 context, without a browser.
+// idf/components/gw_web/www/js/ip4.js, #311). The test reads the source of the module (the firmware
+// image holds the bundle of all the modules, refer to idf/tools/web/build_page.mjs), takes the source of each
+// function (its first line starts with "export function <name>(" or "function <name>(", its next
+// lines start with one space, as all the code of the page) and runs it in a separate V8 context,
+// without a browser.
 // Run it from any directory with Node.js 20 or later: node --test idf/test/web/test_ip4norm.mjs
 // The CI job host-tests runs it after ESLint.
 import { test } from "node:test";
@@ -10,12 +11,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
-const page = readFileSync(new URL("../../components/gw_web/www/index.html", import.meta.url), "utf8");
+const page = readFileSync(new URL("../../components/gw_web/www/js/ip4.js", import.meta.url), "utf8");
 
 function source(name) {
-    const m = new RegExp(`^function ${name}\\(.*(?:\\n .*)*`, "m").exec(page);
-    assert.ok(m, `index.html has no top-level function ${name}`);
-    return m[0];
+    const m = new RegExp(`^(?:export )?(function ${name}\\(.*(?:\\n .*)*)`, "m").exec(page);
+    assert.ok(m, `ip4.js has no top-level function ${name}`);
+    return m[1];
 }
 
 // The page uses the browser class Event only to make the events of a changed field.

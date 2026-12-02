@@ -1,5 +1,6 @@
-// Issue #229: ESLint for the inline <script> of the web UI pages (idf/components/gw_web/www),
-// and (#219) for the install tool of the documentation site (docs/flash/, without vendor/).
+// Issue #229: ESLint for the inline <script> of the web UI pages (idf/components/gw_web/www), for
+// the ES modules of index.html in www/js/ (#311: the build bundles them into the page), and
+// (#219) for the install tool of the documentation site (docs/flash/, without vendor/).
 // Only the rules that find errors: the rules of eslint:recommended with the type "problem"
 // (no-undef, no-unused-vars, no-dupe-keys, ...), plus no-redeclare and no-global-assign.
 // No style rules. The pages are embedded in the firmware, so the lint runs in CI only, and a
@@ -40,6 +41,13 @@ export default [
             sourceType: "script",
             globals: { ...globals.browser },
         },
+        linterOptions: { reportUnusedDisableDirectives: "error" },
+        rules,
+    },
+    {
+        // #311: the modules of index.html; idf/tools/web/build_page.mjs bundles them
+        files: ["idf/components/gw_web/www/js/*.js"],
+        languageOptions: { ecmaVersion: 2022, sourceType: "module", globals: { ...globals.browser } },
         linterOptions: { reportUnusedDisableDirectives: "error" },
         rules,
     },

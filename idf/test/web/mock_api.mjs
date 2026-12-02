@@ -1,6 +1,6 @@
 // Issue #310: the mock of the REST API of the gateway for the browser tests of the web UI
-// (test_webui.mjs). It serves www/index.html as the source file and answers the routes that the
-// page uses. Two measures keep it in agreement with the firmware:
+// (test_webui.mjs). It serves the page of the firmware image before gzip: the bundle of www/index.html
+// and its modules in www/js/ (#311), and answers the routes that the page uses. Two measures keep it in agreement with the firmware:
 //   - GET and PUT /api/config run build-host/cfg_api, the validation, the warnings, the split of
 //     the secrets and the export of gw_core (the code of the firmware), not a copy in JavaScript;
 //   - the other answers, and the status and the keys of each write answer (PUT /api/config
@@ -16,7 +16,8 @@ import { join } from "node:path";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const ROOT = join(HERE, "../../..");
-export const PAGE = join(ROOT, "idf/components/gw_web/www/index.html");
+export const SOURCE = join(ROOT, "idf/components/gw_web/www/index.html");
+const BUILD_PAGE = join(ROOT, "idf/tools/web/build_page.mjs");
 export const FULL_CONFIG = join(HERE, "fixtures/config-full.json");
 const API = join(HERE, "fixtures/api.json");
 
@@ -52,6 +53,24 @@ function likeFixture(model, from, skip = []) {
 /** The path of cfg_api: $GW_HOST_BUILD/cfg_api, by default build-host/ of the repository. */
 export function cfgApiPath() {
     return join(process.env.GW_HOST_BUILD || join(ROOT, "build-host"), "cfg_api");
+}
+
+let built = null;
+/**
+ * The page that the mock serves (#311): $GW_WEBUI_PAGE (for example the page of a firmware build,
+ * decompressed), else the bundle of www/ that idf/tools/web/build_page.mjs makes, the same as the
+ * firmware build. The bundle is made one time for each process, with the esbuild of
+ * idf/tools/web/node_modules (npm ci --prefix idf/tools/web).
+ */
+export function pagePath() {
+    if (process.env.GW_WEBUI_PAGE) return process.env.GW_WEBUI_PAGE;
+    if (!built) {
+        const dir = mkdtempSync(join(tmpdir(), "gw-webui-page-"));
+        process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
+        built = join(dir, "index.html");
+        execFileSync(process.execPath, [BUILD_PAGE, SOURCE, built], { stdio: ["ignore", "inherit", "inherit"] });
+    }
+    return built;
 }
 
 /** The GET answers of fixtures/api.json by route, without its "_comment" (parsed one time). */
@@ -96,7 +115,8 @@ export async function startMock(opts = {}) {
             throw e;
         }
     };
-    const page = () => readFileSync(PAGE);
+    const file = pagePath();
+    const page = () => readFileSync(file);
     const server = createServer((req, res) => {
         const chunks = [];
         req.on("data", (c) => chunks.push(c));

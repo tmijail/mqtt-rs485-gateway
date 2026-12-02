@@ -360,10 +360,17 @@ test("each (?) button opens its explainer (#190)", async () => {
     for (const l of ["About Name", "About Unit ID", "About Poll interval (ms)", "About Offline after (cycles)", "About Device type"]) {
         assert.ok(dev.includes(l), `${l} in the device row`);
     }
-    const empty = await page.evaluate((ks) => ks.filter((k) => !(typeof HELP[k] === "string" && HELP[k].trim())), keys);
-    assert.deepEqual(empty, [], "(?) buttons without a text in HELP");
-    const statusKeys = await page.$$eval("#tab-status button.qi", (bs) => bs.map((b) => b.dataset.x));
-    assert.deepEqual(await page.evaluate((ks) => ks.filter((k) => !HELP[k]), statusKeys), []);
+    assert.ok(keys.length > 0);
+    // #311: the page is a bundle without the global HELP. A click opens the explainer of each
+    // button, and the test reads the text that the user sees
+    const noText = (sel) => page.evaluate((s) => [...document.querySelectorAll(s)].filter((b) => {
+        b.click();
+        return !document.getElementById("xpl-b").textContent.trim();
+    }).map((b) => b.dataset.x), sel);
+    assert.deepEqual(await noText("#tab-config button.qi"), [], "(?) buttons without a text in HELP");
+    assert.deepEqual(await noText("#tab-status button.qi"), [], "(?) buttons of the Status tab without a text");
+    await page.keyboard.press("Escape");
+    assert.ok(await page.locator("#xpl").isHidden());
 
     // open and close one explainer with the mouse and with Escape
     const b = page.locator('#tab-config button.qi[data-x="keep"]');

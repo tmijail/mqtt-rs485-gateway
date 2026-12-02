@@ -3132,8 +3132,9 @@ def check_card_web(gw, since, psram, auth):
     want_spill = (spill == {"state": "not_started", "detail": "it needs PSRAM, and none was detected"}
                   if not psram else spill.get("state") == "on" and "waiting" in spill)
     st_p, _, page = http("GET", "/", auth=auth)
-    ui = all(x.encode() in page for x in ("<h2>microSD card</h2>", ">Format the card<",
-                                          '"/api/card/format?confirm=1"', '"FORMAT"'))
+    src = webui_source()   # #311: the text of the code is in the source, the page is a bundle
+    ui = st_p == 200 and all(x in src for x in ("<h2>microSD card</h2>", ">Format the card<",
+                                                '"/api/card/format?confirm=1"', '"FORMAT"'))
     requested = gw.find(r"card format requested", since)
     check("Issue #139 POST /api/card/format: the same Basic auth and CSRF checks as every write "
           "(401, 403 before the password, 400 without ?confirm=1); in QEMU the clear refusal "
@@ -4262,9 +4263,11 @@ def check_csrf(gw, since):
     st_ui, _, b_ui = http("PUT", dry, doc, headers={"Origin": me, "Referer": me + "/"})
     st_ref, _, b_ref = http("PUT", dry, doc, headers={"Referer": me + "/"})
     st_cli, _, b_cli = http("PUT", dry, doc)
-    st_page, _, page = http("GET", "/")
+    st_page, _, _ = http("GET", "/")
     # the three writes of the page: the API helper and the PEM file load (fetch, an object of
-    # headers), and the image upload (#215, XMLHttpRequest.setRequestHeader)
+    # headers), and the image upload (#215, XMLHttpRequest.setRequestHeader). #311: the text of
+    # the code is in the source of the page; the firmware sends its bundle (check_index_gzip)
+    page = webui_source().encode()
     sends = {"API helper": page.count(b'const h={"X-Requested-With":"gateway"}'),
              "PEM file load": page.count(b'headers:{"Content-Type":"application/x-pem-file",'
                                          b'"X-Requested-With":"gateway"}'),
@@ -7504,7 +7507,7 @@ def run_no_psram(args, work, slave):
           and "PSRAM not detected" in status.get("fault", "")
           and status.get("config", {}).get("ok") is False
           and st_rb == 409 and "hardware fault" in e_rb
-          and page[0] == 200 and b's.mode==="fault"' in page[2]
+          and page[0] == 200 and 's.mode==="fault"' in webui_source()
           and all(h.values()) and not started and not births and polled == 0 and not bad,
           f"log {'yes' if fault else 'no'}, halted {'yes' if halted else 'no'}, LED "
           f"{'yes' if led else 'no'}; password {'read' if pw else 'not found'}; /api/status {st} "
@@ -8855,13 +8858,14 @@ def check_devices_gw02(obs, slave, gw, node, t0):
                 + " | ".join(gw.find(r"^Drive\s+unit", since)[:1])))
     # #196: GET /api/status gives the count, and the Status tab shows it in the State cell of the
     # device ("1 write refused", amber, with an explainer; nothing for 0). No scenario runs a
-    # browser: the served page must hold that code. No web password here: the API takes the
+    # browser: the source of the page must hold that code (#311). No web password here: the API takes the
     # commissioning password of the console.
     auth = ("admin", commissioning_password(gw, t0, 5) or "?")
     st_s, _, b_s = http("GET", "/api/status", auth=auth)
     refusals = {d.get("name"): d.get("write_refused") for d in (as_json(b_s) or {}).get("devices", [])}
     st_p, _, page = http("GET", "/", auth=auth)
-    text = page.decode(errors="replace") if st_p == 200 else ""
+    # #311: the text of the code is in the source; the firmware sends its bundle (check_index_gzip)
+    text = webui_source() if st_p == 200 else ""
     shown = ('${plur(d.write_refused,"write")} refused' in text and "d.write_refused>0?" in text
              and 'data-x="wref"' in text and "wref:\"The number of DCMD writes" in text)
     out.append(("#196 GET /api/status gives write_refused 1 for Drive (0 for the other devices), "
@@ -8956,19 +8960,36 @@ def check_local_writes_off():
 def built_index_page(elf):
     """Issue #309: the web page of the build of @elf: its index.html.gz (in the build folder, or
     next to the ELF in an E2E_STAGE folder), decompressed. The images can come from another
-    commit than the checkout (E2E_PREBUILT); without the file, www/index.html of the checkout."""
+    commit than the checkout (E2E_PREBUILT). None without the file: since #311 the page is the
+    bundle of www/index.html and its modules, thus no file of the checkout is the page."""
     build = pathlib.Path(elf).parent
     for gz in (build / "esp-idf" / "gw_web" / "index.html.gz", build / "index.html.gz"):
         if gz.is_file():
             return gzip.decompress(gz.read_bytes())
-    return (HERE.parent.parent / "components" / "gw_web" / "www" / "index.html").read_bytes()
+    return None
+
+
+def webui_source():
+    """Issue #311: the source of the web UI page, www/index.html and its modules www/js/*.js, as
+    one text. The page that the firmware sends is the minified bundle of these files, thus a check
+    of the text of the code (a function, a label, a header of a request) reads the source. The
+    check of GET / (check_index_gzip) makes sure that the firmware sends the bundle of the build,
+    and the browser tests (idf/test/web) examine the behavior of that bundle."""
+    www = HERE.parent.parent / "components" / "gw_web" / "www"
+    return "".join(f.read_text(encoding="utf-8")
+                   for f in [www / "index.html", *sorted((www / "js").glob("*.js"))])
 
 
 def check_index_gzip(st, hdr, page, source):
     """Issue #309: the page "/" (@st, @hdr and @page of a GET, decompressed by http()) comes
     compressed with gzip, and it is the page of the build (@source) byte for byte. The browser
     keeps a copy (no-cache + ETag): a request with the ETag gets 304 without a body, but only
-    after the authorization check."""
+    after the authorization check. @source None: the build has no index.html.gz."""
+    if source is None:
+        check("CFG-3 #309 GET / sends the page of the build", False,
+              "no index.html.gz in the build folder or next to the ELF: the harness cannot "
+              "compare the page (#311: the page is a bundle, not www/index.html)")
+        return
     packed = int(hdr.get("content-length", -1))
     etag = hdr.get("etag", "")
     check("CFG-3 #309 GET / sends the web UI page compressed with gzip (Content-Encoding: gzip, "
@@ -9218,7 +9239,8 @@ def run_web(args, work):
     # Issue #170: the form has the byte limits of the names (maxlength 39 for device and tag names,
     # 32 for the Sparkplug IDs), the help texts of primary_host_id, type and bytes, the topic
     # preview (Sparkplug and UMH) and the device prefix as a list of levels (#172)
-    page_text = page.decode(errors="replace")
+    # #311: the text of the code is in the source; the firmware sends its bundle (check_index_gzip)
+    page_text = webui_source() if st_p == 200 else ""
     ui_items = {"maxlength 39": "ml:39" in page_text, "maxlength 32": "ml:32" in page_text,
                 "maxlength attribute": 'maxlength="${x.ml}"' in page_text,
                 "primary_host_id help": "UMH cannot be the primary host" in page_text,
@@ -9252,8 +9274,8 @@ def run_web(args, work):
 
     # Issue #194: a new web password needs the same value in a second field, and a save that
     # removes the web password asks first. The behaviour in a browser is checked by the shots
-    # web-password-* of tools/docs_shots.py (no scenario runs a browser); here the served page
-    # must hold that code.
+    # web-password-* of tools/docs_shots.py (no scenario runs a browser); here the source of
+    # the page must hold that code (#311).
     pw_items = {"second field": 'id="i-pw2"' in page_text and "Confirm the password" in page_text,
                 "mismatch refused": "The two passwords are not the same" in page_text
                 and "if(busy290||!same194())return;" in page_text,
@@ -9268,7 +9290,7 @@ def run_web(args, work):
     # without a dialog; then the confirmation, the dialogs of #194 and #193, and the PUT of the
     # same document. Discard replaces Validate. The browser test is in tools/docs_shots.py
     # (save_dialog, discard_dialog, and the chains of dialogs of web_password_remove and
-    # web_off); here the served page must hold that code.
+    # web_off); here the source of the page must hold that code (#311).
     sv_items = {"no Validate": 'id="b-check"' not in page_text and 'id="b-disc"' in page_text,
                 "dry run first": 'api("PUT","/api/config?dry_run=1",b)' in page_text
                 and "if(!j.ok){busy(false);err290(r,j);return}" in page_text,
@@ -9286,10 +9308,11 @@ def run_web(args, work):
     check_ip4_norm_226(doc, page_text)
 
     # Issue #167: a <select> without the current value shows its first option, and a save writes
-    # it back (a CDAB tag became "big"). The served page's lists must hold every value of the
+    # it back (a CDAB tag became "big"). The lists of the page source must hold every value of the
     # configuration (float64, CDAB, DCBA, BADC tags here): then a save with no change sends the
     # exported document unchanged (the form keeps an absent optional key absent), and it is valid.
-    text = page.decode(errors="replace")
+    # #311: the lists are in the source (www/js/core.js); the firmware sends its bundle
+    text = webui_source()
     lists = {}
     for name in ("PAR", "AREA", "TYPE", "WO"):
         m = re.search(r"\b%s=\[([^\]]*)\]" % name, text)
@@ -9579,7 +9602,7 @@ def check_web_controls_221(doc, page_text):
     """Issues #221 and #195 on the web scenario's gateway: the last keys of the configuration
     document get a control (sparkplug.diagnostics_s, sparkplug.store_forward, ota.ca_file), and
     Restart is only in the card Restart and reset. No scenario runs a browser (the browser check
-    is a shot of tools/docs_shots.py): the served page must hold the code. The validation gives
+    is a shot of tools/docs_shots.py): the source of the page must hold the code (#311). The validation gives
     the errors of store_forward at the paths that the controls name (data-perr, #191), and accepts
     the forms that the page writes (true or false with the default spill keys, else an object)."""
     ui = {"diagnostics_s field": '"sparkplug.diagnostics_s","Diagnostics period (s)"' in page_text,
@@ -9828,7 +9851,7 @@ def check_admin_web(gw, nb, status, status_body, doc, page_text, t0):
 
     # #200 (the decision of the product owner): the page asks for GET /api/log only while the
     # card Log is open. A browser test is in tools/docs_shots.py (the shot live-log); here the
-    # served page must hold that code: a closed <details>, and every request of the card behind
+    # source of the page must hold that code (#311): a closed <details>, and every request of the card behind
     # its open state.
     lg_items = {"closed card": '<details class="card" id="lg-card">' in page_text,
                 "log only while open": "async function lgPoll(){if(lgBusy||!lgOpen())return;" in page_text,
@@ -9842,7 +9865,7 @@ def check_admin_web(gw, nb, status, status_body, doc, page_text, t0):
 
     # #222: a closed card with a validation error opens, and "Go to the field" opens it and shows
     # the field. A browser test is in tools/docs_shots.py (closed_card_error, the shot
-    # validate-error); here the served page must hold that code.
+    # validate-error); here the source of the page must hold that code (#311).
     cc_items = {"error opens the card": "ccReveal(el);ccBadge()}" in page_text,
                 "reveal opens a closed card": 'if(c&&!c.classList.contains("open"))ccApply(c,true,true)}'
                 in page_text,

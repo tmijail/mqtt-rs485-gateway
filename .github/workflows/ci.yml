@@ -83,9 +83,10 @@ jobs:
         run: node --test idf/test/web/test_flash_tool.mjs
 
   # Issue #310: the browser tests of the web UI, in a job of their own that runs at the same time
-  # as host-tests. Chromium with Playwright (pinned in idf/test/web/package-lock.json) opens
-  # www/index.html against the mock REST API of idf/test/web/mock_api.mjs, which runs cfg_api (the
-  # validation and the export of gw_core). actions/cache keeps the browser of Playwright, with a
+  # as host-tests. Chromium with Playwright (pinned in idf/test/web/package-lock.json) opens the
+  # page of the firmware build before gzip (#311: www/index.html and its modules, bundled by
+  # idf/tools/web/build_page.mjs) against the mock REST API of idf/test/web/mock_api.mjs, which
+  # runs cfg_api (the validation and the export of gw_core). actions/cache keeps the browser of Playwright, with a
   # key from the lock file; the install then gets only the system libraries.
   webui:
     name: Browser tests of the web UI (issue #310)
@@ -105,9 +106,10 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('idf/test/web/package-lock.json') }}
-      - name: Install Playwright and Chromium
+      - name: Install Playwright, Chromium and esbuild (the mock serves the bundle of the page, #311)
         run: |
           npm ci --prefix idf/test/web --no-audit --no-fund
+          npm ci --prefix idf/tools/web --no-audit --no-fund --ignore-scripts
           idf/test/web/node_modules/.bin/playwright install --with-deps chromium
       - name: Browser tests of the web UI with Playwright
         run: GW_HOST_BUILD=build-host node --test idf/test/web/test_webui.mjs
@@ -231,6 +233,10 @@ jobs:
           path: /tmp/ccache
           key: ccache-firmware-f81b6e07-${{ github.sha }}
           restore-keys: ccache-firmware-f81b6e07-
+      # Issue #311: the build bundles the modules of the web UI with esbuild, thus it needs Node.js.
+      # The ESP-IDF image has none: install_node.sh installs the pinned version (SHA-256 checked)
+      - name: Install Node.js (the bundle of the web UI, issue #311)
+        run: idf/tools/e2e/install_node.sh
       - name: Build (0 warnings required)
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -304,6 +310,10 @@ jobs:
           path: /tmp/ccache
           key: ccache-analyzer-f81b6e07-${{ github.sha }}
           restore-keys: ccache-analyzer-f81b6e07-
+      # Issue #311: the build bundles the modules of the web UI with esbuild, thus it needs Node.js.
+      # The ESP-IDF image has none: install_node.sh installs the pinned version (SHA-256 checked)
+      - name: Install Node.js (the bundle of the web UI, issue #311)
+        run: idf/tools/e2e/install_node.sh
       - name: Build with -fanalyzer (0 results required)
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -378,6 +388,10 @@ jobs:
           path: /tmp/ccache
           key: ccache-e2e-${{ matrix.variant }}-f81b6e07-${{ github.sha }}
           restore-keys: ccache-e2e-${{ matrix.variant }}-f81b6e07-
+      # Issue #311: the build bundles the modules of the web UI with esbuild, thus it needs Node.js.
+      # The ESP-IDF image has none: install_node.sh installs the pinned version (SHA-256 checked)
+      - name: Install Node.js (the bundle of the web UI, issue #311)
+        run: idf/tools/e2e/install_node.sh
       - name: Build the QEMU images
         env:
           E2E_PSRAM: ${{ matrix.psram }}

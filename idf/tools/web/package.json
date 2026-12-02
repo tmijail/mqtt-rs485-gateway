@@ -1,0 +1,8 @@
+{
+  "name": "gw-webui-build",
+  "private": true,
+  "description": "Issue #311: the bundler of the web UI (build_page.mjs). The firmware build installs it with npm ci into its build folder. Refer to docs/reference/build-configuration.md.",
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
