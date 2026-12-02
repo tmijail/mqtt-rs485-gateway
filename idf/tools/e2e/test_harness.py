@@ -20,6 +20,7 @@ import threading
 import time
 import types
 import unittest
+import unittest.mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import e2e  # noqa: E402
@@ -1210,11 +1211,77 @@ class WebuiApiShape(unittest.TestCase):
     def test_the_fixtures_name_routes_that_the_web_ui_reads(self):
         routes = json.loads(e2e.WEBUI_API.read_text())
         routes.pop("_comment")
+        routes.pop("writes")
         page = (e2e.HERE.parent.parent / "components" / "gw_web" / "www" / "index.html").read_text()
         for r in routes:
             method, path = r.split(" ", 1)
             self.assertEqual(method, "GET", r)
             self.assertIn(f'"{path}', page, r)
+
+
+class WebuiWrites(unittest.TestCase):
+    """Issue #320: the write answers of the mock of the browser tests against the firmware."""
+
+    FIX = {"status": 202, "body": {"ok": True, "restart": True, "w": [{"p": "a"}]}}
+
+    def test_strict_shape_finds_keys_in_both_directions(self):
+        self.assertEqual(e2e.api_shape_diff({"a": 1}, {"a": 2, "b": {"c": 1}}, strict=True),
+                         ["$.b: not in the mock"])
+        self.assertEqual(e2e.api_shape_diff({"a": [{"b": 1}]}, {"a": [{"b": 1, "c": 2}]},
+                                            strict=True), ["$.a[0].c: not in the mock"])
+        # without strict, a key that only the firmware has is not a difference (the GET answers)
+        self.assertEqual(e2e.api_shape_diff({"a": 1}, {"a": 2, "b": 3}), [])
+
+    def test_the_same_answer_agrees(self):
+        body = b'{"ok":true,"restart":true,"w":[{"p":"b"}]}\n'
+        self.assertEqual(e2e.write_answer_diff(self.FIX, 202, body), [])
+        self.assertEqual(e2e.write_answer_diff(self.FIX, 202, json.loads(body)), [])
+        self.assertEqual(e2e.write_answer_diff(self.FIX, 202, b'{"ok":true,"restart":true,"w":[]}'),
+                         [])
+
+    def test_a_change_of_the_status_or_of_a_key_is_a_difference(self):
+        self.assertEqual(e2e.write_answer_diff(self.FIX, 200, b'{"ok":true,"restart":true,"w":[]}'),
+                         ["status 200, the mock 202"])
+        self.assertEqual(e2e.write_answer_diff(self.FIX, 202, b'{"ok":true,"w":[],"again":true}'),
+                         ["$.restart: not in the answer of the firmware", "$.again: not in the mock"])
+        self.assertEqual(e2e.write_answer_diff(self.FIX, 202, b'{"ok":true,"restart":"yes","w":[]}'),
+                         ["$.restart: bool in the mock, string in the firmware"])
+        self.assertEqual(e2e.write_answer_diff(self.FIX, None, b"connection refused"),
+                         ["status None, the mock 202", "the answer is not a JSON object"])
+
+    def test_each_write_of_the_fixture_has_one_scenario_or_a_reason(self):
+        writes = e2e.webui_writes()
+        self.assertTrue(writes)
+        self.assertEqual(set(writes), set(e2e.WEBUI_WRITES) | set(e2e.WEBUI_WRITES_SKIPPED))
+        self.assertFalse(set(e2e.WEBUI_WRITES) & set(e2e.WEBUI_WRITES_SKIPPED))
+        names = {name for name, _ in scenarios.SCENARIOS}
+        for key, scenario in e2e.WEBUI_WRITES.items():
+            self.assertIn(scenario, names, key)
+        page = (e2e.HERE.parent.parent / "components" / "gw_web" / "www" / "index.html").read_text()
+        for key, w in writes.items():
+            self.assertEqual(set(w), {"status", "body"}, key)
+            self.assertIsInstance(w["body"], dict, key)
+            method, path = key.split(" ")[:2]
+            self.assertIn(method, ("POST", "PUT", "DELETE"), key)
+            self.assertIn(f'"{path.split("?")[0]}', page, key)
+
+    def test_check_names_each_write_that_was_not_sent(self):
+        e2e.WRITE_ANSWERS.clear()
+        fix = e2e.webui_writes()
+        e2e.note_write("POST /api/identify", 202,
+                       json.dumps(fix["POST /api/identify"]["body"]).encode())
+        e2e.note_write("POST /api/rebirth", 409, b'{"ok":false,"error":"no session"}')
+        with tempfile.TemporaryDirectory() as d, unittest.mock.patch.object(e2e, "check") as check:
+            e2e.check_webui_writes(pathlib.Path(d), "web")
+            saved = json.loads((pathlib.Path(d) / "webui-writes-web.json").read_text())
+        ok, detail = check.call_args[0][1], check.call_args[0][2]
+        self.assertFalse(ok)
+        self.assertNotIn("POST /api/identify", detail)
+        self.assertIn("POST /api/rebirth: status 409, the mock 202", detail)
+        self.assertIn("$.error: not in the mock", detail)
+        self.assertIn("POST /api/do: not sent", detail)
+        self.assertEqual(saved["POST /api/rebirth"]["status"], 409)
+        self.assertEqual(e2e.WRITE_ANSWERS, {})
 
 
 class TckResults(unittest.TestCase):

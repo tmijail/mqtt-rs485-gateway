@@ -3,8 +3,9 @@
 // page uses. Two measures keep it in agreement with the firmware:
 //   - GET and PUT /api/config run build-host/cfg_api, the validation, the warnings, the split of
 //     the secrets and the export of gw_core (the code of the firmware), not a copy in JavaScript;
-//   - the other answers come from fixtures/api.json, and the E2E scenario "web" compares the keys
-//     and the JSON types of each one with the answer of the firmware in QEMU (api_shape_diff).
+//   - the other answers, and the status and the keys of each write answer (PUT /api/config
+//     too, #320), come from fixtures/api.json. The E2E compares the keys and the JSON types of
+//     each one with the answer of the firmware in QEMU (api_shape_diff, check_webui_writes).
 // The mock does not examine the PEM files that the document names (gw_pem_check_config is in
 // gw_storage, not in gw_core), the authentication and the size limit of a body.
 import { createServer } from "node:http";
@@ -20,44 +21,46 @@ export const FULL_CONFIG = join(HERE, "fixtures/config-full.json");
 const API = join(HERE, "fixtures/api.json");
 
 /**
- * The answers of the writes that the page sends: [status, body or body(request body)]. The status
- * and the body are the ones of the handler in idf/components/gw_web/gw_web.c (named after each
- * route) and of docs/reference/rest-api.md. A key with a query matches only that query.
+ * The writes of fixtures/api.json whose answer has values of the request (#320): a function of
+ * the request body and the answer of the fixture. The keys and the status stay the ones of the
+ * fixture, which the E2E compares with the firmware.
  */
-const ACTIONS = {
-    "POST /api/config?restore_prev=1": [404, { ok: false, error: "no configuration from before the update" }],
-    "POST /api/restart": [202, { ok: true, restart: true }],                          // restart_post
-    "POST /api/restart?safe=1": [202, { ok: true, restart: true, safe_mode: true }],
-    "POST /api/factory-reset?confirm=1": [202, { ok: true, erased: true, restart: "commissioning" }],
-    "POST /api/identify": [202, { ok: true, identify_left_s: 10 }],                   // identify_post
-    "POST /api/rebirth": [202, { ok: true, rebirth: true }],                          // rebirth_post
-    "POST /api/ap/stop": [202, { ok: true, stopping: true }],                         // ap_stop_post
-    "POST /api/card/format?confirm=1": [202, { ok: true, started: true }],            // card_format_post
-    "DELETE /api/coredump": [200, { ok: true, erased: true }],                        // coredump_delete
-    "POST /api/time": [200, (b) => ({ ok: true, utc_ms: JSON.parse(b).utc_ms, source: "browser" })],
-    "POST /api/do": [200, (b) => { const q = JSON.parse(b); return { ok: true, do: q.do, on: q.on, state: q.on }; }],
-    "POST /api/modbus/read": [200, (b) => {                                           // modbus_read_post
-        const q = JSON.parse(b);
-        return { ok: true, unit: q.unit, area: q.area, address: q.address, count: q.count ?? 1,
-                 values: Array.from({ length: q.count ?? 1 }, (_, i) => 100 + i) };
-    }],
-    "POST /api/log/level": [200, (b) => {                                             // log_level_post
-        const q = JSON.parse(b);
-        return q.reset ? { ok: true, reset: true } : { ok: true, tag: q.tag, level: q.level };
-    }],
+const ECHO = {
+    "POST /api/time": (q, a) => ({ ...a, utc_ms: q.utc_ms }),
+    "POST /api/do": (q, a) => ({ ...a, do: q.do, on: q.on, state: q.on }),
+    "POST /api/modbus/read": (q, a) => ({
+        ...a, unit: q.unit, area: q.area, address: q.address, count: q.count ?? 1,
+        values: Array.from({ length: q.count ?? 1 }, (_, i) => 100 + i),
+    }),
+    "POST /api/log/level": (q, a) => (q.reset ? WRITES["POST /api/log/level (reset)"].body
+                                              : { ...a, tag: q.tag, level: q.level }),
 };
+
+/**
+ * The object with the keys of @p model (in its order) and the values of @p from: the answer of
+ * PUT /api/config from the answer of cfg_api. A key that one of the two does not have is an error
+ * of the mock, so the browser tests stop when cfg_api and the fixture do not agree.
+ */
+function likeFixture(model, from, skip = []) {
+    const want = Object.keys(model), have = Object.keys(from).filter((k) => !skip.includes(k));
+    if (want.length !== have.length || !want.every((k) => have.includes(k))) {
+        throw new Error(`cfg_api gives the keys ${have}, fixtures/api.json ${want}`);
+    }
+    return Object.fromEntries(want.map((k) => [k, from[k]]));
+}
 
 /** The path of cfg_api: $GW_HOST_BUILD/cfg_api, by default build-host/ of the repository. */
 export function cfgApiPath() {
     return join(process.env.GW_HOST_BUILD || join(ROOT, "build-host"), "cfg_api");
 }
 
-/** The answers of fixtures/api.json by route, without its "_comment" (parsed one time). */
-const FIXTURES = (() => {
-    const all = JSON.parse(readFileSync(API, "utf8"));
-    delete all._comment;
-    return all;
-})();
+/** The GET answers of fixtures/api.json by route, without its "_comment" (parsed one time). */
+const FIXTURES = JSON.parse(readFileSync(API, "utf8"));
+delete FIXTURES._comment;
+/** The answers of the writes ({status, body}) by route (#320): "writes" of fixtures/api.json. */
+const WRITES = FIXTURES.writes;
+delete FIXTURES.writes;
+delete WRITES._comment;
 
 /** A deep copy of the answer of @p route ("GET /api/status") in fixtures/api.json. */
 export function fixture(route) {
@@ -121,19 +124,26 @@ export async function startMock(opts = {}) {
             if (route === "PUT /api/config") {
                 const dry = url.searchParams.get("dry_run") === "1";
                 const r = JSON.parse(run("validate", body));
-                if (!r.ok) return send(400, r);
-                const ans = dry ? { ok: true, saved: false } : { ok: true, saved: true, restart: true };
+                if (!r.ok) {
+                    const no = WRITES["PUT /api/config (refused)"];
+                    return send(no.status, likeFixture(no.body, r));
+                }
+                const yes = WRITES[dry ? "PUT /api/config?dry_run=1" : "PUT /api/config"];
                 if (!dry) {
                     state.config = r.doc;
                     state.secrets = Object.keys(r.secrets).filter((k) => r.secrets[k]);
                     state.restarts++;
                 }
-                return send(200, { ...ans, warnings: r.warnings, warning_count: r.warning_count });
+                return send(yes.status, { ...yes.body, ...likeFixture(
+                    { warnings: 0, warning_count: 0 }, r, ["ok", "doc", "secrets"]) });
             }
             if (route in over) return send(over[route].status ?? 200, over[route].body);
             if (route in fixed) return send(200, fixed[route]);
-            const act = ACTIONS[route + url.search] ?? ACTIONS[route];
-            if (act) return send(act[0], typeof act[1] === "function" ? act[1](body) : act[1]);
+            const key = (route + url.search) in WRITES ? route + url.search : route;
+            if (key in WRITES) {
+                const w = structuredClone(WRITES[key]);
+                return send(w.status, key in ECHO ? ECHO[key](JSON.parse(body), w.body) : w.body);
+            }
             unknown.push(`${req.method} ${url.pathname}${url.search}`);
             return send(404, { ok: false, error: `the mock has no ${route}` });
         });
