@@ -3736,6 +3736,8 @@ def run_valid_time(args, work, slave):
         sent = now_ms()
         t_set = time.monotonic()
         st2, _, b2 = http("POST", "/api/time", {"utc_ms": sent})
+        note_write("POST /api/time", st2, b2)   # issue #320
+        check_webui_writes(work, "time")
         nb2 = obs.wait(nbirth_t, 20, since=t_set)
         db2 = obs.wait(dbirth_t, 10, since=t_set)
         logged = gw.find(r"edge: clock set from the browser: \d{4}-\d\d-\d\dT.*Z \(was none", t_set)
@@ -7932,6 +7934,8 @@ def check_core_dump_api(gw, obs, args, work, nb, since, ndata_t, off):
         .get("present")
     obs.drain()
     e_st, _, e_body = http("DELETE", "/api/coredump", auth=auth)
+    note_write("DELETE /api/coredump", e_st, e_body)   # issue #320
+    check_webui_writes(work, "main")
     nd = obs.wait(ndata_t, 15, lambda q: metric(q, alias=57) is not None)
     nd_m = metric(nd[2], alias=57) if nd else None
     g_st, _, _ = http("GET", "/api/coredump", auth=auth)
@@ -9008,12 +9012,13 @@ def json_kind(v):
     return {str: "string", list: "array", dict: "object"}.get(type(v), type(v).__name__)
 
 
-def api_shape_diff(mock, real, path="$"):
+def api_shape_diff(mock, real, path="$", strict=False):
     """Issue #310: the differences between an answer of the mock of the browser tests (@mock) and
     the answer of the firmware (@real). Each key of the mock must be in the real answer with the
     same JSON type, also in the objects inside (an array: its first item, when the two arrays have
     one). null agrees with each type (an unknown value, for example temperature_c in QEMU). A key
-    of API_OPTIONAL can be absent. Keys that only the real answer has are not differences."""
+    of API_OPTIONAL can be absent. Keys that only the real answer has are not differences, except
+    with @strict (issue #320: the answers of the writes, which are short and fixed)."""
     km, kr = json_kind(mock), json_kind(real)
     if "null" in (km, kr):
         return []
@@ -9023,11 +9028,13 @@ def api_shape_diff(mock, real, path="$"):
     if km == "object":
         for k, v in mock.items():
             if k in real:
-                out += api_shape_diff(v, real[k], f"{path}.{k}")
+                out += api_shape_diff(v, real[k], f"{path}.{k}", strict)
             elif f"{path}.{k}" not in API_OPTIONAL:
                 out.append(f"{path}.{k}: not in the answer of the firmware")
+        if strict:
+            out += [f"{path}.{k}: not in the mock" for k in real if k not in mock]
     elif km == "array" and mock and real:
-        out += api_shape_diff(mock[0], real[0], f"{path}[0]")
+        out += api_shape_diff(mock[0], real[0], f"{path}[0]", strict)
     return out
 
 
@@ -9038,6 +9045,7 @@ def check_webui_api(work):
     the firmware go to webui-api.json in the work folder, to update the fixtures."""
     fixtures = json.loads(WEBUI_API.read_text())
     fixtures.pop("_comment", None)
+    fixtures.pop("writes", None)   # issue #320: check_webui_writes
     real, diffs = {}, []
     for route, mock in fixtures.items():
         method, path = route.split(" ", 1)
@@ -9054,11 +9062,110 @@ def check_webui_api(work):
                                                          else "") or f"{len(fixtures)} routes")
 
 
+# Issue #320: the scenario that sends each write of "writes" in fixtures/api.json with the
+# answer of the fixture (its status), and compares the answer of the firmware with it. A write
+# that restarts the gateway or erases data runs in the scenario that examines it already, not in
+# "web" (later checks of "web" need the same boot and the same data).
+WEBUI_WRITES = {
+    "PUT /api/config?dry_run=1": "web",          # a document with warnings
+    "PUT /api/config": "web",                    # the save, then the restart of the scenario
+    "PUT /api/config (refused)": "web",          # an invalid value: 400 with the path
+    "POST /api/config?restore_prev=1": "web",    # 404: no configuration from before an update
+    "POST /api/identify": "web",
+    "POST /api/rebirth": "web",
+    "POST /api/do": "web",
+    "POST /api/modbus/read": "web",
+    "POST /api/log/level": "web",
+    "POST /api/log/level (reset)": "web",
+    "POST /api/time": "time",                    # 200 only before SNTP synchronises the clock
+    "POST /api/restart": "reset",
+    "POST /api/restart?safe=1": "reset",
+    "POST /api/factory-reset?confirm=1": "reset",
+    "POST /api/ap/stop": "reset",                # the access point runs only in commissioning
+    "DELETE /api/coredump": "main",              # 200 only with a core dump in the flash
+}
+# the writes that no scenario can send with the answer of the fixture, and the reason
+WEBUI_WRITES_SKIPPED = {
+    "POST /api/card/format?confirm=1": "QEMU has no microSD card: the answer is 501 no_support "
+                                       "(the sf spill scenario examines it)",
+}
+# the answers of the writes of the scenario that runs (note_write), by fixture key
+WRITE_ANSWERS = {}
+
+
+def webui_writes():
+    """The answers of the writes in fixtures/api.json: {key: {"status", "body"}}."""
+    writes = dict(json.loads(WEBUI_API.read_text()).get("writes") or {})
+    writes.pop("_comment", None)
+    return writes
+
+
+def write_answer_diff(fixture, status, body):
+    """Issue #320: the differences between the answer of a write in fixtures/api.json (@fixture:
+    {"status", "body"}) and the answer of the firmware (@status, @body: the bytes or the parsed
+    JSON). The status must be the same, and the body must have the same keys with the same JSON
+    types, in both directions (api_shape_diff with strict)."""
+    real = as_json(body) if isinstance(body, (bytes, bytearray)) else body
+    out = []
+    if status != fixture["status"]:
+        out.append(f"status {status}, the mock {fixture['status']}")
+    if not isinstance(real, dict):
+        return out + ["the answer is not a JSON object"]
+    return out + api_shape_diff(fixture["body"], real, strict=True)
+
+
+def note_write(key, status, body):
+    """Keep the answer of a write of WEBUI_WRITES (@key) for check_webui_writes."""
+    WRITE_ANSWERS[key] = (status, as_json(body) if isinstance(body, (bytes, bytearray)) else body)
+
+
+def check_webui_writes(work, scenario):
+    """Issue #320: each write that WEBUI_WRITES gives to @scenario was sent (note_write), and its
+    answer has the status, the keys and the JSON types of the answer of the mock of the browser
+    tests (fixtures/api.json). So a change of a write answer in gw_web.c stops the scenario, also
+    when the browser tests pass with the old answer. The answers go to
+    webui-writes-<scenario>.json in the work folder, to update the fixture."""
+    fixtures = webui_writes()
+    keys = [k for k, s in WEBUI_WRITES.items() if s == scenario]
+    diffs, real = [], {}
+    for k in keys:
+        if k not in fixtures:
+            diffs.append(f"{k}: not in fixtures/api.json")
+        elif k not in WRITE_ANSWERS:
+            diffs.append(f"{k}: not sent")
+        else:
+            st, body = real[k] = WRITE_ANSWERS.pop(k)
+            diffs += [f"{k}: {d}" for d in write_answer_diff(fixtures[k], st, body)]
+    (work / f"webui-writes-{scenario}.json").write_text(json.dumps(
+        {k: {"status": s, "body": b} for k, (s, b) in real.items()}, indent=2))
+    check(f"Issue #320 the write answers of the mock REST API of the browser tests agree with the "
+          f"firmware ({scenario} scenario): the status, and the keys with their JSON types in "
+          f"both directions", not diffs,
+          "; ".join(diffs[:8]) + (f"; {len(diffs) - 8} more" if len(diffs) > 8 else "")
+          or ", ".join(keys))
+
+
+def check_webui_writes_web():
+    """Issue #320: the two writes of WEBUI_WRITES that the web scenario sends only for
+    check_webui_writes: the restore of the configuration from before an update (none: 404) and
+    the DO 8 (no local rule drives it) on, then off again."""
+    st, _, body = http("POST", "/api/config?restore_prev=1")
+    note_write("POST /api/config?restore_prev=1", st, body)
+    st, _, body = http("POST", "/api/do", {"do": 8, "on": True})
+    note_write("POST /api/do", st, body)
+    st_off, _, b_off = http("POST", "/api/do", {"do": 8, "on": False})
+    check("Issue #320 POST /api/do switches DO/8 on and off again (no local rule drives it)",
+          st == 200 and st_off == 200,
+          f"on {st} {body.decode(errors='replace').strip()}; off {st_off} "
+          f"{b_off.decode(errors='replace').strip()}")
+
+
 def run_web(args, work):
     """CFG-4 REST API (and the web UI, CFG-3), in boots of their own with separate edge node ids:
     authentication, export with masked secrets, invalid import -> 400 with the JSON path,
     dry run, oversized body, and a valid import -> orderly restart with the new configuration."""
     node, node2 = "GW04", "GW05"
+    WRITE_ANSWERS.clear()   # issue #320: check_webui_writes at the end
     cfg = json.loads(config_json())
     cfg["sparkplug"]["edge_node_id"] = node
     cfg["mqtt"]["password"] = "mqtt-secret"      # the broker allows anonymous: ignored there
@@ -9104,6 +9211,7 @@ def run_web(args, work):
           f"{volt[0] if volt else None}")
     check_index_gzip(st_p, hdr_p, page, built_index_page(args.elf))
     check_webui_api(work)
+    check_webui_writes_web()
     check_wifi_scan(gw)
     check_local_writes_off()
 
@@ -9204,6 +9312,7 @@ def run_web(args, work):
     bad = json.loads(json.dumps(doc))
     bad["devices"][0]["tags"][0]["type"] = "float16"   # invalid (float64 is a type since MB-6)
     st3, _, b3 = http("PUT", "/api/config", bad)
+    note_write("PUT /api/config (refused)", st3, b3)   # issue #320
     e3 = as_json(b3) or {}
     syntax = json.dumps(doc, indent=2).replace('"ntp"', '"ntp" "x"', 1).encode()
     st4, _, b4 = http("PUT", "/api/config", syntax)
@@ -9227,6 +9336,7 @@ def run_web(args, work):
     # Issue #289: the unit_id of devices[0] in devices[1]: a warning, not an error
     lint["devices"][1]["unit_id"] = lint["devices"][0]["unit_id"]
     st_w, _, b_w = http("PUT", "/api/config?dry_run=1", lint)
+    note_write("PUT /api/config?dry_run=1", st_w, b_w)   # issue #320
     j_w = as_json(b_w) or {}
     lint["sparkplug"]["naming"] = "umh"
     st_u, _, b_u = http("PUT", "/api/config?dry_run=1", lint)
@@ -9254,6 +9364,7 @@ def run_web(args, work):
     new["sparkplug"]["device_prefix"] = pfx = WEB_DEVICE_PREFIX
     obs.drain()
     st7, _, b7 = http("PUT", "/api/config", new)
+    note_write("PUT /api/config", st7, b7)   # issue #320
     death = obs.wait(f"{T}/NDEATH/{node}", 10)
     nb2 = obs.wait(f"{T}/NBIRTH/{node2}", 40)
     db_long = obs.wait(f"{T}/DBIRTH/{node2}/{pfx}:{DEVICE}", 20)
@@ -9303,6 +9414,7 @@ def run_web(args, work):
     r_flt = mb_read({"unit": 1, "area": "input", "address": 0, "type": "float32"})
     # issue #188: Energy (UInt64 ABCD, holding 30) = 2^53 + 1, also as text
     r_u64 = mb_read({"unit": 1, "area": "holding", "address": 30, "type": "uint64"})
+    note_write("POST /api/modbus/read", *r_reg)   # issue #320
     r_dead = mb_read({"unit": 3, "area": "holding", "address": 0})
     r_bad = mb_read({"unit": 1, "area": "holding", "address": 0, "count": 17})
     r_csrf = mb_read({"unit": 1, "area": "holding", "address": 10}, headers={"X-Requested-With": None})
@@ -9338,6 +9450,7 @@ def run_web(args, work):
     forged = [m for m in CAPTURE if m[0] >= t_nc and m[1] == f"{T}/NBIRTH/{node2}"]
     asked = time.monotonic()
     st_rb, _, b_rb = http("POST", "/api/rebirth")
+    note_write("POST /api/rebirth", st_rb, b_rb)   # issue #320
     rb2 = obs.wait(f"{T}/NBIRTH/{node2}", 5)
     obs.wait(f"{T}/DBIRTH/{node2}/{pfx}:{BULK}", 5)
     dbs2 = sorted(m[2].seq for m in CAPTURE if m[0] >= asked and m[1].startswith(f"{T}/DBIRTH/{node2}/"))
@@ -9390,6 +9503,7 @@ def run_web(args, work):
     _, h = gw.shell("status", [r"^secrets\s+NVS encrypted \(HMAC key in eFuse KEY5\)" if args.secure
                                else r"^secrets\s+NVS NOT encrypted \(default build\)"])
     nvs_line = list(h.values())[0]
+    check_webui_writes(work, "web")   # issue #320
     gw.kill()
     obs.wait(f"{T}/NDEATH/{node3}", 5)
     obs.close()
@@ -9610,6 +9724,7 @@ def check_admin_web(gw, nb, status, status_body, doc, page_text, t0):
     st_x, _, _ = http("POST", "/api/identify", headers={"X-Requested-With": None})
     forged = gw.find(r"web: identify requested", t_id)
     st_i, _, b_i = http("POST", "/api/identify")
+    note_write("POST /api/identify", st_i, b_i)   # issue #320
     j_i = as_json(b_i) or {}
     led = gw.wait_log(r"led: status: identify$", 3, t_id)
     beeps = gw.wait_log(r"buzzer: identify: short beeps for 10 s \(simulated\)", 3, t_id)
@@ -9671,6 +9786,7 @@ def check_admin_web(gw, nb, status, status_body, doc, page_text, t0):
     t_lv = time.monotonic()
     st_bad, _, b_bad = http("POST", "/api/log/level", {"tag": "spb", "level": "trace"})
     st_set, _, b_set = http("POST", "/api/log/level", {"tag": "spb", "level": "debug"})
+    note_write("POST /api/log/level", st_set, b_set)   # issue #320
     dbg = gw.wait_log(r"^D \(\d+\) spb: spBv1\.0/", 25, t_lv)
     asked = time.monotonic()
     gw.console("log poll debug")
@@ -9706,6 +9822,9 @@ def check_admin_web(gw, nb, status, status_body, doc, page_text, t0):
           f"{b_set[:80]!r}; console {bool(dbg)}, /api/log {len(dbg_web)}; shell {bool(sh_set)} "
           f"{bool(dbg_poll)}; status {st_lv.get('log_levels')}; shell log {all(h_lv.values())}; reset "
           f"{bool(sh_reset)}, debug lines after it {after[:2]}, status {st_rs.get('log_levels')}")
+    # issue #320: the same reset through the REST API (no level is changed now: no effect)
+    st_lr, _, b_lr = http("POST", "/api/log/level", {"reset": True})
+    note_write("POST /api/log/level (reset)", st_lr, b_lr)
 
     # #200 (the decision of the product owner): the page asks for GET /api/log only while the
     # card Log is open. A browser test is in tools/docs_shots.py (the shot live-log); here the
@@ -9835,6 +9954,7 @@ def check_access_point(gw, auth):
     st1, _, _ = http("POST", "/api/ap/stop", {}, auth=auth, headers={"X-Requested-With": None})
     t_stop = time.monotonic()
     st2, _, b2 = http("POST", "/api/ap/stop", {}, auth=auth)
+    note_write("POST /api/ap/stop", st2, b2)   # issue #320
     stopped = gw.wait_log(r"ap: commissioning access point '%s' stopped \(on request\)" % AP_SSID_RX,
                           10, t_stop)
     a1 = ap_object(auth)
@@ -10142,6 +10262,7 @@ def run_factory_reset(args, work):
     no configuration, no example identity, the web UI with a new commissioning password, and a
     configuration loaded through the REST API that boots the gateway."""
     node, node2 = "GW07", "GW08"
+    WRITE_ANSWERS.clear()   # issue #320: check_webui_writes after check_restart_admin
     cfg = json.loads(config_json())
     cfg["sparkplug"]["edge_node_id"] = node
     cfg["web"] = {"password": WEB_PASSWORD}
@@ -10330,6 +10451,7 @@ def run_factory_reset(args, work):
     check("CFG-5 the factory reset erased the storage partition (no block of the old configuration "
           "is left)", not stale and b'"GW08"' in image[so:so + ss], f"stale: {stale or 'none'}")
     check_restart_admin(args, work, flash)
+    check_webui_writes(work, "reset")   # issue #320
     check_ap_without_pmk(args, work)
     check_reset_power_cut(args, work)
     check_web_password_remove(args, work)
@@ -10619,6 +10741,7 @@ def check_restart_admin(args, work, flash):
     t1 = time.monotonic()
     st_x, _, _ = http("POST", "/api/restart?safe=1", auth=auth, headers={"X-Requested-With": None})
     st_s, _, b_s = http("POST", "/api/restart?safe=1", auth=auth)
+    note_write("POST /api/restart?safe=1", st_s, b_s)   # issue #320
     req = gw.wait_log(r"fw: safe mode requested: the next boot starts safe mode for 60 min", 5, t1)
     death = obs.wait(f"{T}/NDEATH/{node}", 15)
     safe = gw.wait_log(r"fw: safe mode on request \(web UI, REST API or shell\)", 60, t1)
@@ -10659,7 +10782,8 @@ def check_restart_admin(args, work, flash):
           f"LED {(gw.find(r'led: status: ', t1) or ['none'])[-1]!r}; config error LED {led_err[:1]}; buzzer log {bz_err[:1]}; status buzzer {bz}")
     # a restart ends safe mode (the request was for one boot)
     t2 = time.monotonic()
-    st_r, _, _ = http("POST", "/api/restart", auth=auth)
+    st_r, _, b_r = http("POST", "/api/restart", auth=auth)
+    note_write("POST /api/restart", st_r, b_r)   # issue #320
     nb2 = obs.wait(f"{T}/NBIRTH/{node}", 60, since=t2)
     st_n, _, b_n = wait_http("/api/status", 30, auth=auth)
     sm2 = (as_json(b_n) or {}).get("safe_mode") or {}
@@ -10685,6 +10809,7 @@ def check_restart_admin(args, work, flash):
     obs.drain()
     t3 = time.monotonic()
     st_f, _, b_f = http("POST", "/api/factory-reset?confirm=1", auth=auth)
+    note_write("POST /api/factory-reset?confirm=1", st_f, b_f)   # issue #320
     beeps = gw.wait_log(r"buzzer: 2 beep\(s\) \(simulated\)", 5, t3)
     erased = gw.wait_log(r"storage: factory reset: erasing LittleFS 'storage' and NVS", 10, t3)
     death3 = obs.wait(f"{T}/NDEATH/{node}", 15)
