@@ -112,7 +112,7 @@ Correct a real error in the code. When the code can be clearer for the analyzer,
    git ls-files -z '*.sh' | xargs -0 ~/e2e/bin/shellcheck
    ~/e2e/bin/actionlint -shellcheck ~/e2e/bin/shellcheck
    ~/e2e/bin/zizmor --offline .github/workflows
-   npm ci --prefix idf/tools/lint && idf/tools/lint/node_modules/.bin/eslint --config idf/tools/lint/eslint.config.mjs idf/components/gw_web/www/ idf/tools/web/ docs/flash/
+   npm ci --prefix idf/tools/lint && npm run lint --prefix idf/tools/lint
    ```
 
 5. Run the unit tests of the web UI (#226) and of the install tool of the documentation site (#219). All tests must pass:

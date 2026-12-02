@@ -13,12 +13,14 @@ import { createServer } from "node:http";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, normalize } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const ROOT = join(HERE, "../../..");
 const SOURCE = join(ROOT, "idf/components/gw_web/www/index.html");
+/** The folder of the source files of the page (#311). */
+export const WWW = dirname(SOURCE);
 const BUILD_PAGE = join(ROOT, "idf/tools/web/build_page.mjs");
 export const FULL_CONFIG = join(HERE, "fixtures/config-full.json");
 const API = join(HERE, "fixtures/api.json");
@@ -121,7 +123,6 @@ export async function startMock(opts = {}) {
         }
     };
     const page = opts.source ? null : readFileSync(pagePath());
-    const WWW = join(ROOT, "idf/components/gw_web/www");
     const server = createServer((req, res) => {
         const chunks = [];
         req.on("data", (c) => chunks.push(c));
@@ -141,8 +142,7 @@ export async function startMock(opts = {}) {
             const route = `${req.method} ${url.pathname}`;
             if (route === "GET /") return send(200, page ?? readFileSync(SOURCE), "text/html; charset=utf-8");
             if (opts.source && req.method === "GET" && /^\/js\/[\w-]+\.js$/.test(url.pathname)) {
-                const f = normalize(join(WWW, url.pathname));
-                return send(200, readFileSync(f), "text/javascript; charset=utf-8");
+                return send(200, readFileSync(join(WWW, url.pathname)), "text/javascript; charset=utf-8");
             }
             if (route === "GET /favicon.ico") return send(204, "");
             if (route === "GET /api/config") {

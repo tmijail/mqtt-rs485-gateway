@@ -247,7 +247,7 @@ The `host-tests` job runs the linters (#229). Each linter uses only rules that f
 | shellcheck | Each `*.sh` file of the repository | — |
 | actionlint | `.github/workflows`, with shellcheck on each `run:` script | — |
 | zizmor | The security of the workflows, with `--offline` | Each action is pinned to a full commit hash. `actions/checkout` has `persist-credentials: false` |
-| ESLint | The ES modules of the web UI in `www/js/` (#311), the inline `<script>` of `claim.html` and `portal.html`, the bundler in `idf/tools/web/`, and the modules of the install tool in `docs/flash/` (not `docs/flash/vendor/`) | `idf/tools/lint/eslint.config.mjs`: `eslint:recommended` with the type "problem", `no-redeclare`, `no-global-assign`. In `www/js/`, also two rules of the modules: no statement at the top level outside `main.js`, and no import in `core.js` (`no-restricted-syntax`). Needs Node.js 20.19 or later |
+| ESLint | The ES modules of the web UI in `www/js/` (#311), the inline `<script>` of `claim.html` and `portal.html`, the bundler in `idf/tools/web/`, and the modules of the install tool in `docs/flash/` (not `docs/flash/vendor/`) | `idf/tools/lint/eslint.config.mjs`: `eslint:recommended` with the type "problem", `no-redeclare`, `no-global-assign`. In `www/js/`, also two rules of the modules (refer to [Architecture](architecture.md#the-web-ui)). Needs Node.js 20.19 or later |
 
 - The versions are pinned. ruff is in `idf/tools/e2e/requirements.txt`. shellcheck, actionlint and zizmor are in `idf/tools/lint/requirements.txt`, as Python wheels with the binary. ESLint is in `idf/tools/lint/package-lock.json`.
 - Each `zip()` has a `strict=` argument (B905). Use `strict=False` only for an intended truncation.

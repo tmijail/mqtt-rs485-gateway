@@ -19,7 +19,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
-import { FULL_CONFIG, cfgApiPath, fixture, startMock } from "./mock_api.mjs";
+import { FULL_CONFIG, WWW, cfgApiPath, fixture, startMock } from "./mock_api.mjs";
 
 const ROOT = join(new URL(".", import.meta.url).pathname, "../../..");
 
@@ -164,7 +164,7 @@ test("the full configuration of the tests has each key of the parser (#221)", ()
 test("the source files work without a bundle (the ES modules of www/js/)", async () => {
     await open({ source: true });
     await page.locator("#tab-status").getByText(fixture("GET /api/status").devices[0].name).first().waitFor();
-    const modules = readdirSync(join(ROOT, "idf/components/gw_web/www/js")).filter((f) => f.endsWith(".js"));
+    const modules = readdirSync(join(WWW, "js")).filter((f) => f.endsWith(".js"));
     assert.deepEqual(mock.requests.filter((r) => r.path.startsWith("/js/")).map((r) => r.path.slice(4)).sort(),
                      modules.sort(), "the browser loads each module one time");
     await tab("config");

@@ -24,10 +24,10 @@ This guide changes the web UI page and examines the change in a browser, without
 
 ## 2. Show the page in a browser
 
-1. Start the mock of the REST API on port 8080:
+1. Start the mock of the REST API. It uses port 8080; add `-- <port>` for another port:
 
    ```bash
-   npm run serve --prefix idf/test/web -- 8080
+   npm run serve --prefix idf/test/web
    ```
 
 2. Open `http://127.0.0.1:8080/` in a browser.
@@ -53,7 +53,7 @@ To examine the bundle of the firmware, add `--bundle` after the port. Then a cha
    npm test --prefix idf/test/web
    ```
 
-ESLint also examines two rules of the modules: `core.js` imports nothing, and a module has no statement at the top level outside `init()`. For a new module, refer to the comment at the start of `www/js/main.js`.
+ESLint also examines two rules of the modules (refer to [Architecture](../reference/architecture.md#the-web-ui)). For a new module, refer to the comment at the start of `www/js/main.js`.
 
 ## 4. Make the page of the firmware
 
@@ -65,7 +65,7 @@ ESLint also examines two rules of the modules: `core.js` imports nothing, and a 
 
 2. Build the firmware, as in [Build and flash the firmware](build-the-firmware.md#build-the-firmware).
 
-A firmware build with Node.js makes its own page. A build without Node.js takes `build-webui/index.html`. The build stops when a source file changed after step 1.
+A firmware build without Node.js takes this page; refer to [Build configuration](../reference/build-configuration.md#two-ways-to-get-the-page-into-the-firmware). The build stops when a source file changed after step 1.
 
 ## Troubleshooting
 

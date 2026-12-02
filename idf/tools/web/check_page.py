@@ -19,12 +19,17 @@ def sha256(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def read_sources(listing):
+    """The list of inputs of build_page.mjs as {name: sha256}; the page has the name "page"."""
+    return dict(reversed(line.split("  ", 1)) for line in listing.read_text().splitlines())
+
+
 def problems(page, root):
     """The differences between the page, its list of inputs and the checkout; [] when none."""
     listing = page.with_name(page.name + ".sources")
     if not listing.is_file():
         return [f"{listing} is missing: make the page with build_page.mjs"]
-    want = dict(reversed(line.split("  ", 1)) for line in listing.read_text().splitlines())
+    want = read_sources(listing)
     out = []
     if want.pop("page", None) != sha256(page):
         out.append(f"{page} is not the page of its list of sources")
@@ -48,7 +53,8 @@ def main(argv):
         sys.exit(f"check_page.py: {page} is not the page of these sources (issue #311):\n  "
                  + "\n  ".join(found) + "\nMake the page again (npm run build --prefix idf/tools/web "
                  "writes build-webui/index.html), or build without it: remove GW_WEB_PAGE from the "
-                 "environment and run idf.py -U GW_WEB_PAGE reconfigure.")
+                 "environment and run idf.py -U GW_WEB_PAGE reconfigure; a build without Node.js "
+                 "takes build-webui/index.html when it is there.")
     if len(argv) == 4:
         shutil.copyfile(page, argv[3])
 

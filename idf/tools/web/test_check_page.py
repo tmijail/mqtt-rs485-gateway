@@ -30,8 +30,8 @@ class CheckPage(unittest.TestCase):
         subprocess.run(["node", str(HERE / "build_page.mjs"),
                         str(ROOT / WWW / "index.html"), str(cls.page)], check=True)
         cls.root = pathlib.Path(cls.tmp.name) / "repo"
-        for line in cls.page.with_name("index.html.sources").read_text().splitlines()[1:]:
-            name = line.split("  ", 1)[1]
+        cls.inputs = set(check_page.read_sources(cls.page.with_name("index.html.sources"))) - {"page"}
+        for name in cls.inputs:
             (cls.root / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, cls.root / name)
 
@@ -87,8 +87,7 @@ class CheckPage(unittest.TestCase):
         """The inputs of the page (the list of build_page.mjs) are in GW_WEB_SOURCES of the CMake
         build (they run the bundle or the check again) and in the cache key of webui-page.yml (a
         change misses the cache). The two sets of files are the same."""
-        listed = {line.split("  ", 1)[1] for line in
-                  self.page.with_name("index.html.sources").read_text().splitlines()[1:]}
+        listed = self.inputs
         cmake = (ROOT / "idf/components/gw_web/CMakeLists.txt").read_text()
         exclude = re.search(r'list\(FILTER GW_WEB_SOURCES EXCLUDE REGEX "([^"]+)"\)', cmake).group(1)
         append = re.search(r"list\(APPEND GW_WEB_SOURCES([^)]*)\)", cmake).group(1)
@@ -105,7 +104,6 @@ class CheckPage(unittest.TestCase):
             else:
                 in_key |= {str(f.relative_to(ROOT)) for f in ROOT.glob(pattern) if f.is_file()}
         self.assertEqual(listed - in_cmake, set(), "inputs of the page that GW_WEB_SOURCES does not have")
-        self.assertEqual(listed - in_key, set(), "inputs of the page that the cache key does not have")
         self.assertEqual(in_cmake ^ in_key, set(), "files in only one of GW_WEB_SOURCES and the cache key")
 
     def test_a_changed_page_or_no_list_is_refused(self):

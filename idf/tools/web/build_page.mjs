@@ -48,8 +48,6 @@ async function main() {
     } catch {
         fail(`Vite is not in ${nodeModules}. Install it with: npm ci --prefix ${dirname(nodeModules)} --ignore-scripts`);
     }
-    // the log of a build (CMake, the CI) is not a terminal: no colour codes in the errors of Vite
-    if (!process.stderr.isTTY) process.env.NO_COLOR = "1";
     const { build, createLogger } = await import(pathToFileURL(vite).href);
     // the error goes out one time, from the catch below, not also from the logger of Vite
     const logger = createLogger("warn");
@@ -71,6 +69,7 @@ async function main() {
             },
         });
     } catch (e) {
+        // the error text of Vite has colour codes also without a terminal: a log of CMake or the CI
         // eslint-disable-next-line no-control-regex
         fail(`Vite: ${e.message.replace(/\x1b\[[0-9;]*m/g, "")}`);
     }

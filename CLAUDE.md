@@ -177,17 +177,14 @@ python3 idf/tools/e2e/test_harness.py
 git ls-files -z '*.sh' | xargs -0 ~/e2e/bin/shellcheck  # all shell scripts
 ~/e2e/bin/actionlint -shellcheck ~/e2e/bin/shellcheck   # .github/workflows (and shellcheck on each run: script)
 ~/e2e/bin/zizmor --offline .github/workflows            # workflow security (actions pinned to a commit hash)
-npm ci --prefix idf/tools/lint && idf/tools/lint/node_modules/.bin/eslint --config idf/tools/lint/eslint.config.mjs idf/components/gw_web/www/ idf/tools/web/ docs/flash/
+npm ci --prefix idf/tools/lint && npm run lint --prefix idf/tools/lint   # the paths are in its package.json
 node --test idf/test/web/test_ip4norm.mjs             # the IPv4 normalization of the web UI (#226; CI job host-tests)
 node --test idf/test/web/test_flash_tool.mjs          # the logic of the install tool of the site, docs/flash/ (#219; CI job host-tests)
 # Browser tests of the web UI (#310; CI job webui): Chromium with Playwright (pinned in idf/test/web/package-lock.json)
 # against the mock REST API of idf/test/web/mock_api.mjs. The mock runs build-host/cfg_api (the validation and the export
 # of gw_core); the E2E scenario web compares fixtures/api.json with the firmware. GW_HOST_BUILD=<dir>, GW_CHROMIUM=<exe>
 # The mock serves the bundle of the page (#311, Vite of idf/tools/web); GW_WEBUI_PAGE=<file> serves another page.
-# Work on the web UI without a firmware build (docs/how-to/work-on-the-web-ui.md): npm run serve --prefix idf/test/web
-# (the source files at http://127.0.0.1:8080/, reload after a change), npm test --prefix idf/test/web,
-# npm run lint --prefix idf/tools/lint, npm run build --prefix idf/tools/web (build-webui/index.html, which a build
-# without Node.js takes). ESLint refuses top-level code outside init() and an import in core.js
+# Work on the web UI without a firmware build: npm run serve --prefix idf/test/web (docs/how-to/work-on-the-web-ui.md)
 npm ci --prefix idf/test/web && npm ci --prefix idf/tools/web --ignore-scripts && idf/test/web/node_modules/.bin/playwright install chromium
 node --test idf/test/web/test_webui.mjs
 
