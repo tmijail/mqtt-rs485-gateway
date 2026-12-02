@@ -423,7 +423,7 @@ jobs:
     container:
       # Issue #253: the E2E image (idf/tools/e2e/Dockerfile, e2e-image.yml): the IDF image above plus
       # mosquitto, libslirp0, QEMU and the venv of the harness, so the job installs nothing
-      image: ghcr.io/tmijail/gw-e2e@sha256:a0411aa163a8a34a68748421204022d06ba39fa3639262d703c70ed0f95500b8
+      image: ghcr.io/tmijail/gw-e2e@sha256:5cd1dbb9c8009b055420e6c59cd7eead84ed0ad83cec53ce581201f014d319e4
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -530,7 +530,7 @@ jobs:
     container:
       # Issue #253: the E2E image (idf/tools/e2e/Dockerfile, e2e-image.yml): the IDF image above plus
       # mosquitto, libslirp0, QEMU and the venv of the harness, so the job installs nothing
-      image: ghcr.io/tmijail/gw-e2e@sha256:a0411aa163a8a34a68748421204022d06ba39fa3639262d703c70ed0f95500b8
+      image: ghcr.io/tmijail/gw-e2e@sha256:5cd1dbb9c8009b055420e6c59cd7eead84ed0ad83cec53ce581201f014d319e4
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
