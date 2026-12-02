@@ -76,18 +76,20 @@ Use this procedure on a computer with ESP-IDF and without Node.js, for example i
    npm ci --prefix idf/tools/web --ignore-scripts
    ```
 
-3. Make the page and its list of sources:
+3. Make the page and its list of inputs in `build-webui/` of the repository:
 
    ```bash
-   node idf/tools/web/build_page.mjs idf/components/gw_web/www/index.html /tmp/webui/index.html
+   npm run build --prefix idf/tools/web
    ```
 
-4. Copy `index.html` and `index.html.sources` to the computer with ESP-IDF. Keep the two files in the same folder.
-5. Build the firmware with the absolute path of the page:
+4. If the computer with ESP-IDF is a different computer, copy the folder `build-webui/` to the root folder of its clone.
+5. Build the firmware:
 
    ```bash
-   GW_WEB_PAGE=/tmp/webui/index.html idf.py set-target esp32s3 build
+   idf.py set-target esp32s3 build
    ```
+
+Without Node.js, the build takes `build-webui/index.html`. A page in another folder needs its absolute path in `GW_WEB_PAGE`, for example `GW_WEB_PAGE=/tmp/webui/index.html idf.py build`.
 
 The build stops when a source file of the web UI changed after step 3. Then do steps 3 to 5 again. The reason for the check is in [Build configuration](../reference/build-configuration.md#two-ways-to-get-the-page-into-the-firmware).
 

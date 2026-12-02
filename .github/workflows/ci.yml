@@ -80,7 +80,7 @@ jobs:
       - name: ESLint on the scripts of the web UI (issue #229) and of the install tool (issue #219)
         run: |
           npm ci --prefix idf/tools/lint --no-audit --no-fund
-          idf/tools/lint/node_modules/.bin/eslint --config idf/tools/lint/eslint.config.mjs idf/components/gw_web/www/ docs/flash/
+          idf/tools/lint/node_modules/.bin/eslint --config idf/tools/lint/eslint.config.mjs idf/components/gw_web/www/ idf/tools/web/ docs/flash/
       - name: Unit test of the IPv4 normalization of the web UI (issue #226)
         run: node --test idf/test/web/test_ip4norm.mjs
       - name: Unit test of the install tool of the documentation site (issue #219)

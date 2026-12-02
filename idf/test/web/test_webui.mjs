@@ -15,7 +15,7 @@ import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
@@ -157,6 +157,18 @@ test("the full configuration of the tests has each key of the parser (#221)", ()
     const r = JSON.parse(out);
     assert.deepEqual(r.missing, [], "keys that the parser accepts and fixtures/config-full.json does not have");
     assert.deepEqual(r.maps, ["devices[].params"], "the objects with free keys");
+});
+
+// #311: the source files without a bundle (mock_api.mjs --serve, docs/how-to/work-on-the-web-ui.md):
+// the browser loads each ES module of www/js/, and the page works as the bundle does
+test("the source files work without a bundle (the ES modules of www/js/)", async () => {
+    await open({ source: true });
+    await page.locator("#tab-status").getByText(fixture("GET /api/status").devices[0].name).first().waitFor();
+    const modules = readdirSync(join(ROOT, "idf/components/gw_web/www/js")).filter((f) => f.endsWith(".js"));
+    assert.deepEqual(mock.requests.filter((r) => r.path.startsWith("/js/")).map((r) => r.path.slice(4)).sort(),
+                     modules.sort(), "the browser loads each module one time");
+    await tab("config");
+    assert.equal(await page.inputValue('[data-p="mqtt.host"]'), JSON.parse(readFileSync(FULL_CONFIG, "utf8")).mqtt.host);
 });
 
 test("the three tabs: Status, Configuration and JSON", async () => {

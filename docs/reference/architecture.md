@@ -131,6 +131,7 @@ The rules of the modules:
 
 - `core.js` imports nothing. The other modules change `cfg`, `tab` and `pfx` only with `setCfg()`, `setTab()` and `setPfx()`, because a module cannot assign an imported binding.
 - A module puts its listeners in its `init()`. `main.js` calls the `init()` functions in the sequence of the page before #311. Thus two listeners of the same event on the same element run in the same sequence as before.
+- ESLint refuses a statement at the top level of a module other than `main.js`, and an import in `core.js` (`idf/tools/lint/eslint.config.mjs`). The other rules have no automatic check.
 - At evaluation time, a top-level value of a module reads only `core.js`. The other values come from functions at run time. In a cycle of imports, a value of another module can be not yet set.
 - The bundle has no global names. A browser test examines the page through the DOM, not through a variable of the script.
 - Each value in HTML goes through `esc()`, as before the modules (#308).

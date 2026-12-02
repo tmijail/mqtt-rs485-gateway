@@ -1,6 +1,9 @@
 // Issue #311: the entry point of the web UI. idf/tools/web/build_page.mjs bundles it with the
 // other modules into one inline script of index.html. The init() of each module wires its
 // elements; the calls keep the order of the listeners of the page before the modules.
+// A new module: export its init() and call it below, after the init() of each module whose
+// listeners must run first on the same element (listeners run in the order of registration).
+// ESLint refuses code at the top level of a module other than main.js (eslint.config.mjs).
 import { init as initHelp } from "./help.js";
 import { init as initCards } from "./cards.js";
 import { init as initTags } from "./tags.js";

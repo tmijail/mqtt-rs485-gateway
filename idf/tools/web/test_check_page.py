@@ -6,6 +6,7 @@ one file of a copy of the inputs, and check_page.py must refuse the page.
 
     python3 idf/tools/web/test_check_page.py"""
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -81,6 +82,31 @@ class CheckPage(unittest.TestCase):
         f = self.repo / "idf/tools/web/package-lock.json"
         f.write_text(f.read_text() + " ")
         self.refused("package-lock.json: changed after the build of the page")
+
+    def test_the_three_lists_of_inputs_agree(self):
+        """The inputs of the page (the list of build_page.mjs) are in GW_WEB_SOURCES of the CMake
+        build (they run the bundle or the check again) and in the cache key of webui-page.yml (a
+        change misses the cache). The two sets of files are the same."""
+        listed = {line.split("  ", 1)[1] for line in
+                  self.page.with_name("index.html.sources").read_text().splitlines()[1:]}
+        cmake = (ROOT / "idf/components/gw_web/CMakeLists.txt").read_text()
+        exclude = re.search(r'list\(FILTER GW_WEB_SOURCES EXCLUDE REGEX "([^"]+)"\)', cmake).group(1)
+        append = re.search(r"list\(APPEND GW_WEB_SOURCES([^)]*)\)", cmake).group(1)
+        www = ROOT / WWW
+        in_cmake = {str(f.relative_to(ROOT)) for f in www.rglob("*")
+                    if f.is_file() and not re.search(exclude.replace("\\\\", "\\"), "/" + str(f))}
+        in_cmake |= {f"idf/tools/web/{n}" for n in re.findall(r"\$\{GW_WEB_TOOLS\}/([\w.-]+)", append)}
+        key = re.search(r"hashFiles\(([^)]*)\)", (ROOT / ".github/workflows/webui-page.yml").read_text())
+        in_key = set()
+        for pattern in re.findall(r"'([^']+)'", key.group(1)):
+            if pattern.endswith("/**"):
+                in_key |= {str(f.relative_to(ROOT)) for d in ROOT.glob(pattern[:-3])
+                           for f in d.rglob("*") if f.is_file()}
+            else:
+                in_key |= {str(f.relative_to(ROOT)) for f in ROOT.glob(pattern) if f.is_file()}
+        self.assertEqual(listed - in_cmake, set(), "inputs of the page that GW_WEB_SOURCES does not have")
+        self.assertEqual(listed - in_key, set(), "inputs of the page that the cache key does not have")
+        self.assertEqual(in_cmake ^ in_key, set(), "files in only one of GW_WEB_SOURCES and the cache key")
 
     def test_a_changed_page_or_no_list_is_refused(self):
         self.pg.write_bytes(self.pg.read_bytes() + b" ")

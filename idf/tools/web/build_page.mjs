@@ -42,13 +42,25 @@ async function main() {
     if (at < 0 || html.indexOf(TAG, at + 1) >= 0) fail(`${page} must have exactly one ${TAG}`);
 
     const nodeModules = resolve(deps ?? resolve(dirname(fileURLToPath(import.meta.url)), "node_modules"));
-    const { build } = await import(pathToFileURL(createRequire(resolve(nodeModules, "../package.json")).resolve("vite")).href);
+    let vite;
+    try {
+        vite = createRequire(resolve(nodeModules, "../package.json")).resolve("vite");
+    } catch {
+        fail(`Vite is not in ${nodeModules}. Install it with: npm ci --prefix ${dirname(nodeModules)} --ignore-scripts`);
+    }
+    // the log of a build (CMake, the CI) is not a terminal: no colour codes in the errors of Vite
+    if (!process.stderr.isTTY) process.env.NO_COLOR = "1";
+    const { build, createLogger } = await import(pathToFileURL(vite).href);
+    // the error goes out one time, from the catch below, not also from the logger of Vite
+    const logger = createLogger("warn");
+    logger.error = () => {};
     let result;
     try {
         result = await build({
             configFile: false,
             root: dirname(resolve(page)),
             logLevel: "warn",
+            customLogger: logger,
             build: {
                 write: false,
                 target: "es2022",        // the ecmaVersion of ESLint
@@ -59,7 +71,8 @@ async function main() {
             },
         });
     } catch (e) {
-        fail(`vite: ${e.message}`);
+        // eslint-disable-next-line no-control-regex
+        fail(`Vite: ${e.message.replace(/\x1b\[[0-9;]*m/g, "")}`);
     }
     const files = (Array.isArray(result) ? result : [result]).flatMap((r) => r.output);
     const chunks = files.filter((f) => f.type === "chunk");

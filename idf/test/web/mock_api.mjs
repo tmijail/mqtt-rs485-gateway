@@ -13,7 +13,8 @@ import { createServer } from "node:http";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, normalize } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const ROOT = join(HERE, "../../..");
@@ -93,6 +94,9 @@ export function fixture(route) {
  * default fixtures/config-full.json), @p opts.secrets: the stored secrets that are set (default
  * mqtt, wifi and web). Returns {url, requests, state, answer(route, body), close()}: requests is
  * the log of each request ({method, path, body}); answer() replaces the answer of a route.
+ * @p opts.source: serve the source files of www/ (index.html and js/*.js, read again at each
+ * request), not the bundle: the browser loads the ES modules (#311, --serve below).
+ * @p opts.port: the port (default a free port).
  */
 export async function startMock(opts = {}) {
     const dir = mkdtempSync(join(tmpdir(), "gw-webui-"));
@@ -116,7 +120,8 @@ export async function startMock(opts = {}) {
             throw e;
         }
     };
-    const page = readFileSync(pagePath());
+    const page = opts.source ? null : readFileSync(pagePath());
+    const WWW = join(ROOT, "idf/components/gw_web/www");
     const server = createServer((req, res) => {
         const chunks = [];
         req.on("data", (c) => chunks.push(c));
@@ -134,7 +139,11 @@ export async function startMock(opts = {}) {
                 return send(403, { ok: false, error: "missing X-Requested-With" });
             }
             const route = `${req.method} ${url.pathname}`;
-            if (route === "GET /") return send(200, page, "text/html; charset=utf-8");
+            if (route === "GET /") return send(200, page ?? readFileSync(SOURCE), "text/html; charset=utf-8");
+            if (opts.source && req.method === "GET" && /^\/js\/[\w-]+\.js$/.test(url.pathname)) {
+                const f = normalize(join(WWW, url.pathname));
+                return send(200, readFileSync(f), "text/javascript; charset=utf-8");
+            }
             if (route === "GET /favicon.ico") return send(204, "");
             if (route === "GET /api/config") {
                 const out = run("export", state.config);
@@ -168,7 +177,7 @@ export async function startMock(opts = {}) {
             return send(404, { ok: false, error: `the mock has no ${route}` });
         });
     });
-    await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+    await new Promise((ok) => server.listen(opts.port ?? 0, "127.0.0.1", ok));
     const { port } = server.address();
     return {
         url: `http://127.0.0.1:${port}/`,
@@ -183,4 +192,22 @@ export async function startMock(opts = {}) {
             rmSync(dir, { recursive: true, force: true });
         },
     };
+}
+
+/*
+ * Issue #311: the mock as a server for the work on the web UI (docs/how-to/work-on-the-web-ui.md):
+ *   node idf/test/web/mock_api.mjs --serve [port]            the source files, no bundle
+ *   node idf/test/web/mock_api.mjs --serve [port] --bundle   the page of the firmware (Vite)
+ * A change of a module shows after a reload of the browser. Stop it with Ctrl+C.
+ */
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+    const args = process.argv.slice(2);
+    if (args[0] !== "--serve") {
+        console.error("usage: node mock_api.mjs --serve [port] [--bundle]");
+        process.exit(2);
+    }
+    const port = Number(args.find((a) => /^\d+$/.test(a)) ?? 8080);
+    const bundle = args.includes("--bundle");
+    const m = await startMock({ port, source: !bundle });
+    console.log(`The mock of the REST API serves the web UI (${bundle ? "the bundle" : "the source files"}) at ${m.url}`);
 }

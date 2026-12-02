@@ -54,15 +54,15 @@ docker run --rm -v "${PWD}:/src:ro" -v gw-e2e:/work gw-e2e bash -c "git config -
 
 ## 3. Make the web UI page
 
-The image has no Node.js. A container of the official Node.js image makes the web UI page with Vite (#311). The firmware builds of the next steps take the page from `GW_WEB_PAGE`.
+The image has no Node.js. A container of the official Node.js image makes the web UI page with Vite (#311), in `build-webui/` of the clone. The firmware builds of the next steps take this page.
 
 1. Make the page and its list of sources in the volume. The container downloads Vite from the npm registry:
 
    ```powershell
-   docker run --rm -v gw-e2e:/work -w /work/repo node:22.23.5-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb sh -c "npm ci --prefix idf/tools/web --ignore-scripts && node idf/tools/web/build_page.mjs idf/components/gw_web/www/index.html /work/webui/index.html"
+   docker run --rm -v gw-e2e:/work -w /work/repo node:22.23.5-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb sh -c "npm ci --prefix idf/tools/web --ignore-scripts && npm run build --prefix idf/tools/web"
    ```
 
-Do this step again after each update of the clone. When a source file of the web UI changed, the build stops with `GW_WEB_PAGE is not the page of these sources`. The reason for this check is in [Build configuration](../reference/build-configuration.md#two-ways-to-get-the-page-into-the-firmware).
+Do this step again after each update of the clone. When a source file of the web UI changed, the build stops with `… is not the page of these sources`. The reason for this check is in [Build configuration](../reference/build-configuration.md#two-ways-to-get-the-page-into-the-firmware).
 
 ## 4. Run the full E2E tests
 
@@ -71,19 +71,19 @@ Each command builds the QEMU images of one variant in the volume and runs the sc
 1. Run the octal PSRAM variant (the configuration of the board, most of the scenarios):
 
    ```powershell
-   docker run --rm --privileged -v gw-e2e:/work -w /work/repo/idf -e GW_WEB_PAGE=/work/webui/index.html -e E2E_WORKDIR=/work/run-psram -e E2E_PSRAM=1 gw-e2e tools/e2e/run_e2e.sh
+   docker run --rm --privileged -v gw-e2e:/work -w /work/repo/idf -e E2E_WORKDIR=/work/run-psram -e E2E_PSRAM=1 gw-e2e tools/e2e/run_e2e.sh
    ```
 
 2. Run the default variant (no PSRAM, only the three OTA trial scenarios):
 
    ```powershell
-   docker run --rm --privileged -v gw-e2e:/work -w /work/repo/idf -e GW_WEB_PAGE=/work/webui/index.html -e E2E_WORKDIR=/work/run-default gw-e2e tools/e2e/run_e2e.sh
+   docker run --rm --privileged -v gw-e2e:/work -w /work/repo/idf -e E2E_WORKDIR=/work/run-default gw-e2e tools/e2e/run_e2e.sh
    ```
 
 3. Run the secure variant (only the scenarios of the NVS encryption and of the signed OTA images):
 
    ```powershell
-   docker run --rm --privileged -v gw-e2e:/work -w /work/repo/idf -e GW_WEB_PAGE=/work/webui/index.html -e E2E_WORKDIR=/work/run-secure -e E2E_SECURE=1 gw-e2e tools/e2e/run_e2e.sh
+   docker run --rm --privileged -v gw-e2e:/work -w /work/repo/idf -e E2E_WORKDIR=/work/run-secure -e E2E_SECURE=1 gw-e2e tools/e2e/run_e2e.sh
    ```
 
 The last line of the output gives the result: `N/N checks passed` when all checks pass. To run only some scenarios, add `--only` at the end, for example `tools/e2e/run_e2e.sh --only ota,https`. `--only` selects the scenarios in each variant.
@@ -95,19 +95,19 @@ The last line of the output gives the result: `N/N checks passed` when all check
 1. Run the groups of the PSRAM variant. Set `PARALLEL` to 5 only when the Docker VM has 10 CPUs or more. Otherwise, set it to the number of CPUs divided by 2.
 
    ```powershell
-   docker run --rm --privileged -v gw-e2e:/work -w /work/repo/idf -e GW_WEB_PAGE=/work/webui/index.html -e PARALLEL=5 -e E2E_PSRAM=1 gw-e2e tools/e2e/run_ci_groups.sh /work/groups
+   docker run --rm --privileged -v gw-e2e:/work -w /work/repo/idf -e PARALLEL=5 -e E2E_PSRAM=1 gw-e2e tools/e2e/run_ci_groups.sh /work/groups
    ```
 
 2. Run the group of the default variant:
 
    ```powershell
-   docker run --rm --privileged -v gw-e2e:/work -w /work/repo/idf -e GW_WEB_PAGE=/work/webui/index.html gw-e2e tools/e2e/run_ci_groups.sh /work/groups
+   docker run --rm --privileged -v gw-e2e:/work -w /work/repo/idf gw-e2e tools/e2e/run_ci_groups.sh /work/groups
    ```
 
 3. Run the groups of the secure variant:
 
    ```powershell
-   docker run --rm --privileged -v gw-e2e:/work -w /work/repo/idf -e GW_WEB_PAGE=/work/webui/index.html -e PARALLEL=2 -e E2E_SECURE=1 gw-e2e tools/e2e/run_ci_groups.sh /work/groups
+   docker run --rm --privileged -v gw-e2e:/work -w /work/repo/idf -e PARALLEL=2 -e E2E_SECURE=1 gw-e2e tools/e2e/run_ci_groups.sh /work/groups
    ```
 
 The output ends with the summary table of the CI. A change is done only when the three variants pass (refer to [Tests](../reference/tests.md#the-test-levels)).

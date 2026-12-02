@@ -247,7 +247,7 @@ The `host-tests` job runs the linters (#229). Each linter uses only rules that f
 | shellcheck | Each `*.sh` file of the repository | — |
 | actionlint | `.github/workflows`, with shellcheck on each `run:` script | — |
 | zizmor | The security of the workflows, with `--offline` | Each action is pinned to a full commit hash. `actions/checkout` has `persist-credentials: false` |
-| ESLint | The ES modules of the web UI in `www/js/` (#311), the inline `<script>` of `claim.html` and `portal.html`, and the modules of the install tool in `docs/flash/` (not `docs/flash/vendor/`) | `idf/tools/lint/eslint.config.mjs`: `eslint:recommended` with the type "problem", `no-redeclare`, `no-global-assign`. Needs Node.js 20.19 or later |
+| ESLint | The ES modules of the web UI in `www/js/` (#311), the inline `<script>` of `claim.html` and `portal.html`, the bundler in `idf/tools/web/`, and the modules of the install tool in `docs/flash/` (not `docs/flash/vendor/`) | `idf/tools/lint/eslint.config.mjs`: `eslint:recommended` with the type "problem", `no-redeclare`, `no-global-assign`. In `www/js/`, also two rules of the modules: no statement at the top level outside `main.js`, and no import in `core.js` (`no-restricted-syntax`). Needs Node.js 20.19 or later |
 
 - The versions are pinned. ruff is in `idf/tools/e2e/requirements.txt`. shellcheck, actionlint and zizmor are in `idf/tools/lint/requirements.txt`, as Python wheels with the binary. ESLint is in `idf/tools/lint/package-lock.json`.
 - Each `zip()` has a `strict=` argument (B905). Use `strict=False` only for an intended truncation.
@@ -334,7 +334,9 @@ The test imports `ip4.js` with a stub of the browser class `Event`. The module i
 
 `idf/test/web/test_webui.mjs` opens the web UI page in Chromium with Playwright, and runs with `node --test` (#310). The page is the page of the firmware build before gzip: the mock bundles `index.html` and its modules with `idf/tools/web/build_page.mjs`, one time for each run (#311). `GW_WEBUI_PAGE=<file>` gives another page, for example the artifact `webui-page` in the CI. Playwright is pinned in `idf/test/web/package-lock.json`, and Vite in `idf/tools/web/package-lock.json`.
 
-`idf/tools/web/test_check_page.py` makes the page with `build_page.mjs`, and makes sure that `check_page.py` accepts it with its list of inputs. Then it changes a module, adds a module with its import, removes a module, changes the lock file and changes the page. `check_page.py` must refuse each one.
+`idf/tools/web/test_check_page.py` makes the page with `build_page.mjs`, and makes sure that `check_page.py` accepts it with its list of inputs. Then it changes a module, adds a module with its import, removes a module, changes the lock file and changes the page. `check_page.py` must refuse each one. A last test makes sure that the three lists of the inputs agree: the list of `build_page.mjs`, `GW_WEB_SOURCES` of the CMake build and the cache key of `webui-page.yml`.
+
+The test "the source files work without a bundle" of the browser tests opens the source files of `www/` as `mock_api.mjs --serve` sends them. The browser must load each module, and the page must show the configuration. Refer to [Work on the web UI](../how-to/work-on-the-web-ui.md).
 
 The tests run at the same time (#321). Each test has its own browser context, its own page and its own mock of the REST API on a free port. Only the Chromium process is shared. Thus a test does not depend on the order of the tests or on the state of another test.
 

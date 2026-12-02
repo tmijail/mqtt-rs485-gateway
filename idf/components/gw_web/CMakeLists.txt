@@ -10,6 +10,8 @@ idf_component_register(SRCS "gw_web.c" "gw_mdns.c" "gw_webcert.c" "gw_webtls.c"
 #    build_page.mjs made before, with its list of inputs <page>.sources. The CI job webui-page
 #    makes it once for each set of sources. check_page.py refuses it when an input differs, and
 #    the build needs no Node.js;
+#  - without GW_WEB_PAGE and without Node.js: build-webui/index.html of the repository, when it
+#    is there (npm run build --prefix idf/tools/web writes it; the Docker procedures use it);
 #  - else the build installs Vite with npm ci into its own build folder and bundles the page. It
 #    needs Node.js 20.19 or later and npm (docs/how-to/build-the-firmware.md).
 # No bundle is in git. Issue #309: the image holds the page compressed with gzip, and the server
@@ -26,6 +28,12 @@ idf_build_get_property(python PYTHON)
 if(NOT GW_WEB_PAGE)
     set(GW_WEB_PAGE "$ENV{GW_WEB_PAGE}")
 endif()
+find_program(GW_NODE node)
+find_program(GW_NPM npm)
+get_filename_component(GW_WEB_DEFAULT_PAGE "${CMAKE_CURRENT_LIST_DIR}/../../../build-webui/index.html" ABSOLUTE)
+if(NOT GW_WEB_PAGE AND (NOT GW_NODE OR NOT GW_NPM) AND EXISTS "${GW_WEB_DEFAULT_PAGE}")
+    set(GW_WEB_PAGE "${GW_WEB_DEFAULT_PAGE}")
+endif()
 if(GW_WEB_PAGE)
     if(NOT IS_ABSOLUTE "${GW_WEB_PAGE}")
         message(FATAL_ERROR "gw_web: GW_WEB_PAGE=${GW_WEB_PAGE} must be an absolute path (issue #311)")
@@ -39,12 +47,10 @@ if(GW_WEB_PAGE)
                        COMMENT "Checking the prebuilt web UI page (GW_WEB_PAGE) against its sources"
                        VERBATIM)
 else()
-    find_program(GW_NODE node)
-    find_program(GW_NPM npm)
     if(NOT GW_NODE OR NOT GW_NPM)
         message(FATAL_ERROR "gw_web: the build of the web UI needs Node.js 20.19 or later and npm, "
-                            "or a page in GW_WEB_PAGE (issue #311). Refer to "
-                            "docs/how-to/build-the-firmware.md.")
+                            "or a page in GW_WEB_PAGE or ${GW_WEB_DEFAULT_PAGE} (issue #311). "
+                            "Refer to docs/how-to/build-the-firmware.md.")
     endif()
     execute_process(COMMAND "${GW_NODE}" --version OUTPUT_VARIABLE GW_NODE_VERSION
                     OUTPUT_STRIP_TRAILING_WHITESPACE)

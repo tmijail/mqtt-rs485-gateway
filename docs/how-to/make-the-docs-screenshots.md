@@ -34,7 +34,7 @@ The web UI asks the browser for the font of the system (`system-ui`). The image 
 2. Run the script. It builds the QEMU images of the PSRAM variant, and then it makes each shot:
 
    ```powershell
-   docker run --rm --privileged -v gw-e2e:/work -v "${PWD}\docs\images:/out" -w /work/repo/idf -e DOCS_WORKDIR=/work/docs -e GW_WEB_PAGE=/work/webui/index.html gw-docs tools/docs/make_shots.sh --out /out
+   docker run --rm --privileged -v gw-e2e:/work -v "${PWD}\docs\images:/out" -w /work/repo/idf -e DOCS_WORKDIR=/work/docs gw-docs tools/docs/make_shots.sh --out /out
    ```
 
 The script writes the images directly into `docs/images` in Windows. It writes an image only when its pixels changed. The last line gives the number of shots and the time.

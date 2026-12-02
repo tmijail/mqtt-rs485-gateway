@@ -112,7 +112,7 @@ Correct a real error in the code. When the code can be clearer for the analyzer,
    git ls-files -z '*.sh' | xargs -0 ~/e2e/bin/shellcheck
    ~/e2e/bin/actionlint -shellcheck ~/e2e/bin/shellcheck
    ~/e2e/bin/zizmor --offline .github/workflows
-   npm ci --prefix idf/tools/lint && idf/tools/lint/node_modules/.bin/eslint --config idf/tools/lint/eslint.config.mjs idf/components/gw_web/www/ docs/flash/
+   npm ci --prefix idf/tools/lint && idf/tools/lint/node_modules/.bin/eslint --config idf/tools/lint/eslint.config.mjs idf/components/gw_web/www/ idf/tools/web/ docs/flash/
    ```
 
 5. Run the unit tests of the web UI (#226) and of the install tool of the documentation site (#219). All tests must pass:
@@ -131,7 +131,7 @@ ESLint needs Node.js 20.19 or later. For a false positive, add `# noqa: <rule>` 
 
 ## Run the browser tests of the web UI
 
-The browser tests open the web UI in Chromium against a mock of the REST API (#310). For what the tests examine, refer to [Browser tests of the web UI](../reference/tests.md#browser-tests-of-the-web-ui). The tests need Node.js 20 or later.
+The browser tests open the web UI in Chromium against a mock of the REST API (#310). To show a change in a browser without a test, refer to [Work on the web UI](work-on-the-web-ui.md). For what the tests examine, refer to [Browser tests of the web UI](../reference/tests.md#browser-tests-of-the-web-ui). The tests need Node.js 20 or later.
 
 1. Build the host tests. The mock runs `build-host/cfg_api`:
 

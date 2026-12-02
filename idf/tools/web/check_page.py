@@ -45,8 +45,10 @@ def main(argv):
         sys.exit(f"check_page.py: GW_WEB_PAGE={page} is not a file")
     found = problems(page, root)
     if found:
-        sys.exit("check_page.py: GW_WEB_PAGE is not the page of these sources (issue #311). Build "
-                 "the page again, or build without GW_WEB_PAGE:\n  " + "\n  ".join(found))
+        sys.exit(f"check_page.py: {page} is not the page of these sources (issue #311):\n  "
+                 + "\n  ".join(found) + "\nMake the page again (npm run build --prefix idf/tools/web "
+                 "writes build-webui/index.html), or build without it: remove GW_WEB_PAGE from the "
+                 "environment and run idf.py -U GW_WEB_PAGE reconfigure.")
     if len(argv) == 4:
         shutil.copyfile(page, argv[3])
 
