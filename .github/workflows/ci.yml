@@ -81,15 +81,25 @@ jobs:
         run: node --test idf/test/web/test_ip4norm.mjs
       - name: Unit test of the install tool of the documentation site (issue #219)
         run: node --test idf/test/web/test_flash_tool.mjs
+      - name: Self-test of check_page.py, the check of a prebuilt web UI page (issue #311)
+        run: |
+          npm ci --prefix idf/tools/web --ignore-scripts --no-audit --no-fund
+          python3 idf/tools/web/test_check_page.py
+
+  # Issue #311: the web UI page (webui-page.yml): Vite on the runner, once for each run and with a
+  # cache by its sources. The jobs that build the firmware and the browser tests use its artifact.
+  webui-page:
+    # "./": actionlint 1.7.12 refuses the "$/" form that the zizmor audit self-repository asks for
+    uses: ./.github/workflows/webui-page.yml  # zizmor: ignore[self-repository]
 
   # Issue #310: the browser tests of the web UI, in a job of their own that runs at the same time
   # as host-tests. Chromium with Playwright (pinned in idf/test/web/package-lock.json) opens the
-  # page of the firmware build before gzip (#311: www/index.html and its modules, bundled by
-  # idf/tools/web/build_page.mjs) against the mock REST API of idf/test/web/mock_api.mjs, which
+  # page of the firmware build before gzip (#311: the artifact of the job webui-page) against the mock REST API of idf/test/web/mock_api.mjs, which
   # runs cfg_api (the validation and the export of gw_core). actions/cache keeps the browser of Playwright, with a
   # key from the lock file; the install then gets only the system libraries.
   webui:
     name: Browser tests of the web UI (issue #310)
+    needs: webui-page
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -106,13 +116,17 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('idf/test/web/package-lock.json') }}
-      - name: Install Playwright, Chromium and esbuild (the mock serves the bundle of the page, #311)
+      - name: Install Playwright and Chromium
         run: |
           npm ci --prefix idf/test/web --no-audit --no-fund
-          npm ci --prefix idf/tools/web --no-audit --no-fund --ignore-scripts
           idf/test/web/node_modules/.bin/playwright install --with-deps chromium
+      # Issue #311: the page of the firmware, from the job webui-page (GW_WEBUI_PAGE)
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: webui-page
+          path: /tmp/webui
       - name: Browser tests of the web UI with Playwright
-        run: GW_HOST_BUILD=build-host node --test idf/test/web/test_webui.mjs
+        run: GW_HOST_BUILD=build-host GW_WEBUI_PAGE=/tmp/webui/index.html node --test idf/test/web/test_webui.mjs
 
   # Issue #225: the same host tests and Sparkplug payloads with AddressSanitizer and
   # UndefinedBehaviorSanitizer (GW_SANITIZE=ON: -fsanitize=address,undefined
@@ -212,6 +226,7 @@ jobs:
 
   firmware:
     name: ESP32-S3 firmware build (QA-2)
+    needs: webui-page
     runs-on: ubuntu-24.04
     container:
       image: espressif/idf:v6.1@sha256:f81b6e077e6af93c312181cd7d4e7936cfbafc5c7f77cbacba8fdd34994f218a
@@ -223,6 +238,7 @@ jobs:
       CCACHE_DIR: /tmp/ccache
       CCACHE_COMPILERCHECK: content
       CCACHE_MAXSIZE: 400M
+      GW_WEB_PAGE: /tmp/webui/index.html   # issue #311: the artifact webui-page
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -233,10 +249,12 @@ jobs:
           path: /tmp/ccache
           key: ccache-firmware-f81b6e07-${{ github.sha }}
           restore-keys: ccache-firmware-f81b6e07-
-      # Issue #311: the build bundles the modules of the web UI with esbuild, thus it needs Node.js.
-      # The ESP-IDF image has none: install_node.sh installs the pinned version (SHA-256 checked)
-      - name: Install Node.js (the bundle of the web UI, issue #311)
-        run: idf/tools/e2e/install_node.sh
+      # Issue #311: the web UI page of the job webui-page (Vite, on the runner): the ESP-IDF image has
+      # no Node.js. GW_WEB_PAGE (env of the job) gives it to the build, and check_page.py examines it
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: webui-page
+          path: /tmp/webui
       - name: Build (0 warnings required)
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -290,6 +308,7 @@ jobs:
   # build. docs/reference/compiler-warnings-and-stack.md
   analyzer:
     name: GCC static analyzer of the own components (issue #230)
+    needs: webui-page
     runs-on: ubuntu-24.04
     container:
       image: espressif/idf:v6.1@sha256:f81b6e077e6af93c312181cd7d4e7936cfbafc5c7f77cbacba8fdd34994f218a
@@ -301,6 +320,7 @@ jobs:
       CCACHE_DIR: /tmp/ccache
       CCACHE_COMPILERCHECK: content
       CCACHE_MAXSIZE: 400M
+      GW_WEB_PAGE: /tmp/webui/index.html   # issue #311: the artifact webui-page
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -310,10 +330,12 @@ jobs:
           path: /tmp/ccache
           key: ccache-analyzer-f81b6e07-${{ github.sha }}
           restore-keys: ccache-analyzer-f81b6e07-
-      # Issue #311: the build bundles the modules of the web UI with esbuild, thus it needs Node.js.
-      # The ESP-IDF image has none: install_node.sh installs the pinned version (SHA-256 checked)
-      - name: Install Node.js (the bundle of the web UI, issue #311)
-        run: idf/tools/e2e/install_node.sh
+      # Issue #311: the web UI page of the job webui-page (Vite, on the runner): the ESP-IDF image has
+      # no Node.js. GW_WEB_PAGE (env of the job) gives it to the build, and check_page.py examines it
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: webui-page
+          path: /tmp/webui
       - name: Build with -fanalyzer (0 results required)
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -364,7 +386,7 @@ jobs:
 
   e2e-build:
     name: QEMU images for the E2E (${{ matrix.variant }})
-    needs: e2e-plan
+    needs: [e2e-plan, webui-page]
     runs-on: ubuntu-24.04
     container:
       image: espressif/idf:v6.1@sha256:f81b6e077e6af93c312181cd7d4e7936cfbafc5c7f77cbacba8fdd34994f218a
@@ -378,6 +400,7 @@ jobs:
       CCACHE_DIR: /tmp/ccache
       CCACHE_COMPILERCHECK: content
       CCACHE_MAXSIZE: 600M
+      GW_WEB_PAGE: /tmp/webui/index.html   # issue #311: the artifact webui-page
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -388,10 +411,12 @@ jobs:
           path: /tmp/ccache
           key: ccache-e2e-${{ matrix.variant }}-f81b6e07-${{ github.sha }}
           restore-keys: ccache-e2e-${{ matrix.variant }}-f81b6e07-
-      # Issue #311: the build bundles the modules of the web UI with esbuild, thus it needs Node.js.
-      # The ESP-IDF image has none: install_node.sh installs the pinned version (SHA-256 checked)
-      - name: Install Node.js (the bundle of the web UI, issue #311)
-        run: idf/tools/e2e/install_node.sh
+      # Issue #311: the web UI page of the job webui-page (Vite, on the runner): the ESP-IDF image has
+      # no Node.js. GW_WEB_PAGE (env of the job) gives it to the build, and check_page.py examines it
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: webui-page
+          path: /tmp/webui
       - name: Build the QEMU images
         env:
           E2E_PSRAM: ${{ matrix.psram }}
@@ -423,7 +448,7 @@ jobs:
     container:
       # Issue #253: the E2E image (idf/tools/e2e/Dockerfile, e2e-image.yml): the IDF image above plus
       # mosquitto, libslirp0, QEMU and the venv of the harness, so the job installs nothing
-      image: ghcr.io/tmijail/gw-e2e@sha256:5cd1dbb9c8009b055420e6c59cd7eead84ed0ad83cec53ce581201f014d319e4
+      image: ghcr.io/tmijail/gw-e2e@sha256:a0411aa163a8a34a68748421204022d06ba39fa3639262d703c70ed0f95500b8
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -509,6 +534,7 @@ jobs:
   # poisoning and no PSRAM the #80 memory margins are not met (docs/reference/e2e-harness.md#heap-poisoning).
   e2e-poison:
     name: QEMU OTA scenarios with heap poisoning, ${{ matrix.variant }} (issue #104)
+    needs: webui-page
     runs-on: ubuntu-24.04
     # FW-1 in the PSRAM variant (the board's configuration): its checks save the configuration,
     # and without PSRAM the poisoning leaves too little internal RAM for the validation of a save
@@ -530,7 +556,7 @@ jobs:
     container:
       # Issue #253: the E2E image (idf/tools/e2e/Dockerfile, e2e-image.yml): the IDF image above plus
       # mosquitto, libslirp0, QEMU and the venv of the harness, so the job installs nothing
-      image: ghcr.io/tmijail/gw-e2e@sha256:5cd1dbb9c8009b055420e6c59cd7eead84ed0ad83cec53ce581201f014d319e4
+      image: ghcr.io/tmijail/gw-e2e@sha256:a0411aa163a8a34a68748421204022d06ba39fa3639262d703c70ed0f95500b8
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -542,6 +568,7 @@ jobs:
       CCACHE_DIR: /tmp/ccache
       CCACHE_COMPILERCHECK: content
       CCACHE_MAXSIZE: 400M
+      GW_WEB_PAGE: /tmp/webui/index.html   # issue #311: the artifact webui-page
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -552,6 +579,12 @@ jobs:
           path: /tmp/ccache
           key: ccache-e2e-poison-${{ matrix.variant }}-f81b6e07-${{ github.sha }}
           restore-keys: ccache-e2e-poison-${{ matrix.variant }}-f81b6e07-
+      # Issue #311: the web UI page of the job webui-page (Vite, on the runner): the ESP-IDF image has
+      # no Node.js. GW_WEB_PAGE (env of the job) gives it to the build, and check_page.py examines it
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: webui-page
+          path: /tmp/webui
       - name: Run the OTA scenarios with heap poisoning
         env:
           E2E_PSRAM: ${{ matrix.psram }}

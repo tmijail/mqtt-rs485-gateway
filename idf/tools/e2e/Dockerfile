@@ -1,7 +1,6 @@
 # The E2E environment of the CI in one image: the pinned ESP-IDF v6.1 image of
 # .github/workflows/ci.yml plus what its e2e jobs install (mosquitto, libslirp0, QEMU for Xtensa
-# and the harness' Python packages), and the Node.js of the firmware build (issue #311: the build
-# bundles the modules of the web UI with esbuild). Build it from this directory:
+# and the harness' Python packages). Build it from this directory:
 #
 #   docker build -t gw-e2e idf/tools/e2e
 #
@@ -15,9 +14,6 @@ RUN apt-get -o Acquire::Retries=3 update -qq \
     && apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends mosquitto libslirp0 >/dev/null \
     && rm -rf /var/lib/apt/lists/*
 RUN python3 "$IDF_PATH/tools/idf_tools.py" install qemu-xtensa
-# Issue #311: the pinned Node.js (the same script as the CI jobs in the ESP-IDF image)
-COPY install_node.sh /opt/install_node.sh
-RUN /opt/install_node.sh && rm /opt/install_node.sh
 
 COPY requirements.txt /opt/e2e-requirements.txt
 RUN python3 -m venv /opt/e2e && /opt/e2e/bin/pip install -q -r /opt/e2e-requirements.txt

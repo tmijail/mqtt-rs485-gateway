@@ -332,7 +332,9 @@ The test reads `ip4.js`, takes the source of each function and runs it in a sepa
 
 ## Browser tests of the web UI
 
-`idf/test/web/test_webui.mjs` opens the web UI page in Chromium with Playwright, and runs with `node --test` (#310). The page is the page of the firmware build before gzip: the mock bundles `index.html` and its modules with `idf/tools/web/build_page.mjs`, one time for each run (#311). `GW_WEBUI_PAGE=<file>` gives another page, for example the page of a firmware build. Playwright is pinned in `idf/test/web/package-lock.json`, and esbuild in `idf/tools/web/package-lock.json`.
+`idf/test/web/test_webui.mjs` opens the web UI page in Chromium with Playwright, and runs with `node --test` (#310). The page is the page of the firmware build before gzip: the mock bundles `index.html` and its modules with `idf/tools/web/build_page.mjs`, one time for each run (#311). `GW_WEBUI_PAGE=<file>` gives another page, for example the artifact `webui-page` in the CI. Playwright is pinned in `idf/test/web/package-lock.json`, and Vite in `idf/tools/web/package-lock.json`.
+
+`idf/tools/web/test_check_page.py` makes the page with `build_page.mjs`, and makes sure that `check_page.py` accepts it. Thus the two scripts have the same rule for the source files. Then it changes a module, adds and removes a module, changes the lock file and changes the page: `check_page.py` must refuse each one.
 
 The tests run at the same time (#321). Each test has its own browser context, its own page and its own mock of the REST API on a free port. Only the Chromium process is shared. Thus a test does not depend on the order of the tests or on the state of another test.
 
@@ -404,12 +406,13 @@ The test does not use Web Serial, esptool-js or a board. For a check of the page
 
 `.github/workflows/ci.yml` runs on each push and pull request. The jobs `firmware`, `analyzer`, `e2e-build`, `e2e` and `e2e-poison` run in the `espressif/idf:v6.1` image, pinned by digest. The other jobs run directly on `ubuntu-24.04`.
 
-The firmware build needs Node.js for the bundle of the web UI (#311). The ESP-IDF image has no Node.js. Thus the jobs `firmware`, `analyzer` and `e2e-build`, the job `firmware` of `codeql.yml` and `release.yml` run `idf/tools/e2e/install_node.sh` before the build. The script installs one pinned version and examines its SHA-256. The E2E image has the same Node.js, from the same script.
+The ESP-IDF image and the E2E image have no Node.js (#311). The reusable workflow `webui-page.yml` makes the web UI page with Vite on the runner, one time for each run, and publishes the artifact `webui-page`. The jobs `firmware`, `analyzer`, `e2e-build`, `e2e-poison` and `webui`, the job `firmware` of `codeql.yml` and `release.yml` use it. A build job sets `GW_WEB_PAGE`, and `check_page.py` in the build refuses a page that does not agree with the sources (refer to [Build configuration](build-configuration.md#two-ways-to-get-the-page-into-the-firmware)).
 
 | Job | What it does |
 |---|---|
-| `host-tests` | Builds the host tests with `-O2` and runs them. Decodes the `spb_dump` payloads (`spb_decode.py --check`). Runs `test_spb_decode.py`, `test_harness.py`, `test_make_manifest.py`, `test_site_releases.py`, the linters, the unit test of the web UI and the unit test of the install tool |
-| `webui` | Builds `cfg_api` of the host tests. Installs Playwright, its Chromium and esbuild, and runs the browser tests of the web UI (#310). `actions/cache` keeps the browser, with a key from `idf/test/web/package-lock.json`. The job runs at the same time as the other jobs |
+| `host-tests` | Builds the host tests with `-O2` and runs them. Decodes the `spb_dump` payloads (`spb_decode.py --check`). Runs `test_spb_decode.py`, `test_harness.py`, `test_make_manifest.py`, `test_site_releases.py`, the linters, the unit test of the web UI, the unit test of the install tool and `test_check_page.py` (#311) |
+| `webui-page` | `webui-page.yml` (#311): makes the web UI page with Vite, or takes it from the cache. Runs `check_page.py` on it and publishes the artifact `webui-page` |
+| `webui` | Builds `cfg_api` of the host tests. Installs Playwright and its Chromium, and runs the browser tests of the web UI (#310) on the page of the artifact `webui-page`. `actions/cache` keeps the browser, with a key from `idf/test/web/package-lock.json`. The job runs at the same time as the other jobs |
 | `host-tests-sanitizers` | Builds the host tests with `-DGW_SANITIZE=ON` and runs them. Decodes the payloads of the sanitized `spb_dump` |
 | `fuzz` | Installs `clang-18` and `libclang-rt-18-dev`, builds `idf/test/fuzz` and runs each target for 60 s, 4 at a time (`run_fuzz.sh`). The start is the corpus of the weekly job (from `actions/cache`, read only) and the seeds. A finding stops the job, and the artifact `fuzz-findings` has the input and the logs. The job runs at the same time as the other jobs |
 | `clang-tidy` | Installs `clang-18` and `clang-tidy-18`. Makes sure that each `NOLINT` comment names its check and gives a reason. Configures the host build with clang and runs `run-clang-tidy-18` on `gw_core` and the host tests. A result stops the job |
@@ -479,5 +482,6 @@ Each group has its own job, and the groups run at the same time (#121, #135, #23
 - `CCACHE_COMPILERCHECK=content` is necessary. Each configuration writes a new `-specs` file into the build directory, so the default check (`mtime`) finds no entry.
 - ccache gives the compiler messages again at a hit. Thus the check for 0 warnings of the `firmware` job stays valid.
 - The C files of the own components (`gw_*`, `main`) compile without ccache (#227). At a hit, ccache 4.9 does not give the `.ci` file of `-fcallgraph-info` again.
-- The `e2e` and `e2e-poison` jobs need no cache for QEMU, the venv of the harness and Node.js: the E2E image contains them.
-- Each firmware build runs `npm ci` for esbuild in its build folder (#311). The CI keeps no npm cache: the download is small.
+- The `e2e` and `e2e-poison` jobs need no cache for QEMU and the venv of the harness: the E2E image contains them.
+- The job `webui-page` keeps the web UI page in `actions/cache` (#311). The key is the hash of the source files of the page: `www/index.html`, the files in the subfolders of `www/`, and `package.json`, `package-lock.json` and `build_page.mjs` of `idf/tools/web`. With a hit, the job does not install Node.js and does not run Vite. With a miss, `actions/setup-node` keeps the npm cache with a key from the lock file. `check_page.py` also examines a page from the cache.
+- `release.yml` uses no cache for the page: the release makes its page from the tag.

@@ -51,6 +51,10 @@
 # sdkconfig.qemu: without E2E_SECURE=1 the script turns them off with one more overlay, so that
 # the earlier image has the configuration of the board too.
 #
+# GW_WEB_PAGE=<absolute path> (issue #311): the web UI page that idf/tools/web/build_page.mjs made
+# (the CI job webui-build); each build of the script then needs no Node.js. Without it, each build
+# bundles the page with Node.js and Vite. docs/reference/build-configuration.md
+#
 # E2E_PYTHON needs: paho-mqtt>=2, pymodbus==3.8.6, protobuf, grpcio-tools (tools/e2e/requirements.txt).
 # Host tools: mosquitto, qemu-system-xtensa (idf_tools.py install qemu-xtensa; needs libslirp0).
 set -euo pipefail
@@ -278,7 +282,9 @@ if [ -n "${E2E_DOWNGRADE_REF:-}" ] && [ -z "$STAGE" ]; then
             fi
         fi
         [ "$SECURE" != 1 ] || cp "$KEY" "$DDIR/idf/build-qemu/e2e_signing_key.pem"
-        (cd "$DDIR/idf" && idf.py -B "$BUILD" -D SDKCONFIG="$BUILD/sdkconfig" \
+        # issue #311: GW_WEB_PAGE is the page of the sources under test, not of the ref: the build
+        # of the ref makes its own page (Node.js), or has the page in its tree (before #311)
+        (unset GW_WEB_PAGE; cd "$DDIR/idf" && idf.py -B "$BUILD" -D SDKCONFIG="$BUILD/sdkconfig" \
             -D "SDKCONFIG_DEFAULTS=$DDEFAULTS" -D GW_FS_DIR="$DDIR/idf/tools/e2e/fs" reconfigure \
             && cmake --build "$BUILD" -j "${JOBS:-$(nproc)}")
     fi

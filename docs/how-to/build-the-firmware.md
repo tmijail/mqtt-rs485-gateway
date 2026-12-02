@@ -9,8 +9,7 @@ This guide tells how to install ESP-IDF, build the firmware, flash it on the boa
 You need:
 
 - A Linux or macOS computer with Git and Python 3. On Windows, or without a local ESP-IDF, use Docker: refer to [Run the E2E tests in Docker](run-e2e-in-docker.md). The Docker image has all the tools.
-- Node.js 20 or later, with npm. The build bundles the modules of the web UI with esbuild (#311). The CI uses Node.js 22.
-- Access to the npm registry (`registry.npmjs.org`) for the first build of each build folder.
+- Node.js 20.19 or later, with npm, and access to the npm registry (`registry.npmjs.org`). The build bundles the modules of the web UI with Vite (#311). The CI uses Node.js 22. Without Node.js, use a page that another computer made: refer to [Build with a prebuilt web UI page](#build-with-a-prebuilt-web-ui-page).
 - A clone of this repository.
 - For the flash: the board and a USB-C cable.
 
@@ -39,7 +38,7 @@ The firmware needs ESP-IDF 6.x. The project uses v6.1. The reason for the limit 
 
 ## Install Node.js
 
-Do this procedure only when `node --version` gives no version, or a version before 20.
+Do this procedure only when `node --version` gives no version, or a version before 20.19.
 
 1. Install Node.js 22 LTS from <https://nodejs.org/>, or with the package manager of your computer.
 2. In a new terminal, make sure that Node.js and npm operate:
@@ -47,8 +46,6 @@ Do this procedure only when `node --version` gives no version, or a version befo
    ```bash
    node --version && npm --version
    ```
-
-On Linux x86_64 and aarch64, `idf/tools/e2e/install_node.sh` installs the version of the CI into `/opt/node`, with a check of its SHA-256. Run it as root.
 
 ## Build the firmware
 
@@ -64,9 +61,35 @@ On Linux x86_64 and aarch64, `idf/tools/e2e/install_node.sh` installs the versio
 
 `idf.py set-target` makes a new `sdkconfig` from `sdkconfig.defaults`. A later `idf.py build` keeps that `sdkconfig`.
 
-The first build of a build folder runs `npm ci` and downloads esbuild into that folder. Then the build bundles `idf/components/gw_web/www/index.html` and its modules into one page, and compresses it. The steps are in [Build configuration](../reference/build-configuration.md#the-page-of-the-web-ui).
+The first build of a build folder runs `npm ci` and downloads Vite into that folder. Then the build bundles `idf/components/gw_web/www/index.html` and its modules into one page, and compresses it. The steps are in [Build configuration](../reference/build-configuration.md#the-page-of-the-web-ui).
 
-If the configuration stops with `the build of the web UI needs Node.js 20 or later and npm`, install Node.js (refer to [Install Node.js](#install-nodejs)). Then build again.
+If the configuration stops with `the build of the web UI needs Node.js 20.19 or later and npm`, install Node.js (refer to [Install Node.js](#install-nodejs)). Then build again.
+
+## Build with a prebuilt web UI page
+
+Use this procedure on a computer with ESP-IDF and without Node.js, for example in the ESP-IDF image. Another computer, or a container with Node.js, makes the page.
+
+1. On a computer with Node.js and the same commit, go to the root folder of the repository.
+2. Install Vite at the version of the lock file:
+
+   ```bash
+   npm ci --prefix idf/tools/web --ignore-scripts
+   ```
+
+3. Make the page and its list of sources:
+
+   ```bash
+   node idf/tools/web/build_page.mjs idf/components/gw_web/www/index.html /tmp/webui/index.html
+   ```
+
+4. Copy `index.html` and `index.html.sources` to the computer with ESP-IDF. Keep the two files in the same folder.
+5. Build the firmware with the absolute path of the page:
+
+   ```bash
+   GW_WEB_PAGE=/tmp/webui/index.html idf.py set-target esp32s3 build
+   ```
+
+The build stops when a source file of the web UI changed after step 3. Then do steps 3 to 5 again. The reason for the check is in [Build configuration](../reference/build-configuration.md#two-ways-to-get-the-page-into-the-firmware).
 
 ## Flash the board
 

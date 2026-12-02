@@ -59,7 +59,7 @@ let built = null;
 /**
  * The page that the mock serves (#311): $GW_WEBUI_PAGE (for example the page of a firmware build,
  * decompressed), else the bundle of www/ that idf/tools/web/build_page.mjs makes, the same as the
- * firmware build. The bundle is made one time for each process, with the esbuild of
+ * firmware build. The bundle is made one time for each process, with the Vite of
  * idf/tools/web/node_modules (npm ci --prefix idf/tools/web).
  */
 export function pagePath() {

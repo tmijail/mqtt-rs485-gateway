@@ -4,49 +4,75 @@ idf_component_register(SRCS "gw_web.c" "gw_mdns.c" "gw_webcert.c" "gw_webtls.c"
                        PRIV_REQUIRES gw_ap gw_board gw_bus gw_edge gw_fw gw_log gw_net gw_storage esp_http_server esp_timer
                                      esp_system heap esp_https_server mbedtls lwip
                        EMBED_TXTFILES "www/claim.html" "www/portal.html")
-# Issue #311: the source of the page is www/index.html and its ES modules in www/js/. The build
-# installs esbuild (pinned in idf/tools/web/package-lock.json) with npm ci into its own build
-# folder, and build_page.mjs bundles the modules into one inline script of the page. Thus the
-# build needs Node.js and npm (docs/how-to/build-the-firmware.md). No bundle is in git.
-# Issue #309: the image holds the page compressed with gzip, and the server sends it with
-# Content-Encoding: gzip. ESLint and the tests read the source files in www/
+# Issue #311: the source of the page is www/index.html and its ES modules in www/js/. Vite (pinned in
+# idf/tools/web/package-lock.json) bundles them into one page (idf/tools/web/build_page.mjs). Two ways:
+#  - GW_WEB_PAGE=<absolute path> (a CMake variable, else the environment variable): a page that
+#    build_page.mjs made before, with its list of sources <page>.sources. The CI job webui-build
+#    makes it once for each set of sources. check_page.py refuses it when a source file differs,
+#    and the build needs no Node.js;
+#  - else the build installs Vite with npm ci into its own build folder and bundles the page. It
+#    needs Node.js 20.19 or later and npm (docs/how-to/build-the-firmware.md).
+# No bundle is in git. Issue #309: the image holds the page compressed with gzip, and the server
+# sends it with Content-Encoding: gzip. ESLint and the tests read the source files in www/
 set(GW_WEB_TOOLS "${CMAKE_CURRENT_LIST_DIR}/../../tools/web")
-find_program(GW_NODE node)
-find_program(GW_NPM npm)
-if(NOT GW_NODE OR NOT GW_NPM)
-    message(FATAL_ERROR "gw_web: the build of the web UI needs Node.js 20 or later and npm "
-                        "(issue #311). Refer to docs/how-to/build-the-firmware.md.")
-endif()
-execute_process(COMMAND "${GW_NODE}" --version OUTPUT_VARIABLE GW_NODE_VERSION
-                OUTPUT_STRIP_TRAILING_WHITESPACE)
-string(REGEX MATCH "^v([0-9]+)" _ "${GW_NODE_VERSION}")
-if(NOT CMAKE_MATCH_1 OR CMAKE_MATCH_1 LESS 20)
-    message(FATAL_ERROR "gw_web: ${GW_NODE} is Node.js ${GW_NODE_VERSION}; the build of the web "
-                        "UI needs Node.js 20 or later (issue #311)")
-endif()
-set(GW_WEB_DEPS "${CMAKE_CURRENT_BINARY_DIR}/webui")
-# npm writes node_modules/.package-lock.json at the end of a good install
-set(GW_WEB_STAMP "${GW_WEB_DEPS}/node_modules/.package-lock.json")
-add_custom_command(OUTPUT "${GW_WEB_STAMP}"
-                   COMMAND ${CMAKE_COMMAND} -E make_directory "${GW_WEB_DEPS}"
-                   COMMAND ${CMAKE_COMMAND} -E copy "${GW_WEB_TOOLS}/package.json"
-                           "${GW_WEB_TOOLS}/package-lock.json" "${GW_WEB_DEPS}"
-                   COMMAND "${GW_NPM}" ci --prefix "${GW_WEB_DEPS}" --ignore-scripts --prefer-offline
-                           --no-audit --no-fund --no-update-notifier --loglevel=error
-                   DEPENDS "${GW_WEB_TOOLS}/package.json" "${GW_WEB_TOOLS}/package-lock.json"
-                   COMMENT "Installing the bundler of the web UI (npm ci, esbuild)"
-                   VERBATIM)
-file(GLOB GW_WEB_MODULES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/www/js/*.js")
 set(GW_INDEX_HTML "${CMAKE_CURRENT_BINARY_DIR}/index.html")
-add_custom_command(OUTPUT "${GW_INDEX_HTML}"
-                   COMMAND "${GW_NODE}" "${GW_WEB_TOOLS}/build_page.mjs"
-                           "${CMAKE_CURRENT_LIST_DIR}/www/index.html" "${GW_INDEX_HTML}"
-                           "${GW_WEB_DEPS}/node_modules"
-                   DEPENDS "${CMAKE_CURRENT_LIST_DIR}/www/index.html" ${GW_WEB_MODULES}
-                           "${GW_WEB_TOOLS}/build_page.mjs" "${GW_WEB_STAMP}"
-                   COMMENT "Bundling the web UI page index.html and its modules (esbuild)"
-                   VERBATIM)
+file(GLOB_RECURSE GW_WEB_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/www/*")
+list(FILTER GW_WEB_SOURCES EXCLUDE REGEX "/www/(claim|portal)\\.html$")
+list(APPEND GW_WEB_SOURCES "${GW_WEB_TOOLS}/package.json" "${GW_WEB_TOOLS}/package-lock.json"
+            "${GW_WEB_TOOLS}/build_page.mjs")
 idf_build_get_property(python PYTHON)
+if(NOT GW_WEB_PAGE)
+    set(GW_WEB_PAGE "$ENV{GW_WEB_PAGE}")
+endif()
+if(GW_WEB_PAGE)
+    if(NOT IS_ABSOLUTE "${GW_WEB_PAGE}")
+        message(FATAL_ERROR "gw_web: GW_WEB_PAGE=${GW_WEB_PAGE} must be an absolute path (issue #311)")
+    endif()
+    message(STATUS "gw_web: the web UI page comes from GW_WEB_PAGE=${GW_WEB_PAGE}")
+    add_custom_command(OUTPUT "${GW_INDEX_HTML}"
+                       COMMAND "${python}" "${GW_WEB_TOOLS}/check_page.py" "${GW_WEB_PAGE}"
+                               "${CMAKE_CURRENT_LIST_DIR}/../../.." "${GW_INDEX_HTML}"
+                       DEPENDS "${GW_WEB_PAGE}" "${GW_WEB_PAGE}.sources" ${GW_WEB_SOURCES}
+                               "${GW_WEB_TOOLS}/check_page.py"
+                       COMMENT "Checking the prebuilt web UI page (GW_WEB_PAGE) against its sources"
+                       VERBATIM)
+else()
+    find_program(GW_NODE node)
+    find_program(GW_NPM npm)
+    if(NOT GW_NODE OR NOT GW_NPM)
+        message(FATAL_ERROR "gw_web: the build of the web UI needs Node.js 20.19 or later and npm, "
+                            "or a page in GW_WEB_PAGE (issue #311). Refer to "
+                            "docs/how-to/build-the-firmware.md.")
+    endif()
+    execute_process(COMMAND "${GW_NODE}" --version OUTPUT_VARIABLE GW_NODE_VERSION
+                    OUTPUT_STRIP_TRAILING_WHITESPACE)
+    if(NOT GW_NODE_VERSION MATCHES "^v([0-9]+)\\.([0-9]+)"
+       OR CMAKE_MATCH_1 LESS 20 OR (CMAKE_MATCH_1 EQUAL 20 AND CMAKE_MATCH_2 LESS 19))
+        message(FATAL_ERROR "gw_web: ${GW_NODE} is Node.js ${GW_NODE_VERSION}; Vite needs Node.js "
+                            "20.19 or later (issue #311)")
+    endif()
+    # npm ci in the build folder: no node_modules in the source tree, and two build folders do not
+    # share one. npm writes node_modules/.package-lock.json at the end of a good install
+    set(GW_WEB_DEPS "${CMAKE_CURRENT_BINARY_DIR}/webui")
+    set(GW_WEB_STAMP "${GW_WEB_DEPS}/node_modules/.package-lock.json")
+    add_custom_command(OUTPUT "${GW_WEB_STAMP}"
+                       COMMAND ${CMAKE_COMMAND} -E make_directory "${GW_WEB_DEPS}"
+                       COMMAND ${CMAKE_COMMAND} -E copy "${GW_WEB_TOOLS}/package.json"
+                               "${GW_WEB_TOOLS}/package-lock.json" "${GW_WEB_DEPS}"
+                       COMMAND "${GW_NPM}" ci --prefix "${GW_WEB_DEPS}" --ignore-scripts --prefer-offline
+                               --no-audit --no-fund --no-update-notifier --loglevel=error
+                       DEPENDS "${GW_WEB_TOOLS}/package.json" "${GW_WEB_TOOLS}/package-lock.json"
+                       COMMENT "Installing the bundler of the web UI (npm ci, Vite)"
+                       VERBATIM)
+    # build_page.mjs imports Vite from the node_modules next to it: the copy in the build folder
+    add_custom_command(OUTPUT "${GW_INDEX_HTML}"
+                       COMMAND ${CMAKE_COMMAND} -E copy "${GW_WEB_TOOLS}/build_page.mjs" "${GW_WEB_DEPS}"
+                       COMMAND "${GW_NODE}" "${GW_WEB_DEPS}/build_page.mjs"
+                               "${CMAKE_CURRENT_LIST_DIR}/www/index.html" "${GW_INDEX_HTML}"
+                       DEPENDS ${GW_WEB_SOURCES} "${GW_WEB_STAMP}"
+                       COMMENT "Bundling the web UI page index.html and its modules (Vite)"
+                       VERBATIM)
+endif()
 set(GW_INDEX_GZ "${CMAKE_CURRENT_BINARY_DIR}/index.html.gz")
 set(GW_INDEX_ETAG_H "${CMAKE_CURRENT_BINARY_DIR}/gw_index_etag.h")
 add_custom_command(OUTPUT "${GW_INDEX_GZ}" "${GW_INDEX_ETAG_H}"

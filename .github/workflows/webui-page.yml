@@ -1,0 +1,64 @@
+# Issue #311: the web UI page of the firmware, made once for each run that builds the firmware.
+# idf/tools/web/build_page.mjs bundles www/index.html and its modules with Vite (pinned in
+# idf/tools/web/package-lock.json) on the runner, with Node.js. The jobs that build the firmware in
+# the ESP-IDF image (it has no Node.js) download the artifact webui-page and set GW_WEB_PAGE;
+# check_page.py in the build refuses the page when a source file differs.
+#
+# The caches: actions/cache keeps the page with a key from its source files, thus a run without a
+# change of the web UI does not build it again (no Node.js, no npm ci). On a miss, setup-node keeps
+# the npm cache with a key from the lock file. check_page.py examines also a page from the cache.
+# release.yml calls it with cache: false (zizmor cache-poisoning): the release builds the page.
+name: Web UI page
+
+on:
+  workflow_call:
+    inputs:
+      cache:
+        description: Use and save the cache of the page and of npm
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  page:
+    name: Web UI page (Vite, issue #311)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: cache
+        if: inputs.cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/webui
+          key: webui-page-${{ hashFiles('idf/components/gw_web/www/index.html', 'idf/components/gw_web/www/*/**', 'idf/tools/web/package.json', 'idf/tools/web/package-lock.json', 'idf/tools/web/build_page.mjs') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+          cache: ${{ inputs.cache && 'npm' || '' }}
+          cache-dependency-path: idf/tools/web/package-lock.json
+      - name: Build the page with Vite
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          npm ci --prefix idf/tools/web --ignore-scripts --no-audit --no-fund
+          node idf/tools/web/build_page.mjs idf/components/gw_web/www/index.html /tmp/webui/index.html
+      - name: The page agrees with the sources (check_page.py, as in the firmware build)
+        env:
+          HIT: ${{ steps.cache.outputs.cache-hit == 'true' }}
+        run: |
+          python3 idf/tools/web/check_page.py /tmp/webui/index.html . /tmp/checked.html
+          ls -l /tmp/webui
+          gz="$(gzip -9 -c /tmp/webui/index.html | wc -c)"
+          echo "Web UI page: $(wc -c < /tmp/webui/index.html) B, $gz B with gzip (cache hit: $HIT)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: webui-page
+          path: |
+            /tmp/webui/index.html
+            /tmp/webui/index.html.sources
+          if-no-files-found: error
+          retention-days: 1
