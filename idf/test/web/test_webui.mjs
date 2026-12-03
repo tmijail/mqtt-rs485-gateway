@@ -1546,6 +1546,26 @@ test("two warnings of one field of Remote syslog show at the field (#191, #290, 
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
+test("readForms() keeps the rules of main for a card that did not move (#310, #312)", async () => {
+    await openWithout("ntp");
+    await editJson((j) => {
+        j.mqtt.port = "1883";                 // a number as a text: the form gives the number
+        delete j.mqtt.protocol;               // an absent sel stays absent (its default)
+        delete j.network.mdns;                // an absent bool stays absent (its default)
+        j.mqtt.keepalive_s = 30;
+    });
+    await page.fill('[data-p="mqtt.keepalive_s"]', "");   // an empty int removes its key
+    await page.fill('[data-p="mqtt.client_id"]', "x");
+    await page.fill('[data-p="mqtt.client_id"]', "gw-old");
+    await tab("json");
+    const j = await rawJson();
+    assert.equal(j.mqtt.port, 1883);
+    assert.equal("protocol" in j.mqtt, false);
+    assert.equal("mdns" in j.network, false);
+    assert.equal("keepalive_s" in j.mqtt, false);
+    assert.equal(j.mqtt.client_id, "gw-old");
+});
+
 describe("web UI", { concurrency: JOBS }, () => {
     before(async () => {
         browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});
