@@ -1342,6 +1342,104 @@ test("the card Time without ntp.servers: no change, and + server starts from the
     await page.locator('[data-perr="ntp.servers"] + .ferr').waitFor();
 });
 
+// #312: the three shared tests of the Svelte trial (feat/312-svelte-trial, 961d739). The card Remote
+// syslog, the second part of the page in the trial. The same tests pass on the
+// page before #312
+test("the card Remote syslog: values, labels, limits, explainers and changes (#312)", async () => {
+    await open();
+    await tab("config");
+    const attrs = (p) => page.evaluate((q) => {
+        const e = document.querySelector(`#f-syslog [data-p="${q}"]`);
+        return [e.value, e.getAttribute("placeholder"), e.getAttribute("maxlength"), document.querySelector(`label[for="${e.id}"]`).textContent];
+    }, p);
+    assert.deepEqual(await attrs("syslog.host"), ["192.168.1.20", "empty = off", "127", "Host"]);
+    assert.deepEqual(await attrs("syslog.port"), ["514", "514", null, "Port (UDP)"]);
+    assert.deepEqual(await attrs("syslog.level"), ["warning", null, null, "Level"]);
+    assert.deepEqual(await page.$$eval('#f-syslog [data-p="syslog.level"] option', (os) => os.map((o) => o.textContent)),
+                     ["error", "warning", "info (default)", "debug"]);
+    assert.deepEqual(await page.$$eval("#f-syslog button.qi", (bs) => bs.map((b) => [b.dataset.x, b.getAttribute("aria-label")])),
+                     [["slhost", "About Host"], ["sllvl", "About Level"]]);
+    // the explainer of a field of the card (#190)
+    const q = page.locator('#f-syslog button.qi[data-x="sllvl"]');
+    await q.click();
+    await page.locator("#xpl").waitFor();
+    assert.equal(await page.textContent("#xpl-t"), "Level");
+    assert.match(await page.textContent("#xpl-b"), /minimum severity/);
+    assert.equal(await q.getAttribute("aria-expanded"), "true");
+    await page.keyboard.press("Escape");
+    await page.locator("#xpl").waitFor({ state: "hidden" });
+    // the IPv4 form of #226; an empty port removes the key; a select writes its value
+    await page.fill('[data-p="syslog.host"]', " 010.000.000.001 ");
+    await page.locator('[data-p="syslog.port"]').focus();
+    assert.equal(await page.inputValue('[data-p="syslog.host"]'), "10.0.0.1");
+    await page.fill('[data-p="syslog.port"]', "");
+    await page.selectOption('[data-p="syslog.level"]', "debug");
+    await waitText("#b-chg", /3 changes/);
+    await page.click('.card.cc[data-cc="syslog"] > h2.ch > button.coll');
+    await waitText('.card.cc[data-cc="syslog"] > h2.ch > .tsum', /^10\.0\.0\.1:514 · debug$/);
+    await page.click('.card.cc[data-cc="syslog"] > h2.ch > button.coll');
+    await tab("json");
+    assert.deepEqual((await rawJson()).syslog, { host: "10.0.0.1", level: "debug" });
+    // the JSON tab gives the values to the form
+    await page.fill("#raw", JSON.stringify({ ...(await rawJson()), syslog: { host: "log.local", port: 1514 } }, null, 2));
+    await tab("config");
+    assert.deepEqual(await page.evaluate(() => ["host", "port", "level"].map((k) => document.querySelector(`[data-p="syslog.${k}"]`).value)),
+                     ["log.local", "1514", "info"]);
+});
+
+test("the card Remote syslog: the errors at the fields, and a view without the key adds nothing (#312)", async () => {
+    await open();
+    await tab("config");
+    await page.fill('[data-p="syslog.port"]', "0");
+    await check();
+    const e = page.locator('[data-p="syslog.port"] + .ferr');
+    await e.waitFor();
+    assert.match(await e.textContent(), /^[A-Z]/);
+    assert.equal(await page.getAttribute('[data-p="syslog.port"]', "aria-invalid"), "true");
+    assert.equal(await page.textContent('.card.cc[data-cc="syslog"] > h2.ch > .ebadge'), "1 error");
+    assert.match(await page.textContent("#msg"), /^1 error: Remote syslog · Port \(UDP\) · /);
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.p), "syslog.port");
+    await page.fill('[data-p="syslog.port"]', "515");
+    assert.equal(await check(), true);
+    assert.equal(await page.locator(".ferr").count(), 0);
+    assert.equal(await page.getAttribute('[data-p="syslog.port"]', "aria-invalid"), null);
+    // a value that the parser refuses: "(invalid value)" stays until a selection (q8 of #310), and
+    // its error shows at the select
+    await validateWith((j) => { j.syslog.level = "verbose"; });
+    await page.locator('[data-p="syslog.level"] + .ferr').waitFor();
+    assert.equal(await page.$eval('[data-p="syslog.level"]', (s) => s.selectedOptions[0].textContent), "(invalid value)");
+    // without the key: the defaults show, and a view adds no key
+    await editJson((j) => { delete j.syslog; });
+    assert.deepEqual(await page.evaluate(() => ["host", "port", "level"].map((k) => document.querySelector(`[data-p="syslog.${k}"]`).value)),
+                     ["", "", "info"]);
+    await page.selectOption('[data-p="syslog.level"]', "info");
+    await tab("json");
+    assert.equal("syslog" in (await rawJson()), false, "a view and the default selection add no key");
+});
+
+// #312: + and x of a list draw the form again on the page before #312 (renderForms): an error at a
+// field of another card goes away, as the error of the list. A trial must keep this
+test("+ server and x of the card Time remove the errors at the fields of the other cards, as before #312", async () => {
+    await open();
+    await tab("config");
+    await page.fill('[data-p="mqtt.keepalive_s"]', "2");
+    await check();
+    await page.locator('[data-p="mqtt.keepalive_s"] + .ferr').waitFor();
+    await page.getByRole("button", { name: "+ server", exact: true }).click();
+    await page.locator('[data-p="ntp.servers.2"]').waitFor();
+    assert.equal(await page.locator("#tab-config .ferr").count(), 0, "+ removes the error of the card MQTT");
+    assert.equal(await page.getAttribute('[data-p="mqtt.keepalive_s"]', "aria-invalid"), null);
+    assert.equal(await page.inputValue('[data-p="mqtt.keepalive_s"]'), "2", "the typed value stays");
+    await check();
+    await page.locator('[data-p="ntp.servers.2"] + .ferr').waitFor();
+    assert.equal(await page.locator("#tab-config .ferr").count(), 1, "the dry run gives one error");
+    await page.getByRole("button", { name: "Remove the server 3", exact: true }).click();
+    await page.locator('[data-p="ntp.servers.2"]').waitFor({ state: "detached" });
+    assert.equal(await page.locator("#tab-config .ferr").count(), 0, "x removes the errors");
+    assert.equal(await page.textContent('.card.cc[data-cc="mqtt"] > h2.ch > .ebadge'), "");
+});
+
+
 describe("web UI", { concurrency: JOBS }, () => {
     before(async () => {
         browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});
