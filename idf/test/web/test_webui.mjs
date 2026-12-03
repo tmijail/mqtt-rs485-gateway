@@ -1146,6 +1146,130 @@ test("the (?) of the card Time opens its explainer, and an IPv4 server loses its
     assert.equal(await page.inputValue('[data-p="ntp.servers.1"]'), "192.168.1.10");
 });
 
+/* Issue #312: the card Remote syslog (syslog.host, syslog.port, syslog.level), the second part of
+ * the trial. These tests examine the card on main: the trial must keep it. */
+const SYS = '.card.cc[data-cc="syslog"]';
+/** The fields of the card Remote syslog: [label, data-p, value, placeholder, maxlength, (?) key] */
+const sysFields = () => page.$$eval(`${SYS} .fld`, (fs) => fs.map((f) => {
+    const c = f.querySelector("[data-p]"), q = f.querySelector("button.qi");
+    return [f.querySelector("label").textContent, c.dataset.p, c.value, c.getAttribute("placeholder"),
+        c.getAttribute("maxlength"), q ? q.dataset.x : null];
+}));
+
+test("the card Remote syslog shows its values, labels and limits (#312)", async () => {
+    await open();
+    await tab("config");
+    assert.equal(await page.textContent(`${SYS} > h2.ch .ct`), "Remote syslog");
+    assert.deepEqual(await sysFields(), [
+        ["Host", "syslog.host", "192.168.1.20", "empty = off", "127", "slhost"],
+        ["Port (UDP)", "syslog.port", "514", "514", null, null],
+        ["Level", "syslog.level", "warning", null, null, "sllvl"],
+    ]);
+    assert.equal(await page.getAttribute("#i-syslog\\.port", "data-p"), "syslog.port", "the id of each control");
+    assert.deepEqual(await page.$$eval('[data-p="syslog.level"] option', (os) => os.map((o) => [o.value, o.textContent])),
+        [["error", "error"], ["warning", "warning"], ["info", "info (default)"], ["debug", "debug"]]);
+    await noChanges();
+    await page.click(`${SYS} > h2.ch > button.coll`);
+    await waitText(`${SYS} > h2.ch > .tsum`, /^192\.168\.1\.20:514 · warning$/);
+});
+
+test("the card Remote syslog writes its keys, and an empty field removes its key (#312)", async () => {
+    await open();
+    await tab("config");
+    await page.selectOption('[data-p="syslog.level"]', "debug");
+    await page.fill('[data-p="syslog.port"]', "");
+    await page.fill('[data-p="syslog.host"]', " 192.168.001.020 ");
+    await page.focus('[data-p="syslog.level"]');
+    assert.equal(await page.inputValue('[data-p="syslog.host"]'), "192.168.1.20", "the IPv4 normalization (#226)");
+    await page.fill('[data-p="syslog.host"]', "logs.example.com");
+    await tab("json");
+    assert.deepEqual((await rawJson()).syslog, { host: "logs.example.com", level: "debug" });
+    await tab("config");
+    await waitText("#b-chg", /^3 changes, not saved$/);
+    await save();
+    await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
+    assert.deepEqual(saved().syslog, { host: "logs.example.com", level: "debug" });
+});
+
+test("without syslog the card Remote syslog shows the defaults, and a view adds no key (#312)", async () => {
+    const doc = JSON.parse(readFileSync(FULL_CONFIG, "utf8"));
+    delete doc.syslog;
+    await open({ config: JSON.stringify(doc) });
+    await tab("config");
+    assert.deepEqual((await sysFields()).map((f) => [f[1], f[2]]), [["syslog.host", ""], ["syslog.port", ""], ["syslog.level", "info"]]);
+    await noChanges();
+    await tab("json");
+    assert.equal("syslog" in (await rawJson()), false, "the form adds no syslog key");
+    await tab("config");
+    await page.click(`${SYS} > h2.ch > button.coll`);
+    await waitText(`${SYS} > h2.ch > .tsum`, /^Off$/);
+});
+
+test("an error of the card Remote syslog shows at its field (#191, #312)", async () => {
+    await open();
+    await tab("config");
+    await page.fill('[data-p="syslog.port"]', "70000");
+    await check();
+    const e = page.locator('[data-p="syslog.port"] + .ferr');
+    await e.waitFor();
+    assert.match(await e.textContent(), /^Value 70000 out of range/);
+    assert.equal(await page.getAttribute('[data-p="syslog.port"]', "aria-invalid"), "true");
+    assert.equal(await page.getAttribute('[data-p="syslog.port"]', "aria-describedby"), await e.getAttribute("id"));
+    assert.match(await page.textContent("#msg"), /^1 error: Remote syslog · Port \(UDP\) · /);
+    assert.equal(await page.textContent(`${SYS} > h2.ch > .ebadge`), "1 error");
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.p), "syslog.port");
+    await page.fill('[data-p="syslog.port"]', "1514");
+    assert.equal(await check(), true);
+    assert.equal(await page.locator(`${SYS} .ferr`).count(), 0);
+    assert.equal(await page.getAttribute('[data-p="syslog.port"]', "aria-invalid"), null);
+
+    // a level that the parser refuses: "(invalid value)" and its error at the select
+    await validateWith((j) => { j.syslog.level = "verbose"; });
+    await page.locator('[data-p="syslog.level"] + .ferr').waitFor();
+    assert.equal(await page.$eval('[data-p="syslog.level"]', (s) => s.selectedOptions[0].textContent), "(invalid value)");
+});
+
+test("the (?) buttons of the card Remote syslog open their explainers (#190, #312)", async () => {
+    await open();
+    await tab("config");
+    for (const [k, t, re] of [["slhost", "Host", /syslog server/], ["sllvl", "Level", /minimum severity/]]) {
+        const b = page.locator(`${SYS} button.qi[data-x="${k}"]`);
+        assert.equal(await b.getAttribute("aria-label"), `About ${t}`);
+        await b.click();
+        await page.locator("#xpl").waitFor();
+        assert.equal(await b.getAttribute("aria-expanded"), "true");
+        assert.equal(await page.textContent("#xpl-t"), t);
+        assert.match(await page.textContent("#xpl-b"), re);
+        await page.keyboard.press("Escape");
+        await page.locator("#xpl").waitFor({ state: "hidden" });
+        assert.equal(await b.getAttribute("aria-expanded"), "false");
+    }
+    // a button of another card replaces the explainer of the card
+    await page.click(`${SYS} button.qi[data-x="slhost"]`);
+    await page.click('button.qi[data-x="keep"]');
+    assert.equal(await page.textContent("#xpl-t"), "Keepalive (s)");
+    assert.equal(await page.getAttribute(`${SYS} button.qi[data-x="slhost"]`, "aria-expanded"), "false");
+});
+
+test("+ server and x of the card Time remove the errors of the other cards, as on main (#191, #312)", async () => {
+    await open();
+    await tab("config");
+    // the validation stops at its first error: one error of the card MQTT
+    await page.fill('[data-p="mqtt.keepalive_s"]', "2");
+    await check();
+    await page.locator('[data-p="mqtt.keepalive_s"] + .ferr').waitFor();
+    await ntpAdd().click();
+    assert.equal(await page.locator("#tab-config .ferr").count(), 0, "+ server: no error stays");
+    assert.equal(await page.locator('#tab-config [aria-invalid="true"]').count(), 0);
+    assert.equal(await page.locator(".card.cc > h2.ch > .ebadge:not(.hidden)").count(), 0);
+    await page.fill('[data-p="ntp.servers.2"]', "10.0.0.1");
+    await check();
+    await page.locator('[data-p="mqtt.keepalive_s"] + .ferr').waitFor();
+    await page.click(`${NTP} button[aria-label="Remove the server 3"]`);
+    assert.equal(await page.locator("#tab-config .ferr").count(), 0, "x: no error stays");
+    assert.equal(await page.inputValue('[data-p="mqtt.keepalive_s"]'), "2", "the typed value stays");
+});
+
 describe("web UI", { concurrency: JOBS }, () => {
     before(async () => {
         browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});
