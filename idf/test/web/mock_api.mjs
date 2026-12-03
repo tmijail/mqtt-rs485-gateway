@@ -13,7 +13,7 @@ import { createServer } from "node:http";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 
@@ -66,7 +66,7 @@ export function cfgApiPath() {
  * build_page.mjs, and an import map in the page gives the browser the files of each package.
  */
 const WEB_TOOLS = join(ROOT, "idf/tools/web");
-const PACKAGES = ["preact"];
+const PACKAGES = ["preact", "@preact/signals", "@preact/signals-core"];
 const JSX = { runtime: "automatic", importSource: "preact", development: false };
 let vite = null;
 async function compileJsx(file) {
@@ -80,7 +80,8 @@ function sourcePage() {
         const { exports } = JSON.parse(readFileSync(join(WEB_TOOLS, "node_modules", name, "package.json"), "utf8"));
         for (const [sub, to] of Object.entries(exports)) {
             const file = typeof to === "string" ? to : to.import ?? to.default;
-            if (typeof file === "string" && file.endsWith(".mjs")) imports[join(name, sub)] = `/node_modules/${join(name, file)}`;
+            // posix: the names of an import map have "/" also on Windows
+            if (typeof file === "string" && file.endsWith(".mjs")) imports[posix.join(name, sub)] = `/node_modules/${posix.join(name, file)}`;
         }
     }
     const map = `<script type="importmap">${JSON.stringify({ imports })}</script>\n`;
@@ -178,7 +179,7 @@ export async function startMock(opts = {}) {
                     return send(500, `${url.pathname}: ${e.message}`, "text/plain; charset=utf-8");
                 }
             }
-            const pkg = /^\/node_modules\/([\w-]+)\/[\w/.-]+\.mjs$/.exec(url.pathname);
+            const pkg = /^\/node_modules\/((?:@[\w-]+\/)?[\w-]+)\/[\w/.-]+\.mjs$/.exec(url.pathname);
             if (opts.source && req.method === "GET" && pkg && PACKAGES.includes(pkg[1]) && !url.pathname.includes("..")) {
                 return send(200, readFileSync(join(WEB_TOOLS, url.pathname)), "text/javascript; charset=utf-8");
             }

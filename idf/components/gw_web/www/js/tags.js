@@ -1,7 +1,7 @@
 // Issue #311: the tag tables (#189), the details rows and the panel More device settings (#197).
 import { $, AREA, cfg, TYPE, WO } from "./core.js";
 import { ctl, field, get } from "./fields.js";
-import { qi, xb, xOpen, xPos } from "./help.js";
+import { qi, xbtn, xOpen, xPos } from "./help.js";
 import { ccReveal } from "./cards.js";
 
 /* #189: the tag table. A row has the frequent fields; "More (n)" opens a details row with the
@@ -83,6 +83,6 @@ const tagInput=e=>{devEn(e.target);const pm=/^devices\.(\d+)\.poll_ms$/.exec(e.t
 export function init(){
 $("#f-dev").addEventListener("click",detClick,true);$("#f-dt").addEventListener("click",detClick,true);
 $("#f-dev").addEventListener("input",tagInput);$("#f-dt").addEventListener("input",tagInput);
-document.addEventListener("scroll",e=>{const w=e.target.parentElement;if(w&&w.classList.contains("tw"))tblUpd(w);if(xb)xPos()},true);
-addEventListener("resize",()=>{tblUpd();if(xb)xOpen(xb,false)});
+document.addEventListener("scroll",e=>{const w=e.target.parentElement;if(w&&w.classList.contains("tw"))tblUpd(w);if(xbtn())xPos()},true);
+addEventListener("resize",()=>{tblUpd();if(xbtn())xOpen(xbtn(),false)});
 }

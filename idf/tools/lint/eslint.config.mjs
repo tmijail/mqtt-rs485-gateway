@@ -75,6 +75,18 @@ export default [
         rules: { "no-restricted-syntax": ["error", ...MODULE_RULES] },
     },
     {
+        // #312: store.js is the bottom of the import graph of the components: it imports only
+        // packages (preact, @preact/signals), no module of www/js/. main.js gives it cfg, readForms()
+        // and renderForms() with bind(). Thus a component or a module can import it without a cycle.
+        files: ["idf/components/gw_web/www/js/store.js"],
+        rules: {
+            "no-restricted-syntax": ["error", ...MODULE_RULES, {
+                selector: "ImportDeclaration[source.value=/^[.]/]",
+                message: "store.js imports no module of www/js/ (#312): main.js gives it cfg and the functions of form.js with bind()",
+            }],
+        },
+    },
+    {
         // core.js imports nothing: tags.js reads its lists at evaluation time
         files: ["idf/components/gw_web/www/js/core.js"],
         rules: {

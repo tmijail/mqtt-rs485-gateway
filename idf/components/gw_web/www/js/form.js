@@ -11,11 +11,11 @@ import { devParams, devTinfo, dtSel, readParams, renderTypes } from "./types.js"
 import { loadFiles, otaCaFld, readSf, renderBk, renderNet, renderServices, renderSf, renderTls, tlsInfo, webWarn } from "./network.js";
 import { pw194, PW2, upd191 } from "./save.js";
 import { loadCert, renderCerts, renderFiles } from "./certs.js";
-import { clearErrs, owned } from "./store.js";
+import { drawn, owned } from "./store.js";
 
 export function renderForms(){
- /* #312: no error mark stays after a new form, also at a component */
- clearErrs(false);
+ /* #312: the reference of the rules of the components (store.js), and no note stays at a component */
+ drawn();
  $("#f-gw").innerHTML=field("gateway.name","Name","str",0,0,{ml:63,help:"gname",ph:"Pump panel 2"})+field("gateway.location","Location","str",0,0,{ml:63,help:"gloc",ph:"Plant 2, hall B"})+
   field("gateway.comment","Comment","str",0,0,{ml:255,help:"gcom"}).replace('<div class="fld">','<div class="fld" style="grid-column:1/-1">');
  $("#f-net").innerHTML=field("network.dhcp","DHCP","bool",true)+field("network.ip","IP","str")+field("network.netmask","Netmask","str")+field("network.gateway","Gateway","str")+field("network.dns","DNS","str")+field("network.hostname","Hostname","str",0,0,{help:"host"})+field("network.mdns","mDNS (.local)","bool",true,0,{help:"mdns"});

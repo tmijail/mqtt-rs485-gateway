@@ -1270,8 +1270,8 @@ test("+ server and x of the card Time remove the errors of the other cards, as o
     assert.equal(await page.inputValue('[data-p="mqtt.keepalive_s"]'), "2", "the typed value stays");
 });
 
-// #312: the two tests of the card Time of the Svelte trial (feat/312-svelte-trial, 09d22bc). The
-// two trials run the same tests
+// #312: two more tests of the card Time. The trials of a framework (Preact and Svelte) ran the same
+// tests; they pass on the page before #312
 test("the card Time: add, remove, the default server, the IPv4 form and the errors (#312)", async () => {
     const rows = () => page.evaluate(() => [...document.querySelectorAll('#f-ntp [data-p^="ntp.servers."]')]
         .map((e) => [e.dataset.p, e.value, e.placeholder, e.getAttribute("aria-label")]));
@@ -1342,9 +1342,8 @@ test("the card Time without ntp.servers: no change, and + server starts from the
     await page.locator('[data-perr="ntp.servers"] + .ferr').waitFor();
 });
 
-// #312: the three shared tests of the Svelte trial (feat/312-svelte-trial, 961d739). The card Remote
-// syslog, the second part of the page in the trial. The same tests pass on the
-// page before #312
+// #312: more tests of the card Remote syslog and of + and x of the card Time, shared by the two
+// trials of a framework. The same tests pass on the page before #312
 test("the card Remote syslog: values, labels, limits, explainers and changes (#312)", async () => {
     await open();
     await tab("config");

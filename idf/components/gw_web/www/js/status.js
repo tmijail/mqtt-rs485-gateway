@@ -2,7 +2,7 @@
 // GET /api/status (one request at a time, q2 of #310).
 import { $, api } from "./core.js";
 import { esc } from "./fields.js";
-import { xb, xKeep } from "./help.js";
+import { xbtn, xKeep } from "./help.js";
 import { ask } from "./dialog.js";
 import { plur } from "./cards.js";
 import { rec290, upd191, yes } from "./save.js";
@@ -63,7 +63,7 @@ async function poll1(){
  $("#rr-restart").title=sm.active?"Ends safe mode. The gateway starts in normal mode.":"The gateway disconnects from MQTT, stops the polling and starts again.";
  lgChg(s.log_levels);
  $("#st-net").innerHTML=`<p>Network ${yes(s.network.up,"up","no IP")} · MQTT ${yes(s.mqtt.connected,"connected",tm.waiting?"waiting for a valid clock":"disconnected")}${s.syslog?` · syslog ${esc(s.syslog)}`:""}</p><table><tr><th>Interface</th><th>State</th><th>IPv4</th><th>IPv6</th></tr>${s.network.interfaces.map(i=>`<tr><td>${esc(i.name)}${i.active?" (active)":""}</td><td>${!i.configured?"not configured":!i.link?"no link":i.usable?"up":"no address"}</td><td>${esc(i.ipv4||"")}</td><td>${(i.ipv6||[]).map(esc).join("<br>")}</td></tr>`).join("")}</table>`;
- const xf=!!xb&&document.activeElement===xb;
+ const xf=!!xbtn()&&document.activeElement===xbtn();
  $("#st-mb").innerHTML=s.devices.length?`<table><tr><th>Device</th><th>Unit</th><th>State</th><th>Cycles / failed</th><th>OK / timeout / CRC / frame / exception</th><th>Values</th></tr>${s.devices.map((d,i)=>d.enabled===false?`<tr><td>${esc(d.name)}</td><td>${d.unit_id}</td><td><span class="mut">disabled</span></td><td>—</td><td>—</td><td class="mut">not polled</td></tr>`:`<tr><td>${esc(d.name)}</td><td>${d.unit_id}</td><td>${yes(d.online,"online","offline")}${wref(d,i)}</td><td>${d.cycles} / ${d.failed}</td><td>${d.ok} / ${d.timeout} / ${d.crc} / ${d.frame} / ${d.exception}</td><td>${d.tags.map(t=>`${esc(t.name)}=${t.valid?esc(t.value_text??t.value):"—"}`).join(", ")}</td></tr>`).join("")}</table>`:"no devices";
  xKeep(xf);
  const AL={none:"silent",device_offline:"device offline",mqtt_down:"no MQTT session",config_error:"configuration rejected"};

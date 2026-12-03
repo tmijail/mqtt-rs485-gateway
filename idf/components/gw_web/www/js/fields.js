@@ -2,10 +2,11 @@
 // access get/set, the options of a <select> and the field() of a configuration key.
 import { cfg } from "./core.js";
 import { qi } from "./help.js";
+import { get } from "./store.js";
 
 export function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
-export function get(o,p){return p.split(".").reduce((a,k)=>a==null?undefined:a[k],o)}
-export function set(o,p,v){const ks=p.split(".");let a=o;ks.slice(0,-1).forEach((k,i)=>{if(a[k]==null||typeof a[k]!=="object")a[k]=/^\d+$/.test(ks[i+1])?[]:{};a=a[k]});a[ks[ks.length-1]]=v}
+/* #312: the path access get() and set() is in store.js, the bottom of the import graph */
+export { get, set } from "./store.js";
 /* #167: a <select> shows its first option when the value is not in its list, and a save writes
    that option back: a value that is not in the list stays as an option of its own, with only the
    text "(invalid value)" (decision of the product owner, #310) and the attribute data-inv: a save keeps the stored value (also a number in place of
