@@ -116,8 +116,13 @@ The web UI page is one HTML file with ES modules, in [`idf/components/gw_web/www
 | `localio.js` | The card **Local I/O** |
 | `types.js` | The card **Device types** (#213) and the template parameters (#276) |
 | `network.js` | The cards of the network, the services, MQTT, the web server and store & forward |
-| `NtpServers.svelte` | The card **Time**, a Svelte 5 component (#312). `renderNet()` of `network.js` mounts it |
-| `Qi.svelte` | The (?) button of an explainer in a Svelte component (#190, #312) |
+| `state.svelte.js` | The state of Svelte (#312): the document (`ui.doc`, the same object as `cfg`), the errors and warnings at the fields of the components (`ui.notes`) and the open explainer (`ui.xpl`). It imports nothing |
+| `bridge.js` | The adapter between the components and the other modules (#312): the errors of a component into the state, and a new mount of a card |
+| `Field.svelte` | The field of a key in a component, as `field()`: the label, the control, the explainer, the error and the hint |
+| `Explainer.svelte` | The one explainer of all the (?) buttons (#190, #312). It reads `HELP` and shows `ui.xpl` |
+| `Qi.svelte`, `Note.svelte` | The (?) button and the error at a field of a component |
+| `NtpServers.svelte` | The card **Time** (#312). `renderNet()` of `network.js` mounts it |
+| `SyslogCard.svelte` | The card **Remote syslog** (#312). `renderServices()` of `network.js` mounts it |
 | `form.js` | The Configuration form (`renderForms`, `readForms`), the agreement of the form and the JSON tab, and the tabs |
 | `save.js` | The web password (#194), the errors and warnings at their fields (#191, #290), **Save and restart**, **Discard** and the load of the configuration |
 | `status.js` | The Status tab and the poll of `GET /api/status` |
@@ -134,7 +139,10 @@ The rules of the modules:
 - `core.js` imports nothing. The other modules change `cfg`, `tab` and `pfx` only with `setCfg()`, `setTab()` and `setPfx()`, because a module cannot assign an imported binding.
 - A module puts its listeners in its `init()`. `main.js` calls the `init()` functions in the sequence of the page before #311. Thus two listeners of the same event on the same element run in the same sequence as before.
 - ESLint refuses a statement at the top level of a module other than `main.js`, and an import in `core.js` (`idf/tools/lint/eslint.config.mjs`). The other rules have no automatic check.
-- A Svelte component (`*.svelte`, #312) is a trial for the decision of #312. The function that renders its card mounts it again at each `renderForms()`, thus it starts from the document. Its controls keep `data-p`. Thus `readForms()`, the errors at their fields (#191), the IPv4 normalization (#226) and the summaries of the cards work as for the other controls.
+- A Svelte component (`*.svelte`, #312) is a trial for the decision of #312. The function that renders its card mounts it again at each `renderForms()`, thus it starts from the document.
+- A control of a component writes its value into `ui.doc` at each change, with the rules of `readForms()`. It keeps `data-p` and has `data-own`. `readForms()` does not read a control with `data-own`. `note191()` and `clear191()` of `save.js` give its error to `ui.notes` through `bridge.js`, and do not change its DOM.
+- + and x of the card **Time** remove the errors at the fields of all the cards, as `renderForms()` did before #312. An error in the header of a card stays.
+- `core.js` imports only `state.svelte.js`. `ip4.js` imports nothing: `test_ip4norm.mjs` loads it in Node.js without the Svelte compiler.
 - At evaluation time, a top-level value of a module reads only `core.js`. The other values come from functions at run time. In a cycle of imports, a value of another module can be not yet set.
 - The bundle has no global names. A browser test examines the page through the DOM, not through a variable of the script.
 - Each value in HTML goes through `esc()`, as before the modules (#308).

@@ -338,7 +338,7 @@ The test imports `ip4.js` with a stub of the browser class `Event`. The module i
 
 The test "the source files work without a bundle" of the browser tests opens the source files of `www/` as `mock_api.mjs --serve` sends them. Vite sends the modules and compiles the Svelte components with the plugins of `build_page.mjs` (#312). The browser must load each module and each component, and the page must show the configuration.
 
-Two tests examine the card **Time**, the first part of the page in Svelte (#312): the rows, the default server, + server and x, the limit of 3 servers, the IPv4 normalization, the summary of the closed card and the errors at the list and at a row. The same tests pass on the page before the move to Svelte. Refer to [Work on the web UI](../how-to/work-on-the-web-ui.md).
+Ten tests examine the parts of the trial of #312, the cards **Time** and **Remote syslog**: the rows, the default server, + server and x, the limit of 3 servers, the values, the labels, the limits, the explainers, the IPv4 normalization, the summaries of the closed cards and the errors at the fields. One test makes sure that + server and x remove the errors at the fields of the other cards, as before #312. The trials of Svelte and Preact have the same ten tests, and the tests pass on the page before #312. Refer to [Work on the web UI](../how-to/work-on-the-web-ui.md).
 
 The tests run at the same time (#321). Each test has its own browser context, its own page and its own mock of the REST API on a free port. Only the Chromium process is shared. Thus a test does not depend on the order of the tests or on the state of another test.
 
