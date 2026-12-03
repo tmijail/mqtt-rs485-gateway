@@ -1020,6 +1020,129 @@ test("a save waits for its answer also after 30 s", async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
+/* Issue #312: the card Time (ntp.servers), the part of the trial of a frontend framework. These
+ * tests examine the behaviour of the card on main: the trial must keep it. */
+const NTP = '.card.cc[data-cc="ntp"]';
+/** The rows of the card Time: [{n, value, placeholder, aria, ml, removable}] in the order of the page. */
+const ntpRows = () => page.$$eval(`${NTP} .lrow`, (rs) => rs.map((r) => {
+    const i = r.querySelector("input"), x = r.querySelector("button");
+    return {
+        n: r.querySelector(".num").textContent, p: i.dataset.p, value: i.value, placeholder: i.placeholder,
+        aria: i.getAttribute("aria-label"), ml: i.maxLength, x: x.getAttribute("aria-label"), removable: !x.disabled,
+    };
+}));
+const ntpAdd = () => page.locator(`${NTP} button`, { hasText: /^\+ server$/ });
+
+test("the card Time shows a row for each SNTP server (#312)", async () => {
+    await open();
+    await tab("config");
+    assert.equal(await page.textContent(`${NTP} > h2.ch .ct`), "Time");
+    assert.equal(await page.textContent(`${NTP} .fld .lbl > span[id]`), "SNTP servers");
+    assert.equal(await page.getAttribute(`${NTP} .lst`, "role"), "group");
+    assert.equal(await page.getAttribute(`${NTP} .lst`, "aria-labelledby"), await page.getAttribute(`${NTP} .fld .lbl > span[id]`, "id"));
+    assert.deepEqual(await ntpRows(), [
+        { n: "1", p: "ntp.servers.0", value: "pool.ntp.org", placeholder: "", aria: "SNTP server 1", ml: 127, x: "Remove the server 1", removable: true },
+        { n: "2", p: "ntp.servers.1", value: "192.168.1.1", placeholder: "", aria: "SNTP server 2", ml: 127, x: "Remove the server 2", removable: true },
+    ]);
+    assert.equal(await page.getAttribute(`${NTP} .fld`, "data-perr"), "ntp.servers");
+    assert.equal(await page.getAttribute("#i-ntp\\.servers\\.1", "data-p"), "ntp.servers.1", "the id of each input");
+    assert.equal(await ntpAdd().isEnabled(), true);
+    assert.equal(await page.locator(`${NTP} .ladd .hint`).count(), 0);
+    await noChanges();
+    // the summary of the closed card
+    await page.click(`${NTP} > h2.ch > button.coll`);
+    await waitText(`${NTP} > h2.ch > .tsum`, /^pool\.ntp\.org, 192\.168\.1\.1$/);
+});
+
+test("+ server adds an empty row with the focus, up to 3; x removes a row, not the last (#312)", async () => {
+    await open();
+    await tab("config");
+    await page.fill('[data-p="ntp.servers.1"]', "time.example.com");
+    await ntpAdd().click();
+    let rows = await ntpRows();
+    assert.deepEqual(rows.map((r) => r.value), ["pool.ntp.org", "time.example.com", ""], "a typed value stays");
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.p), "ntp.servers.2", "the new row has the focus");
+    assert.equal(await ntpAdd().isDisabled(), true, "3 servers at most");
+    assert.equal(await page.textContent(`${NTP} .ladd .hint`), "3 servers at most.");
+    await tab("json");
+    assert.deepEqual((await rawJson()).ntp, { servers: ["pool.ntp.org", "time.example.com", ""] });
+    await tab("config");
+
+    await page.click(`${NTP} button[aria-label="Remove the server 1"]`);
+    rows = await ntpRows();
+    assert.deepEqual(rows.map((r) => [r.p, r.value]), [["ntp.servers.0", "time.example.com"], ["ntp.servers.1", ""]]);
+    assert.equal(await ntpAdd().isEnabled(), true);
+    await page.click(`${NTP} button[aria-label="Remove the server 2"]`);
+    rows = await ntpRows();
+    assert.deepEqual(rows.map((r) => [r.value, r.removable]), [["time.example.com", false]], "the x of the last row is disabled");
+    await tab("json");
+    assert.deepEqual((await rawJson()).ntp, { servers: ["time.example.com"] });
+    await tab("config");
+    await waitText("#b-chg", /^2 changes, not saved$/);
+    await save();
+    await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
+    assert.deepEqual(saved().ntp, { servers: ["time.example.com"] });
+});
+
+test("without ntp.servers the card Time shows the default, and a view adds no key (#312)", async () => {
+    const doc = JSON.parse(readFileSync(FULL_CONFIG, "utf8"));
+    delete doc.ntp;
+    await open({ config: JSON.stringify(doc) });
+    await tab("config");
+    assert.deepEqual((await ntpRows()).map((r) => [r.value, r.placeholder, r.removable]), [["", "pool.ntp.org (default)", false]]);
+    await noChanges();
+    await tab("json");
+    assert.equal("ntp" in (await rawJson()), false, "the form adds no ntp key");
+    await tab("config");
+    // + server keeps the default as the first server
+    await ntpAdd().click();
+    assert.deepEqual((await ntpRows()).map((r) => [r.value, r.placeholder, r.removable]),
+        [["pool.ntp.org", "", true], ["", "", true]]);
+    // x of the second row: the first row stays with the default, and its x is disabled
+    await page.click(`${NTP} button[aria-label="Remove the server 2"]`);
+    assert.deepEqual((await ntpRows()).map((r) => [r.value, r.placeholder, r.removable]), [["pool.ntp.org", "", false]]);
+    await tab("json");
+    assert.deepEqual((await rawJson()).ntp, { servers: ["pool.ntp.org"] });
+});
+
+test("an empty SNTP server shows its error at its row, a list error at the list (#191, #312)", async () => {
+    await open();
+    await tab("config");
+    await ntpAdd().click();
+    await check();
+    const e = page.locator('[data-p="ntp.servers.2"] + .ferr');
+    await e.waitFor();
+    assert.equal(await e.textContent(), "Cannot be empty");
+    assert.equal(await page.getAttribute('[data-p="ntp.servers.2"]', "aria-invalid"), "true");
+    assert.match(await page.textContent("#msg"), /^1 error: Time · SNTP server 3 · /);
+    assert.equal(await page.textContent(`${NTP} > h2.ch > .ebadge`), "1 error");
+    await page.fill('[data-p="ntp.servers.2"]', "10.0.0.1");
+    assert.equal(await check(), true);
+    assert.equal(await page.locator(`${NTP} .ferr`).count(), 0);
+
+    // an error of the list itself (from the JSON tab): at the field of the list
+    await validateWith((j) => { j.ntp.servers = ["a", "b", "c", "d"]; });
+    const l = page.locator('[data-perr="ntp.servers"] + .ferr');
+    await l.waitFor();
+    assert.equal(await l.textContent(), "4 servers; expected 1 to 3");
+});
+
+test("the (?) of the card Time opens its explainer, and an IPv4 server loses its leading zeros (#190, #226, #312)", async () => {
+    await open();
+    await tab("config");
+    const b = page.locator(`${NTP} button.qi`);
+    assert.equal(await b.getAttribute("aria-label"), "About SNTP servers");
+    await b.click();
+    await page.locator("#xpl").waitFor();
+    assert.equal(await page.textContent("#xpl-t"), "SNTP servers");
+    assert.match(await page.textContent("#xpl-b"), /The gateway asks server 1 first\./);
+    await page.keyboard.press("Escape");
+    await page.locator("#xpl").waitFor({ state: "hidden" });
+    await page.fill('[data-p="ntp.servers.1"]', " 192.168.001.010 ");
+    await page.focus('[data-p="ntp.servers.0"]');
+    assert.equal(await page.inputValue('[data-p="ntp.servers.1"]'), "192.168.1.10");
+});
+
 describe("web UI", { concurrency: JOBS }, () => {
     before(async () => {
         browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});
