@@ -176,18 +176,19 @@ The source of the web UI page is in `idf/components/gw_web/www/` (#311):
 
 - `index.html` has the HTML and the CSS. It loads its script with one tag: `<script type="module" src="js/main.js"></script>`.
 - `js/*.js` are the ES modules of the script. `js/main.js` is the entry point. [Architecture](architecture.md#the-web-ui) gives the modules.
+- `js/*.svelte` are Svelte 5 components (#312). A module imports them.
 
 ESLint and the tests read these source files. The image does not hold them as they are. `idf/tools/web/build_page.mjs` makes one page with Vite, and the firmware build compresses it.
 
 ### The bundle
 
-`build_page.mjs` runs with Node.js 20.19 or later in the 20 series, or 22.12 or later (the engines of Vite). Vite is pinned in `idf/tools/web/package-lock.json`. The script does these steps:
+`build_page.mjs` runs with Node.js 20.19 or later in the 20 series, or 22.12 or later (the engines of Vite). Vite, Svelte and the Svelte plugin of Vite are pinned in `idf/tools/web/package-lock.json`. The script does these steps:
 
-1. Vite bundles `js/main.js` and the modules that it imports into one minified ES module.
+1. Vite bundles `js/main.js` and the modules that it imports into one minified ES module. The plugin `@sveltejs/vite-plugin-svelte` compiles the Svelte components, and the bundle gets the parts of the Svelte runtime that they use (#312).
 2. The script writes the page with this module in an inline `<script type="module">`, in place of the module tag. The other bytes of `index.html` do not change.
 3. The script writes the list of the inputs, `index.html.sources`, next to the page. The list has the SHA-256 of the page and of each input.
 
-The inputs are `www/index.html`, each module that Vite read, and `package.json`, `package-lock.json` and `build_page.mjs` of `idf/tools/web`. Vite gives the modules (the module graph of the bundle). A new module needs a change of a module that imports it, thus the list also finds an added module.
+The inputs are `www/index.html`, each module and component that Vite read, and `package.json`, `package-lock.json` and `build_page.mjs` of `idf/tools/web`. Vite gives the modules (the module graph of the bundle). The files of the Svelte runtime in `node_modules` are not in the list: `package-lock.json` pins them with their hashes. The options of the plugins are in `build_page.mjs`. There is no `svelte.config.js` or `vite.config.js`. A new module needs a change of a module that imports it, thus the list also finds an added module.
 
 An inline module is strict code and has no global names. It runs after the parse of the page, as the script at the end of `<body>` did before #311. The bundle is not in git.
 

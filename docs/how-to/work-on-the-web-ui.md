@@ -1,6 +1,6 @@
 # Work on the web UI
 
-This guide changes the web UI page and examines the change in a browser, without a firmware build. The page is `idf/components/gw_web/www/index.html` with ES modules in `www/js/`. The modules, their rules and the bundle are in [Architecture](../reference/architecture.md#the-web-ui) and [Build configuration](../reference/build-configuration.md#the-page-of-the-web-ui).
+This guide changes the web UI page and examines the change in a browser, without a firmware build. The page is `idf/components/gw_web/www/index.html` with ES modules and Svelte components in `www/js/`. The modules, their rules and the bundle are in [Architecture](../reference/architecture.md#the-web-ui) and [Build configuration](../reference/build-configuration.md#the-page-of-the-web-ui).
 
 ## Before you start
 
@@ -16,7 +16,7 @@ This guide changes the web UI page and examines the change in a browser, without
    cmake -S idf/test/host -B build-host -DGW_RULE_CHECKS=OFF && cmake --build build-host -j --target cfg_api
    ```
 
-2. Install Playwright, Vite and ESLint at the versions of the lock files:
+2. Install Playwright, Vite, Svelte and ESLint at the versions of the lock files:
 
    ```bash
    npm ci --prefix idf/test/web && npm ci --prefix idf/tools/web --ignore-scripts && npm ci --prefix idf/tools/lint
@@ -33,11 +33,11 @@ This guide changes the web UI page and examines the change in a browser, without
    For another port, add `-- <port>` at the end of the command.
 
 2. Open `http://127.0.0.1:8080/` in a browser.
-3. Change a module in `www/js/`, or `index.html`.
+3. Change a module or a component in `www/js/`, or `index.html`.
 4. Reload the page in the browser.
 5. To stop the mock, push `Ctrl+C`.
 
-The mock sends the source files, not a bundle. The browser loads each module. The mock answers the REST API with `cfg_api` and with `idf/test/web/fixtures/api.json`. The mock keeps a saved configuration only while it runs.
+The mock sends the source files, not a bundle. Vite compiles each Svelte component, and the browser loads each module (#312). The mock answers the REST API with `cfg_api` and with `idf/test/web/fixtures/api.json`. The mock keeps a saved configuration only while it runs.
 
 To examine the bundle of the firmware, add `--bundle` after the port. Then a change shows only after a restart of the mock.
 

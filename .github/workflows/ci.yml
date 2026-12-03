@@ -124,6 +124,10 @@ jobs:
         run: |
           npm ci --prefix idf/test/web --no-audit --no-fund
           idf/test/web/node_modules/.bin/playwright install --with-deps chromium
+      # Issue #312: the test of the source files compiles the Svelte components with the Vite of
+      # the bundler (mock_api.mjs --serve)
+      - name: Install Vite and Svelte (idf/tools/web)
+        run: npm ci --prefix idf/tools/web --ignore-scripts --no-audit --no-fund
       # Issue #311: the page of the firmware, from the job webui-page
       - uses: ./.github/actions/webui-page
       - name: Browser tests of the web UI with Playwright

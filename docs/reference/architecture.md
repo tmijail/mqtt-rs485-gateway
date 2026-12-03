@@ -116,6 +116,8 @@ The web UI page is one HTML file with ES modules, in [`idf/components/gw_web/www
 | `localio.js` | The card **Local I/O** |
 | `types.js` | The card **Device types** (#213) and the template parameters (#276) |
 | `network.js` | The cards of the network, the services, MQTT, the web server and store & forward |
+| `NtpServers.svelte` | The card **Time**, a Svelte 5 component (#312). `renderNet()` of `network.js` mounts it |
+| `Qi.svelte` | The (?) button of an explainer in a Svelte component (#190, #312) |
 | `form.js` | The Configuration form (`renderForms`, `readForms`), the agreement of the form and the JSON tab, and the tabs |
 | `save.js` | The web password (#194), the errors and warnings at their fields (#191, #290), **Save and restart**, **Discard** and the load of the configuration |
 | `status.js` | The Status tab and the poll of `GET /api/status` |
@@ -132,6 +134,7 @@ The rules of the modules:
 - `core.js` imports nothing. The other modules change `cfg`, `tab` and `pfx` only with `setCfg()`, `setTab()` and `setPfx()`, because a module cannot assign an imported binding.
 - A module puts its listeners in its `init()`. `main.js` calls the `init()` functions in the sequence of the page before #311. Thus two listeners of the same event on the same element run in the same sequence as before.
 - ESLint refuses a statement at the top level of a module other than `main.js`, and an import in `core.js` (`idf/tools/lint/eslint.config.mjs`). The other rules have no automatic check.
+- A Svelte component (`*.svelte`, #312) is a trial for the decision of #312. The function that renders its card mounts it again at each `renderForms()`, thus it starts from the document. Its controls keep `data-p`. Thus `readForms()`, the errors at their fields (#191), the IPv4 normalization (#226) and the summaries of the cards work as for the other controls.
 - At evaluation time, a top-level value of a module reads only `core.js`. The other values come from functions at run time. In a cycle of imports, a value of another module can be not yet set.
 - The bundle has no global names. A browser test examines the page through the DOM, not through a variable of the script.
 - Each value in HTML goes through `esc()`, as before the modules (#308).
