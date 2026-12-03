@@ -10073,7 +10073,63 @@ def check_access_point(gw, auth):
           f"started {bool(started)}, LED {bool(led_on)}, kept 12 s with a client {kept}; ap {a2}; "
           f"shell {all(h2.values())}; stopped {(idle - t_idle) if idle else -1:.1f} s after the "
           f"last client left; ap after {a3}")
+    check_ap_dns_restarts(gw, eth_ip)
     return a1.get("ssid") or a0.get("ssid") or ""
+
+
+def check_ap_dns_restarts(gw, eth_ip, cycles=3, moves=20):
+    """NET-5, issue #315: each start of the access point in one boot starts the DNS server of the
+    captive portal again, and each stop stops it (QEMU: 'claimsim 600 eth' makes the Ethernet its
+    interface; on the board the lwIP interface of the access point gets a new index at each
+    start, which QEMU cannot show). The access point already started and stopped in this boot.
+    Then the server starts and stops @moves times on one access point ('claimsim 600' and
+    'claimsim 600 eth'): lwIP has a small pool of UDP PCBs, thus a server that keeps a PCB at a
+    stop cannot start at the end."""
+    rx_on = (r"ap: captive portal: the DNS server answers each A query of a client of the access "
+             r"point with %s .*\(lwIP interface \w+\)" % re.escape(eth_ip))
+    rx_off = r"ap: captive portal: DNS server stopped"
+    t0 = time.monotonic()
+    runs = []
+    for _ in range(cycles):
+        t = time.monotonic()
+        boot_press(gw)
+        started = gw.wait_log(r"ap: SIMULATED \(QEMU has no radio\) commissioning access point "
+                              r"'%s'" % AP_SSID_RX, 10, t)
+        on = gw.wait_log(rx_on, 10, t)
+        a = dns_query("connectivitycheck.gstatic.com")
+        t_stop = time.monotonic()
+        gw.console("ap stop")
+        stopped = gw.wait_log(r"ap: commissioning access point '%s' stopped \(on request\)"
+                              % AP_SSID_RX, 10, t_stop)
+        off = gw.wait_log(rx_off, 5, t_stop)
+        gone = dns_query("connectivitycheck.gstatic.com")
+        runs.append(bool(started and on and a is not None and a["a"] == [eth_ip] and stopped
+                         and off and gone is None))
+    t_moves = time.monotonic()
+    boot_press(gw)
+    started = gw.wait_log(r"ap: SIMULATED \(QEMU has no radio\) commissioning access point "
+                          r"'%s'" % AP_SSID_RX, 10, t_moves)
+    gw.wait_log(rx_on, 10, t_moves)
+    for _ in range(moves):
+        gw.shell("claimsim 600", [r"claim windows: 600 s; Ethernet is not the access point"])
+        gw.shell("claimsim 600 eth", [r"claim windows: 600 s; Ethernet counts as the access point"])
+    n_on = len(gw.find(rx_on, t_moves))
+    n_off = len(gw.find(rx_off, t_moves))
+    a = dns_query("connectivitycheck.gstatic.com")
+    t_stop = time.monotonic()
+    gw.console("ap stop")
+    stopped = gw.wait_log(r"ap: commissioning access point '%s' stopped \(on request\)"
+                          % AP_SSID_RX, 10, t_stop)
+    bad = gw.find(r"ap: captive portal: DNS server not started", t0)
+    check("NET-5 #315 each start of the access point in one boot starts the DNS server of the "
+          "captive portal again (log with its lwIP interface, an A answer), and each stop stops it "
+          f"(log, no answer) ({cycles} more starts); after {moves} more starts and stops of the "
+          "server on one access point, it still answers (no UDP PCB kept at a stop), and no log "
+          "line says 'DNS server not started'",
+          all(runs) and started and n_on == moves + 1 and n_off == moves and a is not None
+          and a["a"] == [eth_ip] and stopped and not bad,
+          f"cycles {runs}; moves: {n_on} starts, {n_off} stops of the server (expected "
+          f"{moves + 1}, {moves}); A at the end {a}; stopped {bool(stopped)}; {bad[:1] or 'no error'}")
 
 
 def dns_query(name, qtype=1, timeout=3.0):

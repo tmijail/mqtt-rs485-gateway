@@ -48,7 +48,11 @@ static gw_aplife_t s_life;
 static char s_key[GW_AP_KEY_SIZE];   /* passphrase, or a PMK of 64 hexadecimal characters */
 static bool s_key_is_pmk;
 static char s_ssid[33];
-static int s_dns_netif = -1;   /* issue #274: the lwIP interface of the DNS server, -1 = off */
+/* issue #274: the DNS server of the captive portal. Issue #315: s_dns_on: gw_apdns_follow was
+ * called since the last stop; s_dns_wait: the seconds that it waits for the interface;
+ * s_dns_err: the error of this start of the access point is in the log. */
+static bool s_dns_on, s_dns_err;
+static uint32_t s_dns_wait;
 
 static uint64_t now_ms(void)
 {
@@ -133,11 +137,11 @@ static void radio_addr(char *out, size_t cap)
     }
 }
 
-/* Issue #274: the lwIP interface of the captive portal: the interface of the access point. */
-static int portal_netif(char *addr, size_t cap)
+/* Issue #274: the interface of the captive portal: the interface of the access point. */
+static esp_netif_t *portal_netif(char *addr, size_t cap)
 {
     radio_addr(addr, cap);
-    return s_netif != NULL ? esp_netif_get_netif_impl_index(s_netif) : -1;
+    return s_netif;
 }
 
 bool gw_ap_ip4(uint8_t ip[4], uint8_t mask[4])
@@ -201,14 +205,14 @@ static void radio_addr(char *out, size_t cap)
 
 /* Issue #274: QEMU has no radio: with 'claimsim ... eth' the captive portal is on the emulated
  * Ethernet (the interface that counts as the access point for the claim window); else nowhere. */
-static int portal_netif(char *addr, size_t cap)
+static esp_netif_t *portal_netif(char *addr, size_t cap)
 {
     uint8_t ip[4], mask[4];
     if (!s_sim_eth_as_ap || !gw_net_ip4_info(GW_NET_ETH, ip, mask)) {
-        return -1;
+        return NULL;
     }
     snprintf(addr, cap, "%u.%u.%u.%u (the Ethernet: claimsim ... eth)", ip[0], ip[1], ip[2], ip[3]);
-    return gw_net_lwip_index(GW_NET_ETH);
+    return gw_net_esp_netif(GW_NET_ETH);
 }
 
 bool gw_ap_ip4(uint8_t ip[4], uint8_t mask[4])
@@ -251,34 +255,59 @@ void gw_ap_sim_idle_s(uint32_t s)
 
 /* ---------- issue #274: the DNS server of the captive portal ---------- */
 
-/* The DNS server runs while the access point runs, on its interface (gw_apdns.c). Under s_lock. */
+#define DNS_WAIT_WARN_S 10u   /* issue #315: a warning when the interface is not ready by then */
+
+/* The DNS server runs while the access point runs, on its interface (gw_apdns.c). Under s_lock.
+ * Issue #315: at each start of the access point and then once a second (tick). The interface of
+ * the access point comes into lwIP from the event loop (WIFI_EVENT_AP_START), after
+ * esp_wifi_start returns, and with a new lwIP index at each start: gw_apdns_follow binds the
+ * server when the interface is there, and again when its index changes. */
 static void dns_follow(void)
 {
     char addr[64] = "?";
-    int idx = s_life.running ? portal_netif(addr, sizeof(addr)) : -1;
-    if (idx == s_dns_netif) {
+    esp_netif_t *want = s_life.running ? portal_netif(addr, sizeof(addr)) : NULL;
+    if (want == NULL) {
+        bool ran = gw_apdns_running();
+        if (s_dns_on) {
+            gw_apdns_stop();   /* also a server that waits for its interface */
+        }
+        if (ran) {
+            uint32_t answered, dropped;
+            gw_apdns_counts(&answered, &dropped);
+            ESP_LOGI(TAG, "captive portal: DNS server stopped (since boot: %lu answers, %lu "
+                          "queries without an answer)", (unsigned long)answered,
+                     (unsigned long)dropped);
+        }
+        s_dns_on = false;
+        s_dns_err = false;
+        s_dns_wait = 0;
         return;
     }
-    if (s_dns_netif > 0) {
-        gw_apdns_stop();
-        s_dns_netif = -1;
-        uint32_t answered, dropped;
-        gw_apdns_counts(&answered, &dropped);
-        ESP_LOGI(TAG, "captive portal: DNS server stopped (since boot: %lu answers, %lu queries "
-                      "without an answer)", (unsigned long)answered, (unsigned long)dropped);
-    }
-    if (idx <= 0) {
+    s_dns_on = true;
+    bool started;
+    char name[GW_APDNS_NAME_SIZE];
+    esp_err_t e = gw_apdns_follow(want, &started, name);
+    if (e == ESP_OK) {
+        s_dns_wait = 0;
+        s_dns_err = false;
+        if (started) {
+            ESP_LOGI(TAG, "captive portal: the DNS server answers each A query of a client of the "
+                          "access point with %s (lwIP interface %s)", addr, name);
+        }
         return;
     }
-    esp_err_t e = gw_apdns_start(idx);
-    if (e != ESP_OK) {
+    if (e == ESP_ERR_NOT_FOUND) {   /* the interface is not in lwIP yet: the next tick */
+        if (++s_dns_wait == DNS_WAIT_WARN_S) {
+            ESP_LOGW(TAG, "captive portal: DNS server not started yet: the interface of the "
+                          "access point is not up after %lu s", (unsigned long)DNS_WAIT_WARN_S);
+        }
+        return;
+    }
+    if (!s_dns_err) {
+        s_dns_err = true;
         ESP_LOGE(TAG, "captive portal: DNS server not started (%s): a phone does not open the "
                       "guide page by itself", esp_err_to_name(e));
-        return;
     }
-    s_dns_netif = idx;
-    ESP_LOGI(TAG, "captive portal: the DNS server answers each A query of a client of the access "
-                  "point with %s", addr);
 }
 
 /* ---------- the life (gw_aplife), under s_lock ---------- */
@@ -330,6 +359,7 @@ static void tick(void *arg)
             ESP_LOGI(TAG, "access point '%s': %u client(s)", s_ssid, n);
         }
         gw_aplife_clients(&s_life, n, now);
+        dns_follow();   /* issue #315: the interface of the access point is in lwIP later */
     }
     gw_ap_stop_t why;
     gw_aplife_action_t a = gw_aplife_tick(&s_life, now, &why);

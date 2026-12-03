@@ -10,10 +10,18 @@
 #include <stdint.h>
 
 #include "esp_err.h"
+#include "esp_netif.h"
 
-/** Start (or move) the server on the lwIP interface with index @p netif_index (an index of
- *  esp_netif_get_netif_impl_index). From any task but the tcpip task. */
-esp_err_t gw_apdns_start(int netif_index);
+#define GW_APDNS_NAME_SIZE 6   /* NETIF_NAMESIZE of lwIP: "ap2" */
+
+/** Issue #315: keep the server on the lwIP interface of @p netif. It starts (or moves) the
+ *  server when that interface is in lwIP and up and the server is not bound to its index now:
+ *  the first call, or a new index after esp_netif removed the interface and added it again.
+ *  ESP_OK: the server runs there; @p started is true when this call bound it, and @p name is
+ *  the lwIP name of the interface. ESP_ERR_NOT_FOUND: the interface is not in lwIP or not up
+ *  (yet); the server does not run; call again later. ESP_ERR_NO_MEM: no PCB.
+ *  ESP_ERR_INVALID_STATE: port 53 is in use. From any task but the tcpip task. */
+esp_err_t gw_apdns_follow(esp_netif_t *netif, bool *started, char name[GW_APDNS_NAME_SIZE]);
 
 /** Stop the server, if it runs. From any task but the tcpip task. */
 void gw_apdns_stop(void);
