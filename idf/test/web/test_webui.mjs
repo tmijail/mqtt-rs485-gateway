@@ -1566,6 +1566,207 @@ test("readForms() keeps the rules of main for a card that did not move (#310, #3
     assert.equal(j.mqtt.client_id, "gw-old");
 });
 
+/* Issue #312: the tests of the coverage review of the moved code (decision of the product owner,
+ * 2026-12-03). They pass on main (1082f87), except the test of decision A1 (see its comment). */
+const XPL = "#xpl", LVL = '#f-syslog button.qi[data-x="sllvl"]';
+const xplOpen = () => page.evaluate(() => !document.getElementById("xpl").classList.contains("hidden"));
+
+test("the explainer opens below its (?) button and follows it at a scroll (#190, #312)", async () => {
+    await open();
+    await tab("config");
+    const b = page.locator(LVL);
+    await b.scrollIntoViewIfNeeded();
+    await b.click();
+    await page.locator(XPL).waitFor();
+    assert.equal(await page.getAttribute(XPL, "role"), "tooltip");
+    assert.match(await page.getAttribute(XPL, "style"), /left: .*top: /);
+    const gap = async () => {
+        const r = await b.boundingBox(), x = await page.locator(XPL).boundingBox();
+        return [Math.round(x.y - (r.y + r.height)), Math.round(x.x - Math.max(8, r.x - 8))];
+    };
+    const [below, left] = await gap();
+    assert.ok(Math.abs(below - 6) <= 1, `6 px below the button (${below})`);
+    assert.ok(Math.abs(left) <= 1, `left at the button - 8 px (${left})`);
+    const y0 = (await b.boundingBox()).y;
+    await page.mouse.wheel(0, 100);
+    await page.waitForFunction((y) => { const e = document.querySelector('#f-syslog button.qi[data-x="sllvl"]'); return Math.abs(e.getBoundingClientRect().y - y) > 50; }, y0);
+    await page.waitForFunction(() => {
+        const b = document.querySelector('#f-syslog button.qi[data-x="sllvl"]').getBoundingClientRect(), x = document.getElementById("xpl").getBoundingClientRect();
+        return Math.abs(x.y - (b.y + b.height) - 6) <= 1;
+    });
+});
+
+test("at a phone width the explainer is a sheet; Close and Esc give the focus back to the (?) button (#190, #312)", async () => {
+    await open();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await tab("config");
+    const b = page.locator(LVL);
+    await b.scrollIntoViewIfNeeded();
+    await b.focus();
+    await b.hover();
+    await page.waitForTimeout(200);
+    assert.equal(await xplOpen(), false, "focus and hover do not open the sheet");
+    await b.click();
+    await page.locator(XPL).waitFor();
+    assert.deepEqual(await page.evaluate(() => {
+        const x = document.getElementById("xpl");
+        return [x.className, x.getAttribute("role"), x.getAttribute("aria-modal"), x.getAttribute("aria-labelledby"), x.getAttribute("style"),
+            document.querySelector(".scrim").classList.contains("hidden"), document.activeElement.getAttribute("aria-label")];
+    }), ["xpl sheet", "dialog", "true", "xpl-t", null, false, "Close"]);
+    await page.click("#xpl .x");
+    await page.locator(XPL).waitFor({ state: "hidden" });
+    assert.deepEqual(await page.evaluate(() => [document.querySelector(".scrim").classList.contains("hidden"), document.activeElement.dataset.x,
+        document.activeElement.getAttribute("aria-expanded")]), [true, "sllvl", "false"], "Close: the focus goes back to the (?) button");
+    await page.waitForTimeout(200);
+    assert.equal(await xplOpen(), false, "the focus back does not open it again");
+    await b.click();
+    await page.locator(XPL).waitFor();
+    await page.keyboard.press("Escape");
+    await page.locator(XPL).waitFor({ state: "hidden" });
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.x), "sllvl", "Esc: the focus goes back to the (?) button");
+    // a desktop explainer becomes the sheet at a phone width
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.click('#f-syslog button.qi[data-x="slhost"]');
+    await page.locator(XPL).waitFor();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForFunction(() => document.getElementById("xpl").classList.contains("sheet"));
+    assert.equal(await page.evaluate(() => document.querySelector(".scrim").classList.contains("hidden")), false);
+});
+
+test("a click pins the explainer; the pointer on it keeps it open; a second click closes it (#190, #312)", async () => {
+    await open();
+    await tab("config");
+    const b = page.locator(LVL);
+    await b.hover();
+    await page.locator(XPL).waitFor();
+    const x = await page.locator(XPL).boundingBox();
+    await page.mouse.move(x.x + 20, x.y + 20, { steps: 5 });
+    await page.waitForTimeout(400);
+    assert.equal(await xplOpen(), true, "the pointer on the popup keeps it open");
+    await b.click();
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(400);
+    assert.equal(await xplOpen(), true, "a pinned popup stays when the pointer leaves");
+    await b.click();
+    await page.locator(XPL).waitFor({ state: "hidden" });
+    // the keyboard: the focus opens it and names it, Tab away closes it
+    await page.focus('[data-p="syslog.host"]');
+    await page.keyboard.press("Shift+Tab");
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.x), "slhost");
+    await page.locator(XPL).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-describedby")), "xpl");
+    await page.keyboard.press("Tab");
+    await page.locator(XPL).waitFor({ state: "hidden" });
+});
+
+test("the explainer of a (?) button of the Status tab stays open when the poll draws the button again (#190, #312)", async () => {
+    await open();
+    const b = page.locator("#st-mb button.qi[data-k]").first();
+    await b.waitFor();
+    const old = await b.elementHandle();
+    await b.click();
+    await page.locator(XPL).waitFor();
+    await page.waitForFunction((o) => !o.isConnected, old, { timeout: 10000 });
+    assert.deepEqual(await page.evaluate(() => {
+        const n = document.querySelector("#st-mb button.qi[data-k]");
+        return [n.getAttribute("aria-expanded"), n.classList.contains("on"), !document.getElementById("xpl").classList.contains("hidden")];
+    }), ["true", true, true]);
+    await page.keyboard.press("Escape");
+    await page.locator(XPL).waitFor({ state: "hidden" });
+    assert.equal(await page.getAttribute("#st-mb button.qi[data-k]", "aria-expanded"), "false");
+});
+
+test("an error sent from the JSON tab links to its field in a moved card (#191, #312)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-close");
+    await tab("json");
+    const j = await rawJson();
+    j.syslog.port = 70000;
+    await page.fill("#raw", JSON.stringify(j, null, 2));
+    await check();
+    await page.locator("#msg").getByText(/^1 error: Remote syslog · Port \(UDP\): Value 70000 out of range .* · Show in the form$/).waitFor();
+    await page.locator("#msg a").getByText("Show in the form").click();
+    await page.locator('[data-p="syslog.port"] + .ferr').waitFor();
+    assert.equal(await page.isVisible('[data-p="syslog.port"]'), true, "the card opens");
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.p), "syslog.port");
+    assert.equal(await page.getAttribute('[data-p="syslog.port"]', "aria-invalid"), "true");
+    assert.equal(await page.textContent(`${SYS} > h2.ch > .ebadge`), "1 error");
+});
+
+test("an error in the closed card Time opens the card; the error of the list has its attributes and the focus (#191, #312)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-close");
+    await editJson((j) => { j.ntp.servers = ["a", ""]; });
+    await check();
+    const e = page.locator('[data-p="ntp.servers.1"] + .ferr');
+    await e.waitFor();
+    assert.equal(await page.isVisible('[data-p="ntp.servers.1"]'), true, "the card opens");
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.p), "ntp.servers.1");
+    assert.equal(await page.getAttribute('[data-p="ntp.servers.1"]', "aria-describedby"), await e.getAttribute("id"));
+    assert.match(await page.textContent("#msg"), /^1 error: Time · SNTP server 2 · /);
+    await validateWith((j) => { j.ntp.servers = ["a", "b", "c", "d"]; });
+    await page.locator('[data-perr="ntp.servers"] + .ferr').waitFor();
+    assert.deepEqual(await page.evaluate(() => {
+        const l = document.querySelector('[data-perr="ntp.servers"]');
+        return [l.classList.contains("err"), l.getAttribute("aria-invalid"), l.getAttribute("aria-describedby") === l.nextElementSibling.id, document.activeElement === l];
+    }), [true, "true", true, true]);
+});
+
+test("the notes of one field: the last one first, a warning has no aria-invalid (#191, #312)", async () => {
+    await open();
+    await tab("config");
+    await page.route((u) => u.pathname === "/api/config" && u.search === "?dry_run=1", (r) => r.fulfill({
+        status: 200, contentType: "application/json",
+        body: JSON.stringify({ ok: true, saved: false, warnings: [{ path: "syslog.host", message: "syslog.host: first warning" },
+            { path: "syslog.host", message: "syslog.host: second warning" }], warning_count: 2 }),
+    }));
+    await page.fill('[data-p="syslog.host"]', "logs.example.com");
+    await page.click("#b-save");
+    await page.locator("#dlg[open]").waitFor();
+    assert.deepEqual(await page.evaluate(() => {
+        const e = document.querySelector('[data-p="syslog.host"]'), n = [];
+        for (let x = e.nextElementSibling; x && x.classList.contains("fwarn"); x = x.nextElementSibling) n.push([x.textContent, x.id]);
+        return { texts: n.map((x) => x[0]), first: e.getAttribute("aria-describedby") === n[0][1], wrn: e.classList.contains("wrn"), inv: e.getAttribute("aria-invalid") };
+    }), { texts: ["Second warning", "First warning"], first: true, wrn: true, inv: null });
+    await page.click("#dlg-no");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("the explainer formats its text: paragraphs, the last line in grey, code (#190, #312)", async () => {
+    await open();
+    await tab("config");
+    await page.click(LVL);
+    await page.locator(XPL).waitFor();
+    assert.deepEqual(await page.$$eval("#xpl-b > p", (ps) => ps.map((p) => p.className)), ["", "mut"]);
+    await page.click('button.qi[data-x="host"]');
+    assert.ok(await page.locator("#xpl-b code").count() > 0, "a text with backticks has code");
+});
+
+// Decision A1 of the product owner (2026-12-03): a moved component does not convert a stored value
+// of a wrong type when the form only shows it; the validation marks it at its field. This test does
+// NOT pass on main (1082f87): there readForms() converts the values ("514" -> 514, 5 -> "5") and the
+// bar counts 3 changes without an edit. The old cards keep that conversion until they move.
+test("a moved card keeps a stored value of a wrong type when the form only shows it (A1, #312)", async () => {
+    const doc = JSON.parse(readFileSync(FULL_CONFIG, "utf8"));
+    doc.syslog.port = "514";
+    doc.syslog.host = 5;
+    doc.ntp.servers = [5, "x"];
+    await open({ config: JSON.stringify(doc) });
+    await tab("config");
+    await noChanges();
+    await tab("json");
+    const j = await rawJson();
+    assert.deepEqual([j.syslog.port, j.syslog.host, j.ntp.servers], ["514", 5, [5, "x"]], "the stored values stay");
+    await tab("config");
+    // a change of another card shows the bar; the check then marks the first wrong value at its field
+    await page.fill('[data-p="mqtt.keepalive_s"]', "31");
+    await check();
+    await page.locator('[data-p="ntp.servers.0"] + .ferr').waitFor();
+    assert.match(await page.textContent('[data-p="ntp.servers.0"] + .ferr'), /^Expected a string/);
+});
+
 describe("web UI", { concurrency: JOBS }, () => {
     before(async () => {
         browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});

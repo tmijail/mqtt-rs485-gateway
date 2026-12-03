@@ -150,6 +150,7 @@ The rules of the modules:
 - `store.js` imports no module of `www/js/` other than `core.js`, which imports nothing (an ESLint rule). Thus no cycle of imports goes through a component.
 - x and + of the card Time go to the list handler of `actions.js` (`data-ladd`, `data-ldel` and `LISTS` of `network.js`), as for the other lists.
 - `renderForms()` removes the notes of the components, as it removes the error marks of the other cards.
+- A component does not convert a stored value of a wrong type when the form only shows it (decision of the product owner, 2026-12-03). For example, `"port": "514"` stays a text, and the bar shows no change. The validation marks the value at its field. The old cards convert such a value in `readForms()` until they move. This difference is temporary: it goes away when the last card moves.
 
 ## Tasks, queues and ownership
 
