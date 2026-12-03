@@ -1,5 +1,5 @@
-// Issue #311: the IPv4 normalization of the fields (#226). idf/test/web/test_ip4norm.mjs takes
-// the source of the three functions from this file.
+// Issue #311: the IPv4 normalization of the fields (#226). idf/test/web/test_ip4norm.mjs imports
+// this module and tests its three functions.
 import { $ } from "./core.js";
 
 /* #226: the firmware accepts an IPv4 number only without a leading zero, a sign or a space (other

@@ -24,11 +24,13 @@ This guide changes the web UI page and examines the change in a browser, without
 
 ## 2. Show the page in a browser
 
-1. Start the mock of the REST API. It uses port 8080; add `-- <port>` for another port:
+1. Start the mock of the REST API on port 8080:
 
    ```bash
    npm run serve --prefix idf/test/web
    ```
+
+   For another port, add `-- <port>` at the end of the command.
 
 2. Open `http://127.0.0.1:8080/` in a browser.
 3. Change a module in `www/js/`, or `index.html`.

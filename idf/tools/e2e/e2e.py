@@ -3135,7 +3135,10 @@ def check_card_web(gw, since, psram, auth):
     st_p, _, page = http("GET", "/", auth=auth)
     src = webui_source()
     ui = all(x in src for x in ("<h2>microSD card</h2>", ">Format the card<",
-                                                '"/api/card/format?confirm=1"', '"FORMAT"'))
+                                '"/api/card/format?confirm=1"', '"FORMAT"'))
+    # #311: the same text in the page that the firmware sends (the bundle has other quotes)
+    ui = ui and all(x.encode() in page for x in ("<h2>microSD card</h2>", ">Format the card<",
+                                                 "/api/card/format?confirm=1", "FORMAT"))
     requested = gw.find(r"card format requested", since)
     check("Issue #139 POST /api/card/format: the same Basic auth and CSRF checks as every write "
           "(401, 403 before the password, 400 without ?confirm=1); in QEMU the clear refusal "
@@ -4264,7 +4267,7 @@ def check_csrf(gw, since):
     st_ui, _, b_ui = http("PUT", dry, doc, headers={"Origin": me, "Referer": me + "/"})
     st_ref, _, b_ref = http("PUT", dry, doc, headers={"Referer": me + "/"})
     st_cli, _, b_cli = http("PUT", dry, doc)
-    st_page, _, _ = http("GET", "/")
+    st_page, _, served = http("GET", "/")
     # the three writes of the page: the API helper and the PEM file load (fetch, an object of
     # headers), and the image upload (#215, XMLHttpRequest.setRequestHeader)
     page = webui_source()
@@ -4274,6 +4277,8 @@ def check_csrf(gw, since):
              "image upload": page.count('x.setRequestHeader("X-Requested-With","gateway")')}
     ui_sends = page.count('"X-Requested-With":"gateway"') + \
         page.count('setRequestHeader("X-Requested-With","gateway")')
+    # #311: the page that the firmware sends (the bundle) names the header for the same writes
+    served_sends = served.count(b"X-Requested-With")
     up = gw.wait_log(r"restart requested through the REST API", 0.5, since) is None
     check("Issue #100 CSRF: writes without X-Requested-With or from another origin (Origin, "
           "Referer, 'null', http) -> 403 before the password check (also with a wrong password: "
@@ -4287,11 +4292,12 @@ def check_csrf(gw, since):
           "Referer) are accepted, the page sends the header on every write (API helper, image "
           "upload and PEM file upload, #221), and a script with the header and no Origin is accepted",
           st_ui == 200 and (as_json(b_ui) or {}).get("saved") is False and st_ref == 200
-          and st_cli == 200 and st_page == 200 and ui_sends == 3
+          and st_cli == 200 and st_page == 200 and ui_sends == 3 and served_sends == ui_sends
           and all(n == 1 for n in sends.values()),
           f"UI PUT dry run {st_ui} {b_ui[:60]!r}; Referer only {st_ref} {b_ref[:60]!r}; no Origin "
           f"{st_cli} {b_cli[:60]!r}; page "
-          f"{st_page} with the header in {ui_sends} request(s) {sends}")
+          f"{st_page} with the header in {ui_sends} request(s) {sends}, {served_sends} in the "
+          f"served page")
 
 
 # ---------------------------------------------------------------- scenario
@@ -7508,6 +7514,7 @@ def run_no_psram(args, work, slave):
           and status.get("config", {}).get("ok") is False
           and st_rb == 409 and "hardware fault" in e_rb
           and page[0] == 200 and 's.mode==="fault"' in webui_source()
+          and re.search(rb"""mode===["'`]fault["'`]""", page[2]) is not None
           and all(h.values()) and not started and not births and polled == 0 and not bad,
           f"log {'yes' if fault else 'no'}, halted {'yes' if halted else 'no'}, LED "
           f"{'yes' if led else 'no'}; password {'read' if pw else 'not found'}; /api/status {st} "

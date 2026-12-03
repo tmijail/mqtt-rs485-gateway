@@ -8,7 +8,7 @@ This guide tells how to install ESP-IDF, build the firmware, flash it on the boa
 
 You need:
 
-- A Linux or macOS computer with Git and Python 3. On Windows, or without a local ESP-IDF, use Docker: refer to [Run the E2E tests in Docker](run-e2e-in-docker.md). The Docker image has all the tools.
+- A Linux or macOS computer with Git and Python 3. On Windows, or without a local ESP-IDF, use Docker: refer to [Run the E2E tests in Docker](run-e2e-in-docker.md). The Docker image has no Node.js: a Node.js container makes the web UI page first.
 - Node.js 20.19 or later, with npm, and access to the npm registry (`registry.npmjs.org`). The build bundles the modules of the web UI with Vite (#311). The CI uses Node.js 22. Without Node.js, use a page that another computer made: refer to [Build with a prebuilt web UI page](#build-with-a-prebuilt-web-ui-page).
 - A clone of this repository.
 - For the flash: the board and a USB-C cable.

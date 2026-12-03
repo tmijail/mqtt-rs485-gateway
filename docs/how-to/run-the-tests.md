@@ -131,7 +131,7 @@ ESLint needs Node.js 20.19 or later. For a false positive, add `# noqa: <rule>` 
 
 ## Run the browser tests of the web UI
 
-The browser tests open the web UI in Chromium against a mock of the REST API (#310). To show a change in a browser without a test, refer to [Work on the web UI](work-on-the-web-ui.md). For what the tests examine, refer to [Browser tests of the web UI](../reference/tests.md#browser-tests-of-the-web-ui). The tests need Node.js 20 or later.
+The browser tests open the web UI in Chromium against a mock of the REST API (#310). To show a change in a browser without a test, refer to [Work on the web UI](work-on-the-web-ui.md). For what the tests examine, refer to [Browser tests of the web UI](../reference/tests.md#browser-tests-of-the-web-ui). The tests need Node.js 20.19 or later.
 
 1. Build the host tests. The mock runs `build-host/cfg_api`:
 

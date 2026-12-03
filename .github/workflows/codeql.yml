@@ -75,6 +75,9 @@ jobs:
 
   # Issue #311: the web UI page (webui-page.yml): the ESP-IDF image has no Node.js
   webui-page:
+    # the workflow has permissions: {}, and a called workflow cannot ask for more than its caller
+    permissions:
+      contents: read
     uses: ./.github/workflows/webui-page.yml
 
   firmware:

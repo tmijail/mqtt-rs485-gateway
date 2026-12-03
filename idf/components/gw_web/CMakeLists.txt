@@ -28,6 +28,13 @@ idf_build_get_property(python PYTHON)
 if(NOT GW_WEB_PAGE)
     set(GW_WEB_PAGE "$ENV{GW_WEB_PAGE}")
 endif()
+# a build folder can move to a machine without Node.js (the E2E image after a local build): a
+# cached path that is gone must not count as Node.js
+foreach(tool GW_NODE GW_NPM)
+    if(${tool} AND NOT EXISTS "${${tool}}")
+        unset(${tool} CACHE)
+    endif()
+endforeach()
 find_program(GW_NODE node)
 find_program(GW_NPM npm)
 get_filename_component(GW_WEB_DEFAULT_PAGE "${CMAKE_CURRENT_LIST_DIR}/../../../build-webui/index.html" ABSOLUTE)
@@ -54,8 +61,14 @@ else()
     endif()
     execute_process(COMMAND "${GW_NODE}" --version OUTPUT_VARIABLE GW_NODE_VERSION
                     OUTPUT_STRIP_TRAILING_WHITESPACE)
-    if(NOT GW_NODE_VERSION MATCHES "^v([0-9]+)\\.([0-9]+)"
-       OR CMAKE_MATCH_1 LESS 20 OR (CMAKE_MATCH_1 EQUAL 20 AND CMAKE_MATCH_2 LESS 19))
+    # MATCHES alone: in one if(), CMake evaluates the parentheses before MATCHES sets CMAKE_MATCH_n
+    set(GW_NODE_MAJOR 0)
+    set(GW_NODE_MINOR 0)
+    if(GW_NODE_VERSION MATCHES "^v([0-9]+)\\.([0-9]+)")
+        set(GW_NODE_MAJOR "${CMAKE_MATCH_1}")
+        set(GW_NODE_MINOR "${CMAKE_MATCH_2}")
+    endif()
+    if(GW_NODE_MAJOR LESS 20 OR (GW_NODE_MAJOR EQUAL 20 AND GW_NODE_MINOR LESS 19))
         message(FATAL_ERROR "gw_web: ${GW_NODE} is Node.js ${GW_NODE_VERSION}; Vite needs Node.js "
                             "20.19 or later (issue #311)")
     endif()

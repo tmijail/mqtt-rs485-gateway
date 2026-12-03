@@ -198,7 +198,7 @@ An inline module is strict code and has no global names. It runs after the parse
 | A prebuilt page | `GW_WEB_PAGE=<absolute path>`: the CI. Or, without `GW_WEB_PAGE` and without Node.js, `build-webui/index.html` of the repository when it is there: Docker | `check_page.py` compares the page and each input of its list with the checkout. It stops the build when the page or an input is different or missing. Then it copies the page. The build needs no Node.js |
 | No prebuilt page | A computer with Node.js | The build copies `package.json` and `package-lock.json` into `webui/` in the build folder of `gw_web`, and runs `npm ci` there. Then it runs `build_page.mjs` with that `node_modules` folder |
 
-`GW_WEB_PAGE` is a CMake variable (`idf.py -D GW_WEB_PAGE=<path>`) or an environment variable. `run_e2e.sh` and `make_shots.sh` give the environment variable to each build. `npm run build --prefix idf/tools/web` writes `build-webui/index.html`. `check_page.py` uses only the Python of ESP-IDF. Thus the firmware cannot embed the page of a different commit.
+`GW_WEB_PAGE` is a CMake variable (`idf.py -D GW_WEB_PAGE=<path>`) or an environment variable. `run_e2e.sh` and `make_shots.sh` give the environment variable to each build. `npm run build --prefix idf/tools/web` writes `build-webui/index.html`. `check_page.py` uses only the Python of ESP-IDF. It compares the SHA-256 of the page and of each input of the list with the checkout. Thus the firmware cannot embed a page of other inputs.
 
 CMake reads the environment variable only at the configuration, and keeps a `-D` value in its cache. To build without a page that was in `GW_WEB_PAGE`, remove the environment variable and run `idf.py -U GW_WEB_PAGE reconfigure`.
 

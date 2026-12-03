@@ -14,8 +14,7 @@ import { poll, sm0 } from "./status.js";
    fwFile: the chosen file; fwUp: the upload of this page in progress (XMLHttpRequest gives its
    progress); fwPend: the last download that this page started (for the #192 box of a refusal). */
 export let fwW=null,fwMode="normal",fwCfgErr="",fwSrc="",fwFile=null,fwUp=null,fwPend=null;
-const FWTRIAL=60;
-/* CONFIG_GW_FW_SELFCHECK_S */
+const FWTRIAL=60;   /* CONFIG_GW_FW_SELFCHECK_S */
 const FWOS={empty:"empty",previous:"previous",new:"set to boot",rejected:"rejected",invalid:"invalid: its verification failed"};
 const FWREF=/^pre-flight check: image (.+?) (?:refused|is unknown): (.*?)(?:; force installs it into recovery mode)?$/;
 export const cap1=t=>t?t.charAt(0).toUpperCase()+t.slice(1):"";
