@@ -164,11 +164,14 @@ test("the full configuration of the tests has each key of the parser (#221)", ()
 test("the source files work without a bundle (the ES modules of www/js/)", async () => {
     await open({ source: true });
     await page.locator("#tab-status").getByText(fixture("GET /api/status").devices[0].name).first().waitFor();
-    const modules = readdirSync(join(WWW, "js")).filter((f) => f.endsWith(".js"));
+    const modules = readdirSync(join(WWW, "js")).filter((f) => /\.jsx?$/.test(f));
     assert.deepEqual(mock.requests.filter((r) => r.path.startsWith("/js/")).map((r) => r.path.slice(4)).sort(),
                      modules.sort(), "the browser loads each module one time");
     await tab("config");
     assert.equal(await page.inputValue('[data-p="mqtt.host"]'), JSON.parse(readFileSync(FULL_CONFIG, "utf8")).mqtt.host);
+    // #312: the Preact card Time, with Preact from the import map
+    assert.equal(await page.inputValue('[data-p="ntp.servers.1"]'), "192.168.1.1");
+    assert.ok(mock.requests.some((r) => r.path.startsWith("/node_modules/preact/")), "Preact from node_modules");
 });
 
 test("the three tabs: Status, Configuration and JSON", async () => {

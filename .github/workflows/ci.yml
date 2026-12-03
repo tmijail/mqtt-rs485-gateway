@@ -120,9 +120,12 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('idf/test/web/package-lock.json') }}
-      - name: Install Playwright and Chromium
+      # Issue #312: the source mode of the mock compiles the .jsx modules with the Vite of
+      # idf/tools/web and serves Preact from its node_modules
+      - name: Install Playwright, Chromium, Vite and Preact
         run: |
           npm ci --prefix idf/test/web --no-audit --no-fund
+          npm ci --prefix idf/tools/web --ignore-scripts --no-audit --no-fund
           idf/test/web/node_modules/.bin/playwright install --with-deps chromium
       # Issue #311: the page of the firmware, from the job webui-page
       - uses: ./.github/actions/webui-page

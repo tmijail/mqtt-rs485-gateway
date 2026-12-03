@@ -9,6 +9,7 @@
     "build": "node build_page.mjs ../../components/gw_web/www/index.html ../../../build-webui/index.html"
   },
   "devDependencies": {
+    "preact": "11.2.0",
     "vite": "8.3.8"
   }
 }

@@ -102,7 +102,7 @@ $("#tab-config").addEventListener("change",e=>{const id=e.target.id||"";if(id===
 $("#tab-config").addEventListener("click",e=>{if(e.target.id==="w-find"){wifiScan();return}
  const t=e.target.closest&&e.target.closest("[data-ladd],[data-ldel]");if(!t)return;readForms();
  const add=t.dataset.ladd!==undefined,[k,i]=(add?t.dataset.ladd:t.dataset.ldel).split("."),L=LISTS[k];let a=get(cfg,L.p);
- if(add){if(!Array.isArray(a)){a=L.def?[L.def]:[];set(cfg,L.p,a)}if(a.length<L.max)a.push(k==="bk"?{host:""}:"")}
+ if(add){if(!Array.isArray(a)){a=[];set(cfg,L.p,a)}if(a.length<L.max)a.push(k==="bk"?{host:""}:"")}
  else if(Array.isArray(a)){a.splice(+i,1);if(!a.length)unset(L.p)}
  renderForms();const ins=[...document.querySelectorAll(`[data-p^="${L.p}."]`)].filter(x=>!/\.port$/.test(x.dataset.p));if(add&&ins.length)ins[ins.length-1].focus()});
 }

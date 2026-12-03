@@ -116,6 +116,7 @@ The web UI page is one HTML file with ES modules, in [`idf/components/gw_web/www
 | `localio.js` | The card **Local I/O** |
 | `types.js` | The card **Device types** (#213) and the template parameters (#276) |
 | `network.js` | The cards of the network, the services, MQTT, the web server and store & forward |
+| `time.jsx` | The card **Time** (`ntp.servers`) as a Preact component. This is the trial of a frontend framework (#312) |
 | `form.js` | The Configuration form (`renderForms`, `readForms`), the agreement of the form and the JSON tab, and the tabs |
 | `save.js` | The web password (#194), the errors and warnings at their fields (#191, #290), **Save and restart**, **Discard** and the load of the configuration |
 | `status.js` | The Status tab and the poll of `GET /api/status` |
@@ -134,7 +135,8 @@ The rules of the modules:
 - ESLint refuses a statement at the top level of a module other than `main.js`, and an import in `core.js` (`idf/tools/lint/eslint.config.mjs`). The other rules have no automatic check.
 - At evaluation time, a top-level value of a module reads only `core.js`. The other values come from functions at run time. In a cycle of imports, a value of another module can be not yet set.
 - The bundle has no global names. A browser test examines the page through the DOM, not through a variable of the script.
-- Each value in HTML goes through `esc()`, as before the modules (#308).
+- Each value in an HTML text goes through `esc()`, as before the modules (#308).
+- A `.jsx` module has Preact components (#312). JSX escapes each value, thus the module has no HTML text and no `esc()`. A component draws its card from `cfg`, and keeps the attributes `data-p` and `data-perr` of its controls: `readForms()`, the errors at their fields (#191) and the summaries find the controls through them.
 
 ## Tasks, queues and ownership
 

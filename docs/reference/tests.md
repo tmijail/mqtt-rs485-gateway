@@ -336,7 +336,7 @@ The test imports `ip4.js` with a stub of the browser class `Event`. The module i
 
 `idf/tools/web/test_check_page.py` makes the page with `build_page.mjs`, and makes sure that `check_page.py` accepts it with its list of inputs. Then it changes a module, adds a module with its import, removes a module, changes the lock file and changes the page. `check_page.py` must refuse each one. A last test makes sure that the three lists of the inputs agree: the list of `build_page.mjs`, `GW_WEB_SOURCES` of the CMake build and the cache key of `webui-page.yml`.
 
-The test "the source files work without a bundle" of the browser tests opens the source files of `www/` as `mock_api.mjs --serve` sends them. The browser must load each module, and the page must show the configuration. Refer to [Work on the web UI](../how-to/work-on-the-web-ui.md).
+The test "the source files work without a bundle" of the browser tests opens the source files of `www/` as `mock_api.mjs --serve` sends them. The browser must load each module, and the page must show the configuration. The mock compiles a `.jsx` module with the Vite of `idf/tools/web`, and an import map in the page gives Preact from `idf/tools/web/node_modules` (#312). Thus the CI job `webui` also installs `idf/tools/web`. Refer to [Work on the web UI](../how-to/work-on-the-web-ui.md).
 
 The tests run at the same time (#321). Each test has its own browser context, its own page and its own mock of the REST API on a free port. Only the Chromium process is shared. Thus a test does not depend on the order of the tests or on the state of another test.
 
@@ -369,6 +369,7 @@ To run the tests, refer to [Run the browser tests of the web UI](../how-to/run-t
 | Value that is not in a list (#167) | A select shows a value that the parser refuses as the option "(invalid value)": the lists of the form, the device type and the selects of Local I/O. The form keeps the stored value, also a number in place of a text, and the summary of a closed card shows it. A selection of a list item writes that item |
 | Local I/O | An empty field is the default of the parser. It adds no entry and gives no change. On a key that the document has (debounce, glitch filter), it removes the key. An empty pulse field writes 0, because `do_pulse_ms` is a list by position. A view of the form changes no stored value: a value as a text, a second rule or fast counter of one channel stays |
 | Phone width | At 390 px, no tab of the page scrolls to the side |
+| Card Time (#312) | A row for each SNTP server, with its label, number and limit of 127 bytes. **+ server** adds an empty row with the focus, up to 3 servers. x removes a row, and the x of the last row is disabled. Without the key, one empty row shows the default `pool.ntp.org`, and a view adds no key. An empty server shows its error at its row, and an error of the list at the list (#191). The (?) button opens its explainer (#190). An IPv4 server loses its leading zeros (#226) |
 | Fixtures | The names of the devices and of the PEM files in the answers of the mock agree with the full configuration |
 
 Each test also fails when the page writes an error to the console or has an error that it does not catch. It also fails when the page sends a request to a route that the mock does not know.
