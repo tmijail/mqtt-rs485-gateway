@@ -9,6 +9,8 @@
     "build": "node build_page.mjs ../../components/gw_web/www/index.html ../../../build-webui/index.html"
   },
   "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "7.3.1",
+    "svelte": "5.58.1",
     "vite": "8.3.8"
   }
 }

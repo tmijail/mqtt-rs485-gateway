@@ -160,15 +160,17 @@ test("the full configuration of the tests has each key of the parser (#221)", ()
 });
 
 // #311: the source files without a bundle (mock_api.mjs --serve, docs/how-to/work-on-the-web-ui.md):
-// the browser loads each ES module of www/js/, and the page works as the bundle does
-test("the source files work without a bundle (the ES modules of www/js/)", async () => {
+// the browser loads each ES module of www/js/, and the page works as the bundle does. #312: Vite
+// compiles each Svelte component (www/js/*.svelte) for the browser
+test("the source files work without a bundle (the ES modules and the components of www/js/)", async () => {
     await open({ source: true });
     await page.locator("#tab-status").getByText(fixture("GET /api/status").devices[0].name).first().waitFor();
-    const modules = readdirSync(join(WWW, "js")).filter((f) => f.endsWith(".js"));
+    const modules = readdirSync(join(WWW, "js")).filter((f) => /\.(js|svelte)$/.test(f));
     assert.deepEqual(mock.requests.filter((r) => r.path.startsWith("/js/")).map((r) => r.path.slice(4)).sort(),
                      modules.sort(), "the browser loads each module one time");
     await tab("config");
     assert.equal(await page.inputValue('[data-p="mqtt.host"]'), JSON.parse(readFileSync(FULL_CONFIG, "utf8")).mqtt.host);
+    assert.equal(await page.inputValue('[data-p="ntp.servers.1"]'), "192.168.1.1");
 });
 
 test("the three tabs: Status, Configuration and JSON", async () => {
@@ -1018,6 +1020,78 @@ test("a save waits for its answer also after 30 s", async () => {
     hold.release();
     await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
     await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+// #312: the card Time (ntp.servers), the first part of the page in Svelte. The same test passes on
+// the page before #312: the move keeps the controls, the selectors and the behavior
+test("the card Time: add, remove, the default server, the IPv4 form and the errors (#312)", async () => {
+    const rows = () => page.evaluate(() => [...document.querySelectorAll('#f-ntp [data-p^="ntp.servers."]')]
+        .map((e) => [e.dataset.p, e.value, e.placeholder, e.getAttribute("aria-label")]));
+    const btn = (name) => page.getByRole("button", { name, exact: true });
+    await open();
+    await tab("config");
+    assert.deepEqual(await rows(), [["ntp.servers.0", "pool.ntp.org", "", "SNTP server 1"],
+                                    ["ntp.servers.1", "192.168.1.1", "", "SNTP server 2"]]);
+    assert.equal(await page.getAttribute('[data-p="ntp.servers.0"]', "maxlength"), "127");
+    assert.equal(await page.getAttribute('#f-ntp [role="group"]', "aria-labelledby"), "l-ntp");
+    assert.equal(await page.textContent("#l-ntp"), "SNTP servers");
+    assert.equal(await btn("Remove the server 1").isEnabled(), true);
+    assert.equal(await page.isVisible("#f-ntp .ladd .hint"), false);
+    // + server: an empty row with the focus; at 3 servers, + server is off and the hint shows
+    await btn("+ server").click();
+    await page.locator('[data-p="ntp.servers.2"]').waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.p), "ntp.servers.2");
+    assert.equal(await btn("+ server").isEnabled(), false);
+    assert.equal(await page.textContent("#f-ntp .ladd .hint"), "3 servers at most.");
+    // the IPv4 form of #226 when the field loses the focus
+    await page.fill('[data-p="ntp.servers.2"]', " 010.000.000.001 ");
+    await page.locator('[data-p="ntp.servers.0"]').focus();
+    assert.equal(await page.inputValue('[data-p="ntp.servers.2"]'), "10.0.0.1");
+    // x removes its row; the values of the other rows stay
+    await btn("Remove the server 1").click();
+    await page.locator('[data-p="ntp.servers.2"]').waitFor({ state: "detached" });
+    assert.deepEqual((await rows()).map((r) => r[1]), ["192.168.1.1", "10.0.0.1"]);
+    assert.equal(await btn("+ server").isEnabled(), true);
+    // the summary of the closed card
+    await page.click('.card.cc[data-cc="ntp"] > h2.ch > button.coll');
+    await waitText('.card.cc[data-cc="ntp"] > h2.ch > .tsum', /^192\.168\.1\.1, 10\.0\.0\.1$/);
+    await page.click('.card.cc[data-cc="ntp"] > h2.ch > button.coll');
+    await tab("json");
+    assert.deepEqual((await rawJson()).ntp.servers, ["192.168.1.1", "10.0.0.1"]);
+    // an empty row is an error at its field (#191)
+    await tab("config");
+    await btn("+ server").click();
+    await page.locator('[data-p="ntp.servers.2"]').waitFor();
+    await check();
+    await page.locator('[data-p="ntp.servers.2"] + .ferr').waitFor();
+    assert.equal(await page.getAttribute('[data-p="ntp.servers.2"]', "aria-invalid"), "true");
+    assert.equal(await page.textContent('.card.cc[data-cc="ntp"] > h2.ch > .ebadge'), "1 error");
+    // x removes a row down to one row: the x of the last row is off
+    for (const n of [3, 2]) {
+        await btn(`Remove the server ${n}`).click();
+        await page.locator(`[data-p="ntp.servers.${n - 1}"]`).waitFor({ state: "detached" });
+    }
+    assert.deepEqual(await rows(), [["ntp.servers.0", "192.168.1.1", "", "SNTP server 1"]]);
+    assert.equal(await btn("Remove the server 1").isEnabled(), false);
+    await tab("json");
+    assert.deepEqual((await rawJson()).ntp.servers, ["192.168.1.1"]);
+});
+
+test("the card Time without ntp.servers: no change, and + server starts from the default (#312)", async () => {
+    await open();
+    await editJson((j) => { delete j.ntp; });
+    await page.locator('[data-p="ntp.servers.0"][placeholder="pool.ntp.org (default)"]').waitFor();
+    await tab("json");
+    assert.equal("ntp" in (await rawJson()), false, "a view of the form adds no key");
+    await tab("config");
+    await page.getByRole("button", { name: "+ server", exact: true }).click();
+    await page.locator('[data-p="ntp.servers.1"]').waitFor();
+    assert.equal(await page.inputValue('[data-p="ntp.servers.0"]'), "pool.ntp.org");
+    await tab("json");
+    assert.deepEqual((await rawJson()).ntp.servers, ["pool.ntp.org", ""]);
+    // an error of the list shows at the list (#191)
+    await validateWith((j) => { j.ntp.servers = ["a", "b", "c", "d"]; });
+    await page.locator('[data-perr="ntp.servers"] + .ferr').waitFor();
 });
 
 describe("web UI", { concurrency: JOBS }, () => {

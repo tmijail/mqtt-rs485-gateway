@@ -9,12 +9,16 @@
 //   no-irregular-whitespace  a template literal can hold U+202F (the digit groups of a number)
 //   no-useless-assignment    off: it reports a defensive initial value (let j={}) that a try
 //                            always replaces; such a dead store is not an error
+// #312: the Svelte components of the web UI (www/js/*.svelte) with eslint-plugin-svelte: the same
+// rules on their script, plus the rules of its recommended set with the type "problem", plus
+// svelte/no-at-html-tags (a value in {@html} is not escaped: the reason for a framework, #312).
 // Run it from the root of the repository (see CLAUDE.md, section Commands): with --config, the
 // paths in "files" are relative to the current directory.
 import js from "@eslint/js";
 import { builtinRules } from "eslint/use-at-your-own-risk";
 import html from "eslint-plugin-html";
 import globals from "globals";
+import svelte from "eslint-plugin-svelte";
 
 const problems = Object.fromEntries(
     Object.entries(js.configs.recommended.rules)
@@ -27,6 +31,13 @@ const rules = {
     "no-unused-vars": ["error", { caughtErrors: "none" }],
     "no-irregular-whitespace": ["error", { skipTemplates: true }],
     "no-useless-assignment": "off",
+};
+
+const svelteRules = {
+    ...Object.fromEntries(svelte.configs.recommended.flatMap((c) => Object.keys(c.rules ?? {}))
+        .filter((name) => name.startsWith("svelte/") && svelte.rules[name.slice(7)].meta.type === "problem")
+        .map((name) => [name, "error"])),
+    "svelte/no-at-html-tags": "error",
 };
 
 // #311: a statement at the top level of a module, other than a declaration, an import or an export
@@ -77,6 +88,14 @@ export default [
                 message: "core.js imports nothing (#311): another module can read it at evaluation time",
             }],
         },
+    },
+    // #312: the parser and the processor of eslint-plugin-svelte for *.svelte
+    ...svelte.configs.base,
+    {
+        files: ["idf/components/gw_web/www/js/*.svelte"],
+        languageOptions: { ecmaVersion: 2022, sourceType: "module", globals: { ...globals.browser } },
+        linterOptions: { reportUnusedDisableDirectives: "error" },
+        rules: { ...rules, ...svelteRules },
     },
     {
         // #311: the bundler of the web UI (a Node.js script of the firmware build)

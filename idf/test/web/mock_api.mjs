@@ -22,6 +22,8 @@ const SOURCE = join(ROOT, "idf/components/gw_web/www/index.html");
 /** The folder of the source files of the page (#311). */
 export const WWW = dirname(SOURCE);
 const BUILD_PAGE = join(ROOT, "idf/tools/web/build_page.mjs");
+/** The Vite and the Svelte of the bundler (npm ci --prefix idf/tools/web), also for the source files (#312). */
+const WEB_MODULES = join(ROOT, "idf/tools/web/node_modules");
 export const FULL_CONFIG = join(HERE, "fixtures/config-full.json");
 const API = join(HERE, "fixtures/api.json");
 
@@ -97,7 +99,9 @@ export function fixture(route) {
  * mqtt, wifi and web). Returns {url, requests, state, answer(route, body), close()}: requests is
  * the log of each request ({method, path, body}); answer() replaces the answer of a route.
  * @p opts.source: serve the source files of www/ (index.html and js/*.js, read again at each
- * request), not the bundle: the browser loads the ES modules (#311, --serve below).
+ * request), not the bundle: the browser loads the ES modules (#311, --serve below). #312: Vite
+ * (middleware mode, the plugins of build_page.mjs) sends the modules: it compiles the Svelte
+ * components (js/*.svelte) and sends the Svelte runtime of idf/tools/web/node_modules.
  * @p opts.port: the port (default a free port).
  */
 export async function startMock(opts = {}) {
@@ -123,6 +127,21 @@ export async function startMock(opts = {}) {
         }
     };
     const page = opts.source ? null : readFileSync(pagePath());
+    let dev = null;
+    if (opts.source) {
+        const { viteSetup } = await import(pathToFileURL(BUILD_PAGE).href);
+        const { vite, plugins } = await viteSetup(WEB_MODULES);
+        // no pre-bundle of the dependencies: the optimizer of Vite resolves "svelte" from www/, where
+        // it is not; the plugin gw-svelte-runtime resolves it for each import
+        const noPrebundle = { name: "gw-no-prebundle", enforce: "post",
+                              configEnvironment(name, c) { c.optimizeDeps = { noDiscovery: true, include: [] }; } };
+        dev = await vite.createServer({
+            configFile: false, root: WWW, logLevel: "warn", plugins: [...plugins, noPrebundle], appType: "custom",
+            cacheDir: join(dir, "vite"),
+            // no HMR: a change shows after a reload, as before #312
+            server: { middlewareMode: true, hmr: false, ws: false, fs: { allow: [WWW, WEB_MODULES] } },
+        });
+    }
     const server = createServer((req, res) => {
         const chunks = [];
         req.on("data", (c) => chunks.push(c));
@@ -141,8 +160,9 @@ export async function startMock(opts = {}) {
             }
             const route = `${req.method} ${url.pathname}`;
             if (route === "GET /") return send(200, page ?? readFileSync(SOURCE), "text/html; charset=utf-8");
-            if (opts.source && req.method === "GET" && /^\/js\/[\w-]+\.js$/.test(url.pathname)) {
-                return send(200, readFileSync(join(WWW, url.pathname)), "text/javascript; charset=utf-8");
+            // the modules, the components and the Svelte runtime (paths of Vite: /@fs/, /@id/, /node_modules/)
+            if (dev && req.method === "GET" && !url.pathname.startsWith("/api/") && url.pathname !== "/favicon.ico") {
+                return dev.middlewares(req, res, () => send(404, { ok: false, error: `Vite has no ${url.pathname}` }));
             }
             if (route === "GET /favicon.ico") return send(204, "");
             if (route === "GET /api/config") {
@@ -188,6 +208,7 @@ export async function startMock(opts = {}) {
         /** Replace the answer of @p route ("GET /api/status") with @p body and @p status. */
         answer(route, body, status = 200) { over[route] = { status, body }; },
         async close() {
+            await dev?.close();
             await new Promise((ok) => server.close(ok));
             rmSync(dir, { recursive: true, force: true });
         },
