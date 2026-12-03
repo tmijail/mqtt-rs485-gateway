@@ -118,7 +118,10 @@ run-clang-tidy-18 -p build-tidy -j4 -quiet 'idf/components/gw_core/(src|port)/|i
 # Sparkplug interop: decode generated payloads with the official Tahu proto
 mkdir -p /tmp/spb && build-host/spb_dump /tmp/spb && python3 idf/tools/spb_decode.py --check /tmp/spb
 
-# Firmware build (CI requires 0 warnings)
+# Firmware build (CI requires 0 warnings). The web UI page (#311): with Node.js ^20.19 or >=22.12 and npm the build installs Vite with
+# npm ci into build/esp-idf/gw_web/webui/ and bundles www/index.html and www/js/*.js into one page, then gzip. Without Node.js:
+# GW_WEB_PAGE=<abs path> (env or -D; idf.py -U GW_WEB_PAGE reconfigure removes it), else build-webui/index.html;
+# check_page.py refuses a page when an input differs
 idf.py set-target esp32s3 build && idf.py size
 # GCC static analyzer (-fanalyzer) on the own components gw_* and main only, in its own build dir
 # (#230; CI job analyzer). With -Werror a result stops the build; the release build is unchanged
@@ -133,6 +136,7 @@ python3 idf/tools/release/make_manifest.py --build-dir idf/build --out idf/build
 python3 idf/tools/release/test_make_manifest.py         # its self-test (CI job host-tests)
 # The copy of the releases for the documentation site (#219; docs.yml runs it after the Zensical build)
 python3 idf/tools/release/test_site_releases.py         # its self-test (CI job host-tests)
+python3 idf/tools/web/test_check_page.py                # the check of a prebuilt web UI page (#311; needs Vite of idf/tools/web)
 
 # E2E: real firmware in QEMU against mosquitto + a pymodbus RTU slave. Each variant has its own
 # full run (#135, #261; scenarios.py DEFAULT_VARIANT_SCENARIOS and SECURE_VARIANT_SCENARIOS); the
@@ -173,13 +177,15 @@ python3 idf/tools/e2e/test_harness.py
 git ls-files -z '*.sh' | xargs -0 ~/e2e/bin/shellcheck  # all shell scripts
 ~/e2e/bin/actionlint -shellcheck ~/e2e/bin/shellcheck   # .github/workflows (and shellcheck on each run: script)
 ~/e2e/bin/zizmor --offline .github/workflows            # workflow security (actions pinned to a commit hash)
-npm ci --prefix idf/tools/lint && idf/tools/lint/node_modules/.bin/eslint --config idf/tools/lint/eslint.config.mjs idf/components/gw_web/www/ docs/flash/
+npm ci --prefix idf/tools/lint && npm run lint --prefix idf/tools/lint   # the paths are in its package.json
 node --test idf/test/web/test_ip4norm.mjs             # the IPv4 normalization of the web UI (#226; CI job host-tests)
 node --test idf/test/web/test_flash_tool.mjs          # the logic of the install tool of the site, docs/flash/ (#219; CI job host-tests)
 # Browser tests of the web UI (#310; CI job webui): Chromium with Playwright (pinned in idf/test/web/package-lock.json)
 # against the mock REST API of idf/test/web/mock_api.mjs. The mock runs build-host/cfg_api (the validation and the export
 # of gw_core); the E2E scenario web compares fixtures/api.json with the firmware. GW_HOST_BUILD=<dir>, GW_CHROMIUM=<exe>
-npm ci --prefix idf/test/web && idf/test/web/node_modules/.bin/playwright install chromium
+# The mock serves the bundle of the page (#311, Vite of idf/tools/web); GW_WEBUI_PAGE=<file> serves another page.
+# Work on the web UI without a firmware build: npm run serve --prefix idf/test/web (docs/how-to/work-on-the-web-ui.md)
+npm ci --prefix idf/test/web && npm ci --prefix idf/tools/web --ignore-scripts && idf/test/web/node_modules/.bin/playwright install chromium
 node --test idf/test/web/test_webui.mjs
 
 # The documentation site (zensical.toml, docs/how-to/build-the-documentation-site.md; CI workflow docs.yml)
@@ -190,7 +196,7 @@ python3 -m venv ~/docs-venv && ~/docs-venv/bin/pip install -r idf/tools/docs/req
 #  are in the firmware image: for them, change an option in eslint.config.mjs, not the page.
 ```
 
-CI (`.github/workflows/ci.yml`) runs host-tests, webui (#310), host-tests-sanitizers (#225), fuzz, clang-tidy (#231), firmware, analyzer (#230), the E2E jobs and e2e-poison on every push, in the pinned `espressif/idf:v6.1` image (fuzz, clang-tidy, webui and the two host-test jobs run directly on `ubuntu-24.04`). `.github/workflows/fuzz-weekly.yml` runs the fuzz targets longer each week and keeps their corpus (#226). `.github/workflows/codeql.yml` runs CodeQL (`security-extended`) on the host build and on the firmware build on each push to `main`, on each pull request and each week; its alerts go to the Security tab and do not fail the CI (#232). `.github/workflows/docs.yml` builds the documentation site with Zensical `--strict` on each push, and publishes it to GitHub Pages from `main`. It also starts after each successful run of `Release` for a tag (`workflow_run`), and each build copies the release images into `site/firmware/` with `idf/tools/release/site_releases.py` (#219). `.github/workflows/release.yml` makes a GitHub pre-release from a tag `v0.<minor>.<patch>` (#279): the build for the board with `GW_RELEASE=ON`, then `idf/tools/release/make_manifest.py`. A manual run of it is a dry run, without a release. The tag must be `v` and `GW_VERSION` of `idf/CMakeLists.txt`, and the tag `v1.0` stays reserved. The job `firmware` of `ci.yml` runs the same script on each push. The firmware analysis uses the source models of `.github/codeql/extensions/esp-idf-models`; they name `on_mqtt_data`, `on_host_state` and `gw_node_handle_message`, so change them with these functions. The `e2e` and `e2e-poison` jobs run in the E2E image `ghcr.io/tmijail/gw-e2e`, pinned by digest (#253; `idf/tools/e2e/Dockerfile`, published by `.github/workflows/e2e-image.yml`). When the Dockerfile or `tools/e2e/requirements.txt` changes, pin the new digest in both jobs. The E2E jobs build the QEMU images one time per variant (`e2e-build`). Then they run the groups of `scenarios.py` in parallel jobs (`e2e`), and `e2e-summary` makes sure that the groups of each variant are one full run of that variant (#121, #135). A change is done when the host tests pass and the full E2E passes. The full E2E is the full run of each of the three variants: `E2E_PSRAM=1`, default and `E2E_SECURE=1`. Its results go in `results.json`, `qemu-exits.txt` and the `retries` list.
+CI (`.github/workflows/ci.yml`) runs host-tests, webui (#310), host-tests-sanitizers (#225), fuzz, clang-tidy (#231), firmware, analyzer (#230), the E2E jobs and e2e-poison on every push, in the pinned `espressif/idf:v6.1` image (fuzz, clang-tidy, webui and the two host-test jobs run directly on `ubuntu-24.04`). `.github/workflows/fuzz-weekly.yml` runs the fuzz targets longer each week and keeps their corpus (#226). `.github/workflows/codeql.yml` runs CodeQL (`security-extended`) on the host build and on the firmware build on each push to `main`, on each pull request and each week; its alerts go to the Security tab and do not fail the CI (#232). `.github/workflows/docs.yml` builds the documentation site with Zensical `--strict` on each push, and publishes it to GitHub Pages from `main`. It also starts after each successful run of `Release` for a tag (`workflow_run`), and each build copies the release images into `site/firmware/` with `idf/tools/release/site_releases.py` (#219). `.github/workflows/release.yml` makes a GitHub pre-release from a tag `v0.<minor>.<patch>` (#279): the build for the board with `GW_RELEASE=ON`, then `idf/tools/release/make_manifest.py`. A manual run of it is a dry run, without a release. The tag must be `v` and `GW_VERSION` of `idf/CMakeLists.txt`, and the tag `v1.0` stays reserved. The job `firmware` of `ci.yml` runs the same script on each push. The firmware analysis uses the source models of `.github/codeql/extensions/esp-idf-models`; they name `on_mqtt_data`, `on_host_state` and `gw_node_handle_message`, so change them with these functions. The `e2e` and `e2e-poison` jobs run in the E2E image `ghcr.io/tmijail/gw-e2e`, pinned by digest (#253; `idf/tools/e2e/Dockerfile`, published by `.github/workflows/e2e-image.yml`). When the Dockerfile or `tools/e2e/requirements.txt` changes, pin the new digest in both jobs. The images have no Node.js: the reusable workflow `webui-page.yml` makes the web UI page with Vite on the runner (cached by its sources), and each job that builds the firmware gets its artifact with `GW_WEB_PAGE` (#311). The E2E jobs build the QEMU images one time per variant (`e2e-build`). Then they run the groups of `scenarios.py` in parallel jobs (`e2e`), and `e2e-summary` makes sure that the groups of each variant are one full run of that variant (#121, #135). A change is done when the host tests pass and the full E2E passes. The full E2E is the full run of each of the three variants: `E2E_PSRAM=1`, default and `E2E_SECURE=1`. Its results go in `results.json`, `qemu-exits.txt` and the `retries` list.
 
 ### sdkconfig pitfalls
 
@@ -229,7 +235,7 @@ Platform calls go through `gw_port.h`, which has two implementations: `port/gw_p
 - `gw_bsp`: a declarative description of all board pins and polarities. Drivers contain no board data.
 - `gw_net`: W5500 Ethernet (openeth in QEMU), Wi-Fi backup, IPv6 and SNTP.
 - `gw_storage`: LittleFS config, the secrets in NVS and factory reset. The NVS encryption and its migration are only in the secure QEMU build (#133, #261). The bdSeq is in RAM only (#161).
-- `gw_web`: the HTTPS UI and REST API, with Basic auth, a CSRF check (`X-Requested-With` plus Origin/Host) and the `web_guard` stall watchdog.
+- `gw_web`: the HTTPS UI and REST API, with Basic auth, a CSRF check (`X-Requested-With` plus Origin/Host) and the `web_guard` stall watchdog. The page is `www/index.html` with ES modules in `www/js/` (#311, `docs/reference/architecture.md#the-web-ui`); `core.js` imports nothing, and each module wires its listeners in `init()`, which `main.js` calls in order. The build bundles them with Vite (`idf/tools/web/build_page.mjs`), or takes a prebuilt page from `GW_WEB_PAGE` (`check_page.py`); the bundle is not in git.
 - `gw_fw`: OTA (HTTPS download or web upload), the trial period and rollback.
 - `gw_shell`: the `esp_console` shell (`status`, `devices`, `config`, …). On the board it is on the USB-Serial-JTAG of the chip, the USB-C connector (the board has no USB-UART bridge, #18). The QEMU build has it on UART0, which the E2E harness drives.
 - `gw_log`: remote syslog.

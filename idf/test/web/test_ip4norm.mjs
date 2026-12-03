@@ -1,31 +1,22 @@
 // Issue #226: the unit test of the IPv4 normalization of the web UI (ip4Kind, ip4Norm, ip4Blur in
-// idf/components/gw_web/www/index.html). The functions are in the inline script of the page,
-// which goes into the firmware image as it is. Thus the test reads the page, takes the source of
-// each function (its first line starts with "function <name>(", its next lines start with one
-// space, as all the code of the page) and runs it in a separate V8 context, without a browser.
-// Run it from any directory with Node.js 20 or later: node --test idf/test/web/test_ip4norm.mjs
+// idf/components/gw_web/www/js/ip4.js, #311), without a browser. The test imports the module: it
+// imports only core.js, which touches no DOM at its evaluation. Node.js finds the ES module syntax
+// without a package.json (Node.js 20.19 or later, 22.7 or later).
+// Run it from any directory: node --test idf/test/web/test_ip4norm.mjs
 // The CI job host-tests runs it after ESLint.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import vm from "node:vm";
 
-const page = readFileSync(new URL("../../components/gw_web/www/index.html", import.meta.url), "utf8");
+const MODULE = new URL("../../components/gw_web/www/js/ip4.js", import.meta.url);
+const src = readFileSync(MODULE, "utf8");
 
-function source(name) {
-    const m = new RegExp(`^function ${name}\\(.*(?:\\n .*)*`, "m").exec(page);
-    assert.ok(m, `index.html has no top-level function ${name}`);
-    return m[0];
-}
-
-// The page uses the browser class Event only to make the events of a changed field.
+// The module uses the browser class Event only to make the events of a changed field.
 class FakeEvent {
     constructor(type, opts) { this.type = type; this.bubbles = !!(opts && opts.bubbles); }
 }
-const fns = vm.runInNewContext(
-    `${source("ip4Kind")}\n${source("ip4Norm")}\n${source("ip4Blur")}\n({ip4Kind, ip4Norm, ip4Blur})`,
-    { Event: FakeEvent });
-const { ip4Kind, ip4Norm, ip4Blur } = fns;
+globalThis.Event = FakeEvent;
+const { ip4Kind, ip4Norm, ip4Blur } = await import(MODULE);
 
 test("ip4Norm removes the leading zeros of a full IPv4 address", () => {
     assert.equal(ip4Norm("192.168.001.010", false), "192.168.1.10");
@@ -109,5 +100,5 @@ test("ip4Blur does not change a correct value or a field without an IPv4 value",
 });
 
 test("the page calls ip4Blur when a field of the Configuration tab loses the focus", () => {
-    assert.ok(page.includes('$("#tab-config").addEventListener("focusout",ip4Blur);'));
+    assert.ok(src.includes('$("#tab-config").addEventListener("focusout",ip4Blur);'));
 });

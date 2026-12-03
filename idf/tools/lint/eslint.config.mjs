@@ -1,5 +1,6 @@
-// Issue #229: ESLint for the inline <script> of the web UI pages (idf/components/gw_web/www),
-// and (#219) for the install tool of the documentation site (docs/flash/, without vendor/).
+// Issue #229: ESLint for the inline <script> of the web UI pages (idf/components/gw_web/www), for
+// the ES modules of index.html in www/js/ (#311: the build bundles them into the page; two rules
+// of the modules below), the bundler idf/tools/web/*.mjs (#311), and (#219) for the install tool of the documentation site (docs/flash/, without vendor/).
 // Only the rules that find errors: the rules of eslint:recommended with the type "problem"
 // (no-undef, no-unused-vars, no-dupe-keys, ...), plus no-redeclare and no-global-assign.
 // No style rules. The pages are embedded in the firmware, so the lint runs in CI only, and a
@@ -28,6 +29,13 @@ const rules = {
     "no-useless-assignment": "off",
 };
 
+// #311: a statement at the top level of a module, other than a declaration, an import or an export
+const MODULE_RULES = [{
+    selector: "Program > :not(ImportDeclaration, ExportNamedDeclaration, ExportDefaultDeclaration, " +
+              "FunctionDeclaration, VariableDeclaration, ClassDeclaration)",
+    message: "put the code at the top level of a module into its init() (#311, main.js calls it)",
+}];
+
 export default [
     {
         ignores: ["docs/flash/vendor/**"],
@@ -44,10 +52,36 @@ export default [
         rules,
     },
     {
-        // the modules of the tool (boot.js loads app.js with import())
-        files: ["docs/flash/*.js"],
+        // the modules of index.html (#311: idf/tools/web/build_page.mjs bundles them) and of the
+        // install tool (boot.js loads app.js with import())
+        files: ["idf/components/gw_web/www/js/*.js", "docs/flash/*.js"],
         ignores: ["docs/flash/boot.js"],
         languageOptions: { ecmaVersion: 2022, sourceType: "module", globals: { ...globals.browser } },
+        linterOptions: { reportUnusedDisableDirectives: "error" },
+        rules,
+    },
+    {
+        // #311: the rules of the modules of the web UI (docs/reference/architecture.md, The web UI).
+        // A module wires its elements only in init(), which main.js calls in the order of the page:
+        // no statement at the top level of a module, except in main.js
+        files: ["idf/components/gw_web/www/js/*.js"],
+        ignores: ["idf/components/gw_web/www/js/main.js"],
+        rules: { "no-restricted-syntax": ["error", ...MODULE_RULES] },
+    },
+    {
+        // core.js imports nothing: tags.js reads its lists at evaluation time
+        files: ["idf/components/gw_web/www/js/core.js"],
+        rules: {
+            "no-restricted-syntax": ["error", ...MODULE_RULES, {
+                selector: "ImportDeclaration",
+                message: "core.js imports nothing (#311): another module can read it at evaluation time",
+            }],
+        },
+    },
+    {
+        // #311: the bundler of the web UI (a Node.js script of the firmware build)
+        files: ["idf/tools/web/*.mjs"],
+        languageOptions: { ecmaVersion: 2022, sourceType: "module", globals: { ...globals.node } },
         linterOptions: { reportUnusedDisableDirectives: "error" },
         rules,
     },

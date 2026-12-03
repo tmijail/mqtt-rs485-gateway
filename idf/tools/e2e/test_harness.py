@@ -1212,7 +1212,7 @@ class WebuiApiShape(unittest.TestCase):
         routes = json.loads(e2e.WEBUI_API.read_text())
         routes.pop("_comment")
         routes.pop("writes")
-        page = (e2e.HERE.parent.parent / "components" / "gw_web" / "www" / "index.html").read_text()
+        page = e2e.webui_source()
         for r in routes:
             method, path = r.split(" ", 1)
             self.assertEqual(method, "GET", r)
@@ -1257,7 +1257,7 @@ class WebuiWrites(unittest.TestCase):
         names = {name for name, _ in scenarios.SCENARIOS}
         for key, scenario in e2e.WEBUI_WRITES.items():
             self.assertIn(scenario, names, key)
-        page = (e2e.HERE.parent.parent / "components" / "gw_web" / "www" / "index.html").read_text()
+        page = e2e.webui_source()
         for key, w in writes.items():
             self.assertEqual(set(w), {"status", "body"}, key)
             self.assertIsInstance(w["body"], dict, key)

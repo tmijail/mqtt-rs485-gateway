@@ -52,7 +52,19 @@ To test a different commit later, update the clone to the commit that is checked
 docker run --rm -v "${PWD}:/src:ro" -v gw-e2e:/work gw-e2e bash -c "git config --global --add safe.directory '*' && cd /work/repo && git fetch -q /src HEAD && git checkout -q --detach FETCH_HEAD && git log --oneline -1"
 ```
 
-## 3. Run the full E2E tests
+## 3. Make the web UI page
+
+The image has no Node.js. A container of the official Node.js image makes the web UI page with Vite (#311), in `build-webui/` of the clone. The firmware builds of the next steps take this page.
+
+1. Make the page and its list of sources in the volume. The container downloads Vite from the npm registry:
+
+   ```powershell
+   docker run --rm -v gw-e2e:/work -w /work/repo node:22.23.5-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb sh -c "npm ci --prefix idf/tools/web --ignore-scripts && npm run build --prefix idf/tools/web"
+   ```
+
+Do this step again after each update of the clone. When a source file of the web UI changed, the build stops with `… is not the page of these sources`. The reason for this check is in [Build configuration](../reference/build-configuration.md#two-ways-to-get-the-page-into-the-firmware).
+
+## 4. Run the full E2E tests
 
 Each command builds the QEMU images of one variant in the volume and runs the scenarios of that variant. The full E2E is the three variants (issues #135 and #261). The container activates ESP-IDF when it starts.
 
@@ -76,7 +88,7 @@ Each command builds the QEMU images of one variant in the volume and runs the sc
 
 The last line of the output gives the result: `N/N checks passed` when all checks pass. To run only some scenarios, add `--only` at the end, for example `tools/e2e/run_e2e.sh --only ota,https`. `--only` selects the scenarios in each variant.
 
-## 4. Run the CI groups in parallel (faster)
+## 5. Run the CI groups in parallel (faster)
 
 `run_ci_groups.sh` builds the images of one variant one time. Then it runs the CI groups of that variant at the same time, each group in its own network namespace. The PSRAM variant has five groups, the default variant has one group, and the secure variant has two groups (`CI_GROUPS` in `idf/tools/e2e/scenarios.py`).
 
@@ -102,7 +114,7 @@ The output ends with the summary table of the CI. A change is done only when the
 
 CAUTION: Do not run more than one variant at the same time. A host with high load makes the real-time checks slower, and QEMU can crash in the OTA scenarios (refer to [The E2E test bench](../reference/e2e-harness.md#emulator-problems-and-their-workarounds)).
 
-## 5. Copy the results to Windows
+## 6. Copy the results to Windows
 
 The logs, `results.json` and `qemu-exits.txt` stay in the volume. To examine them in Windows, copy them to a folder outside the repository:
 

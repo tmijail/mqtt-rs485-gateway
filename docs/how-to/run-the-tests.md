@@ -112,7 +112,7 @@ Correct a real error in the code. When the code can be clearer for the analyzer,
    git ls-files -z '*.sh' | xargs -0 ~/e2e/bin/shellcheck
    ~/e2e/bin/actionlint -shellcheck ~/e2e/bin/shellcheck
    ~/e2e/bin/zizmor --offline .github/workflows
-   npm ci --prefix idf/tools/lint && idf/tools/lint/node_modules/.bin/eslint --config idf/tools/lint/eslint.config.mjs idf/components/gw_web/www/ docs/flash/
+   npm ci --prefix idf/tools/lint && npm run lint --prefix idf/tools/lint
    ```
 
 5. Run the unit tests of the web UI (#226) and of the install tool of the documentation site (#219). All tests must pass:
@@ -121,11 +121,17 @@ Correct a real error in the code. When the code can be clearer for the analyzer,
    node --test idf/test/web/test_ip4norm.mjs idf/test/web/test_flash_tool.mjs
    ```
 
-ESLint needs Node.js 20.19 or later. For a false positive, add `# noqa: <rule>` or `# shellcheck disable=SCnnnn` with the reason. Do not add an ESLint comment to a web page, because the comment goes into the firmware image. Change an option in `eslint.config.mjs` instead.
+6. Run the self-test of the check of a prebuilt web UI page (#311). It needs Vite. All tests must pass:
+
+   ```bash
+   npm ci --prefix idf/tools/web --ignore-scripts && python3 idf/tools/web/test_check_page.py
+   ```
+
+ESLint needs Node.js 20.19 or later in the 20 series, 22.13 or later in the 22 series, or 24 or later. For a false positive, add `# noqa: <rule>` or `# shellcheck disable=SCnnnn` with the reason. Do not add an ESLint comment to a web page or to a module of the web UI. Change an option in `eslint.config.mjs` instead.
 
 ## Run the browser tests of the web UI
 
-The browser tests open the web UI in Chromium against a mock of the REST API (#310). For what the tests examine, refer to [Browser tests of the web UI](../reference/tests.md#browser-tests-of-the-web-ui). The tests need Node.js 20 or later.
+The browser tests open the web UI in Chromium against a mock of the REST API (#310). To show a change in a browser without a test, refer to [Work on the web UI](work-on-the-web-ui.md). For what the tests examine, refer to [Browser tests of the web UI](../reference/tests.md#browser-tests-of-the-web-ui). The tests need Node.js 20.19 or later in the 20 series, or 22.12 or later.
 
 1. Build the host tests. The mock runs `build-host/cfg_api`:
 
@@ -133,10 +139,10 @@ The browser tests open the web UI in Chromium against a mock of the REST API (#3
    cmake -S idf/test/host -B build-host && cmake --build build-host -j
    ```
 
-2. Install Playwright at the version of the lock file:
+2. Install Playwright and Vite at the versions of the lock files. The mock bundles the page with Vite, as the firmware build does (#311):
 
    ```bash
-   npm ci --prefix idf/test/web
+   npm ci --prefix idf/test/web && npm ci --prefix idf/tools/web --ignore-scripts
    ```
 
 3. Install the Chromium of Playwright. On Ubuntu, add `--with-deps` to also install the system libraries:
@@ -152,6 +158,7 @@ The browser tests open the web UI in Chromium against a mock of the REST API (#3
    ```
 
 - To use another host build, set `GW_HOST_BUILD=<dir>`, for example `GW_HOST_BUILD=build-asan`.
+- To examine the page of a firmware build, set `GW_WEBUI_PAGE=<file>`, for example `GW_WEBUI_PAGE=idf/build/esp-idf/gw_web/index.html`. Then the mock does not bundle the page.
 - To use a Chromium that is already on the computer, set `GW_CHROMIUM=<executable>`. Then step 3 is not necessary.
 - To change the number of tests that run at the same time, set `GW_WEBUI_JOBS=<n>`. The default is the number of CPUs, at most 4. `GW_WEBUI_JOBS=1` runs the tests one after the other.
 

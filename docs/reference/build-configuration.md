@@ -172,15 +172,53 @@ The two stacks come from the internal heap at the start. The change costs 1 536 
 
 ## The page of the web UI
 
-The source of the web UI is one file: `idf/components/gw_web/www/index.html`. ESLint and the web UI unit test read this file. The image does not hold this file as it is (#309):
+The source of the web UI page is in `idf/components/gw_web/www/` (#311):
 
-1. The build runs `idf/tools/web/gzip_page.py` with the Python of ESP-IDF.
+- `index.html` has the HTML and the CSS. It loads its script with one tag: `<script type="module" src="js/main.js"></script>`.
+- `js/*.js` are the ES modules of the script. `js/main.js` is the entry point. [Architecture](architecture.md#the-web-ui) gives the modules.
+
+ESLint and the tests read these source files. The image does not hold them as they are. `idf/tools/web/build_page.mjs` makes one page with Vite, and the firmware build compresses it.
+
+### The bundle
+
+`build_page.mjs` runs with Node.js 20.19 or later in the 20 series, or 22.12 or later (the engines of Vite). Vite is pinned in `idf/tools/web/package-lock.json`. The script does these steps:
+
+1. Vite bundles `js/main.js` and the modules that it imports into one minified ES module.
+2. The script writes the page with this module in an inline `<script type="module">`, in place of the module tag. The other bytes of `index.html` do not change.
+3. The script writes the list of the inputs, `index.html.sources`, next to the page. The list has the SHA-256 of the page and of each input.
+
+The inputs are `www/index.html`, each module that Vite read, and `package.json`, `package-lock.json` and `build_page.mjs` of `idf/tools/web`. Vite gives the modules (the module graph of the bundle). A new module needs a change of a module that imports it, thus the list also finds an added module.
+
+An inline module is strict code and has no global names. It runs after the parse of the page, as the script at the end of `<body>` did before #311. The bundle is not in git.
+
+### Two ways to get the page into the firmware
+
+| Way | When | What the build does |
+|---|---|---|
+| A prebuilt page | `GW_WEB_PAGE=<absolute path>`: the CI. Or, without `GW_WEB_PAGE` and without Node.js, `build-webui/index.html` of the repository when it is there: Docker | `check_page.py` compares the page and each input of its list with the checkout. It stops the build when the page or an input is different or missing. Then it copies the page. The build needs no Node.js |
+| No prebuilt page | A computer with Node.js | The build copies `package.json` and `package-lock.json` into `webui/` in the build folder of `gw_web`, and runs `npm ci` there. Then it runs `build_page.mjs` with that `node_modules` folder |
+
+`GW_WEB_PAGE` is a CMake variable (`idf.py -D GW_WEB_PAGE=<path>`) or an environment variable. `run_e2e.sh` and `make_shots.sh` give the environment variable to each build. `npm run build --prefix idf/tools/web` writes `build-webui/index.html`. `check_page.py` uses only the Python of ESP-IDF. It compares the SHA-256 of the page and of each input of the list with the checkout. Thus the firmware cannot embed a page of other inputs. The list names the files with `/`, also when Windows made it. The line ends of the two checkouts must be the same: with `core.autocrlf`, Git writes other bytes, and the check refuses the page.
+
+CMake reads the environment variable only at the configuration, and keeps a `-D` value in its cache. To build without a page that was in `GW_WEB_PAGE`, remove the environment variable and run `idf.py -U GW_WEB_PAGE reconfigure`.
+
+Without a prebuilt page and without Node.js 20.19 or later in the 20 series, or 22.12 or later, the configuration of the build stops with an error. The first build of a build folder downloads Vite from the npm registry. The next builds of that folder use the installed copy, until the lock file changes.
+
+### The compression
+
+1. The build runs `idf/tools/web/gzip_page.py` with the Python of ESP-IDF (#309).
 2. The script compresses the page with gzip, level 9, into `index.html.gz` in the build folder of `gw_web`.
 3. The script also writes the `ETag` of the page into `gw_index_etag.h`. The `ETag` is the start of the SHA-256 of the compressed page.
 4. `target_add_binary_data()` puts the compressed file into the image.
 5. The web server sends the file with `Content-Encoding: gzip`.
 
-The script writes no file name and the time 0 in the gzip header. Thus two builds of the same commit with the same Python give the same compressed page and the same `ETag`. The build does these steps again only when `index.html` or the script changes.
+### Reproducibility and the rebuild
+
+The page is reproducible. Vite writes no time and no absolute path. The gzip header has no file name and the time 0. Thus two builds of the same commit give the same compressed page and the same `ETag`. Only a different Vite or Python can change the bytes, and the lock file pins Vite.
+
+The build does the steps again only when a source file, a script or the lock file changes. In the CI, the job `webui-page` keeps the page in a cache with a key from the source files. Refer to [Tests](tests.md#the-caches-of-the-ci).
+
+### The answer to `GET /`
 
 The answer to `GET /` has `Cache-Control: no-cache` and the `ETag`. The browser keeps a copy of the page, and asks the gateway at each load. The gateway examines the credential first. Then it sends `304` without a body when `If-None-Match` names the same `ETag`. A firmware update with a different page changes the `ETag`, thus the browser gets the new page. The page holds no secret.
 

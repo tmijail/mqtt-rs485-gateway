@@ -1,6 +1,7 @@
 // Issue #310: the mock of the REST API of the gateway for the browser tests of the web UI
-// (test_webui.mjs). It serves www/index.html as the source file and answers the routes that the
-// page uses. Two measures keep it in agreement with the firmware:
+// (test_webui.mjs). It serves the page of the firmware image before gzip: the bundle of
+// www/index.html and its modules in www/js/ (#311). It answers the routes that the page uses. Two
+// measures keep it in agreement with the firmware:
 //   - GET and PUT /api/config run build-host/cfg_api, the validation, the warnings, the split of
 //     the secrets and the export of gw_core (the code of the firmware), not a copy in JavaScript;
 //   - the other answers, and the status and the keys of each write answer (PUT /api/config
@@ -12,11 +13,15 @@ import { createServer } from "node:http";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const ROOT = join(HERE, "../../..");
-export const PAGE = join(ROOT, "idf/components/gw_web/www/index.html");
+const SOURCE = join(ROOT, "idf/components/gw_web/www/index.html");
+/** The folder of the source files of the page (#311). */
+export const WWW = dirname(SOURCE);
+const BUILD_PAGE = join(ROOT, "idf/tools/web/build_page.mjs");
 export const FULL_CONFIG = join(HERE, "fixtures/config-full.json");
 const API = join(HERE, "fixtures/api.json");
 
@@ -54,6 +59,24 @@ export function cfgApiPath() {
     return join(process.env.GW_HOST_BUILD || join(ROOT, "build-host"), "cfg_api");
 }
 
+let built = null;
+/**
+ * The page that the mock serves (#311): $GW_WEBUI_PAGE (for example the page of a firmware build,
+ * decompressed), else the bundle of www/ that idf/tools/web/build_page.mjs makes, the same as the
+ * firmware build. The bundle is made one time for each process, with the Vite of
+ * idf/tools/web/node_modules (npm ci --prefix idf/tools/web).
+ */
+export function pagePath() {
+    if (process.env.GW_WEBUI_PAGE) return process.env.GW_WEBUI_PAGE;
+    if (!built) {
+        const dir = mkdtempSync(join(tmpdir(), "gw-webui-page-"));
+        process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
+        built = join(dir, "index.html");
+        execFileSync(process.execPath, [BUILD_PAGE, SOURCE, built], { stdio: ["ignore", "inherit", "inherit"] });
+    }
+    return built;
+}
+
 /** The GET answers of fixtures/api.json by route, without its "_comment" (parsed one time). */
 const FIXTURES = JSON.parse(readFileSync(API, "utf8"));
 delete FIXTURES._comment;
@@ -73,6 +96,9 @@ export function fixture(route) {
  * default fixtures/config-full.json), @p opts.secrets: the stored secrets that are set (default
  * mqtt, wifi and web). Returns {url, requests, state, answer(route, body), close()}: requests is
  * the log of each request ({method, path, body}); answer() replaces the answer of a route.
+ * @p opts.source: serve the source files of www/ (index.html and js/*.js, read again at each
+ * request), not the bundle: the browser loads the ES modules (#311, --serve below).
+ * @p opts.port: the port (default a free port).
  */
 export async function startMock(opts = {}) {
     const dir = mkdtempSync(join(tmpdir(), "gw-webui-"));
@@ -96,7 +122,7 @@ export async function startMock(opts = {}) {
             throw e;
         }
     };
-    const page = () => readFileSync(PAGE);
+    const page = opts.source ? null : readFileSync(pagePath());
     const server = createServer((req, res) => {
         const chunks = [];
         req.on("data", (c) => chunks.push(c));
@@ -114,7 +140,10 @@ export async function startMock(opts = {}) {
                 return send(403, { ok: false, error: "missing X-Requested-With" });
             }
             const route = `${req.method} ${url.pathname}`;
-            if (route === "GET /") return send(200, page(), "text/html; charset=utf-8");
+            if (route === "GET /") return send(200, page ?? readFileSync(SOURCE), "text/html; charset=utf-8");
+            if (opts.source && req.method === "GET" && /^\/js\/[\w-]+\.js$/.test(url.pathname)) {
+                return send(200, readFileSync(join(WWW, url.pathname)), "text/javascript; charset=utf-8");
+            }
             if (route === "GET /favicon.ico") return send(204, "");
             if (route === "GET /api/config") {
                 const out = run("export", state.config);
@@ -148,7 +177,7 @@ export async function startMock(opts = {}) {
             return send(404, { ok: false, error: `the mock has no ${route}` });
         });
     });
-    await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+    await new Promise((ok) => server.listen(opts.port ?? 0, "127.0.0.1", ok));
     const { port } = server.address();
     return {
         url: `http://127.0.0.1:${port}/`,
@@ -163,4 +192,22 @@ export async function startMock(opts = {}) {
             rmSync(dir, { recursive: true, force: true });
         },
     };
+}
+
+/*
+ * Issue #311: the mock as a server for the work on the web UI (docs/how-to/work-on-the-web-ui.md):
+ *   node idf/test/web/mock_api.mjs --serve [port]            the source files, no bundle
+ *   node idf/test/web/mock_api.mjs --serve [port] --bundle   the page of the firmware (Vite)
+ * A change of a module shows after a reload of the browser. Stop it with Ctrl+C.
+ */
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+    const args = process.argv.slice(2);
+    if (args[0] !== "--serve") {
+        console.error("usage: node mock_api.mjs --serve [port] [--bundle]");
+        process.exit(2);
+    }
+    const port = Number(args.find((a) => /^\d+$/.test(a)) ?? 8080);
+    const bundle = args.includes("--bundle");
+    const m = await startMock({ port, source: !bundle });
+    console.log(`The mock of the REST API serves the web UI (${bundle ? "the bundle" : "the source files"}) at ${m.url}`);
 }

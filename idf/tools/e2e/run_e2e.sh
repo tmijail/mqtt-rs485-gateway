@@ -51,6 +51,10 @@
 # sdkconfig.qemu: without E2E_SECURE=1 the script turns them off with one more overlay, so that
 # the earlier image has the configuration of the board too.
 #
+# GW_WEB_PAGE=<absolute path> (issue #311): the web UI page that idf/tools/web/build_page.mjs made
+# (the CI job webui-page); each build of the script then needs no Node.js. Without it, each build
+# bundles the page with Node.js and Vite. docs/reference/build-configuration.md
+#
 # E2E_PYTHON needs: paho-mqtt>=2, pymodbus==3.8.6, protobuf, grpcio-tools (tools/e2e/requirements.txt).
 # Host tools: mosquitto, qemu-system-xtensa (idf_tools.py install qemu-xtensa; needs libslirp0).
 set -euo pipefail
@@ -183,8 +187,9 @@ if [ -z "$PRE" ]; then
         # issue #121: the images for the runs without a build (E2E_PREBUILT); the ELF next to
         # the app image (the harness derives its name from it)
         cp "$SDKCONFIG" "$ELF" "$BUILD/rs485_spb_gateway.bin" "$BUILD/flash_args" "$STAGE/"
-        # issue #309: the compressed web page of this build, for the check of GET /
-        cp "$BUILD/esp-idf/gw_web/index.html.gz" "$STAGE/"
+        # issue #309: the compressed web page of this build, for the check of GET /; #311: its list
+        # of inputs, which the harness compares with the checkout (the checks of the code text)
+        cp "$BUILD/esp-idf/gw_web/index.html.gz" "$BUILD/esp-idf/gw_web/index.html.sources" "$STAGE/"
         if [ "$SECURE" = 1 ]; then
             cp "$BUILD/rs485_spb_gateway-unsigned.bin" "$STAGE/"
             cp "$KEY" "$STAGE/e2e_signing_key.pem"
@@ -278,9 +283,21 @@ if [ -n "${E2E_DOWNGRADE_REF:-}" ] && [ -z "$STAGE" ]; then
             fi
         fi
         [ "$SECURE" != 1 ] || cp "$KEY" "$DDIR/idf/build-qemu/e2e_signing_key.pem"
-        (cd "$DDIR/idf" && idf.py -B "$BUILD" -D SDKCONFIG="$BUILD/sdkconfig" \
-            -D "SDKCONFIG_DEFAULTS=$DDEFAULTS" -D GW_FS_DIR="$DDIR/idf/tools/e2e/fs" reconfigure \
-            && cmake --build "$BUILD" -j "${JOBS:-$(nproc)}")
+        # issue #311: GW_WEB_PAGE is the page of the sources under test, not of the ref: the build
+        # of the ref makes its own page (Node.js), takes its build-webui/index.html, or has the
+        # page in its tree (before #311). Its CMake decides; a failure gets the hint below
+        if ! (unset GW_WEB_PAGE; cd "$DDIR/idf" && idf.py -B "$BUILD" -D SDKCONFIG="$BUILD/sdkconfig" \
+                -D "SDKCONFIG_DEFAULTS=$DDEFAULTS" -D GW_FS_DIR="$DDIR/idf/tools/e2e/fs" reconfigure \
+                && cmake --build "$BUILD" -j "${JOBS:-$(nproc)}"); then
+            if [ -f "$DDIR/idf/tools/web/build_page.mjs" ] && ! command -v node >/dev/null; then
+                echo "issue #311: without Node.js, make the web UI page of $E2E_DOWNGRADE_REF," \
+                     "then run again:" >&2
+                echo "  npm ci --prefix $DDIR/idf/tools/web --ignore-scripts &&" \
+                     "npm run build --prefix $DDIR/idf/tools/web" >&2
+                echo "  (in Docker: in a Node.js container, docs/reference/e2e-scenarios.md)" >&2
+            fi
+            exit 1
+        fi
     fi
     check_functions "$DCFG" "$SECURE"
     echo "issue #148: the earlier release $E2E_DOWNGRADE_REF ($DSHA): $DAPP"

@@ -2,6 +2,13 @@
   "name": "gw-webui-tests",
   "private": true,
   "description": "Issue #310: the browser tests of the web UI (test_webui.mjs) with Playwright and Chromium. Refer to docs/reference/tests.md.",
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
+  "scripts": {
+    "serve": "node mock_api.mjs --serve",
+    "test": "node --test test_webui.mjs"
+  },
   "devDependencies": {
     "playwright": "1.63.0"
   }

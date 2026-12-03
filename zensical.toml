@@ -74,6 +74,7 @@ nav = [
   { "Developers" = [
     { "How-to guides" = [
       "how-to/build-the-firmware.md",
+      "how-to/work-on-the-web-ui.md",
       "how-to/make-a-release.md",
       "how-to/run-the-tests.md",
       "how-to/run-e2e-in-docker.md",

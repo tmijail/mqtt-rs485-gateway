@@ -1,0 +1,14 @@
+# Issue #311: the web UI page of the job webui-page (.github/workflows/webui-page.yml) for a job
+# that builds the firmware. The ESP-IDF image has no Node.js: the action downloads the artifact
+# webui-page and sets GW_WEB_PAGE for the next steps. check_page.py in the build examines the page.
+name: Web UI page
+description: Download the web UI page of the job webui-page and set GW_WEB_PAGE (issue #311)
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: webui-page
+        path: /tmp/webui
+    - shell: bash
+      run: echo "GW_WEB_PAGE=/tmp/webui/index.html" >> "$GITHUB_ENV"

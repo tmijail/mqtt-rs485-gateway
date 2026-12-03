@@ -2,6 +2,12 @@
   "name": "gw-lint",
   "private": true,
   "description": "Issue #229: ESLint for the inline scripts of the web UI (idf/components/gw_web/www). CI only.",
+  "engines": {
+    "node": "^20.19.0 || ^22.13.0 || >=24"
+  },
+  "scripts": {
+    "lint": "cd ../../.. && eslint --config idf/tools/lint/eslint.config.mjs idf/components/gw_web/www/ idf/tools/web/ docs/flash/"
+  },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "eslint": "10.14.0",

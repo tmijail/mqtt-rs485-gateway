@@ -30,7 +30,8 @@ The web UI asks the browser for the font of the system (`system-ui`). The image 
 
 ## 3. Make the screenshots
 
-1. Run the script. It builds the QEMU images of the PSRAM variant, and then it makes each shot:
+1. Make the web UI page, as in [Run the E2E tests in Docker](run-e2e-in-docker.md#3-make-the-web-ui-page). The images have no Node.js.
+2. Run the script. It builds the QEMU images of the PSRAM variant, and then it makes each shot:
 
    ```powershell
    docker run --rm --privileged -v gw-e2e:/work -v "${PWD}\docs\images:/out" -w /work/repo/idf -e DOCS_WORKDIR=/work/docs gw-docs tools/docs/make_shots.sh --out /out
