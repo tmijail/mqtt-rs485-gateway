@@ -1440,6 +1440,128 @@ test("+ server and x of the card Time remove the errors at the fields of the oth
 });
 
 
+/* Issue #312, third step: the cases of the two reviews of the trials. The tests pass on main (1082f87). */
+/** Open the page on the full configuration without the key @p key, and go to the Configuration tab. */
+async function openWithout(key) {
+    const doc = JSON.parse(readFileSync(FULL_CONFIG, "utf8"));
+    delete doc[key];
+    await open({ config: JSON.stringify(doc) });
+    await tab("config");
+}
+
+test("a typed and then cleared field of Remote syslog adds no key, also in the saved document (#312)", async () => {
+    await openWithout("syslog");
+    await page.fill('[data-p="syslog.host"]', "x");
+    await page.fill('[data-p="syslog.host"]', "");
+    await page.fill('[data-p="syslog.port"]', "5");
+    await page.fill('[data-p="syslog.port"]', "");
+    await page.selectOption('[data-p="syslog.level"]', "debug");
+    await page.selectOption('[data-p="syslog.level"]', "info");
+    await noChanges();
+    await tab("json");
+    assert.equal("syslog" in (await rawJson()), false, "no syslog key, also no empty object");
+    await tab("config");
+    await page.fill('[data-p="mqtt.keepalive_s"]', "47");
+    await waitText("#b-chg", /^1 change, not saved$/);
+    await save();
+    await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
+    for (const r of mock.requests.filter((q) => q.method === "PUT")) {
+        assert.equal("syslog" in JSON.parse(r.body), false, `no syslog key in ${r.path}`);
+    }
+});
+
+test("a typed and then cleared default row of the card Time adds no key (#312)", async () => {
+    await openWithout("ntp");
+    await page.fill('[data-p="ntp.servers.0"]', "x");
+    await page.fill('[data-p="ntp.servers.0"]', "");
+    assert.equal(await page.getAttribute('[data-p="ntp.servers.0"]', "placeholder"), "pool.ntp.org (default)");
+    await noChanges();
+    await tab("json");
+    assert.equal("ntp" in (await rawJson()), false, "no ntp key, also no empty object");
+});
+
+test("after + server the key of the card Time stays, also when the rows are cleared again (#312)", async () => {
+    await openWithout("ntp");
+    await ntpAdd().click();
+    await page.click(`${NTP} button[aria-label="Remove the server 2"]`);
+    await page.fill('[data-p="ntp.servers.0"]', "");
+    await tab("json");
+    assert.deepEqual((await rawJson()).ntp, { servers: [""] }, "+ server made the key");
+    await tab("config");
+    await check();
+    const e = page.locator('[data-p="ntp.servers.0"] + .ferr');
+    await e.waitFor();
+    assert.equal(await e.textContent(), "Cannot be empty");
+});
+
+test("an error of a list at a static container stays after + server and x of the card Time (#191, #312)", async () => {
+    await open();
+    await editJson((j) => {
+        j.device_types = Array.from({ length: 17 }, (_, i) => ({ name: `T${i}`, tags: [{ name: "v", area: "holding", address: 0, type: "uint16" }] }));
+    });
+    await check();
+    const e = page.locator("#f-dt + .ferr");
+    await e.waitFor();
+    assert.match(await e.textContent(), /17 device types/);
+    await ntpAdd().click();
+    assert.equal(await page.locator("#f-dt + .ferr").count(), 1, "+ server: the error stays at the list");
+    assert.match(await page.textContent("#msg"), /^1 error: /, "the bar still counts it");
+    await page.click(`${NTP} button[aria-label="Remove the server 3"]`);
+    assert.equal(await page.locator("#f-dt + .ferr").count(), 1, "x: the error stays at the list");
+});
+
+test("a typed number shows the value of the document after the JSON tab and after Discard (#312)", async () => {
+    await open();
+    await tab("config");
+    await page.fill('[data-p="syslog.port"]', "0514");
+    await tab("json");
+    assert.equal((await rawJson()).syslog.port, 514);
+    await tab("config");
+    assert.equal(await page.inputValue('[data-p="syslog.port"]'), "514", "the JSON tab and back");
+    await page.fill('[data-p="syslog.port"]', "01515");
+    await waitText("#b-chg", /^1 change, not saved$/);
+    await page.click("#b-disc");
+    await (await dialog("Discard the 1 change?")).click();
+    await noChanges();
+    assert.equal(await page.inputValue('[data-p="syslog.port"]'), "514", "Discard");
+});
+
+test("the option (invalid value) stays until the form draws again, and a selection of it gives the value back (#167, #312)", async () => {
+    await open();
+    await editJson((j) => { j.syslog.level = "verbose"; });
+    const lvl = '[data-p="syslog.level"]';
+    await page.selectOption(lvl, "debug");
+    await tab("json");
+    assert.equal((await rawJson()).syslog.level, "debug");
+    await tab("config");
+    // the JSON tab drew the form again from "debug": select "verbose" back through the JSON tab
+    await editJson((j) => { j.syslog.level = "verbose"; });
+    await page.selectOption(lvl, "info");
+    assert.equal(await page.$eval(lvl, (e) => [...e.options].some((o) => o.textContent === "(invalid value)")), true,
+        "the option stays after the selection");
+    await page.selectOption(lvl, { label: "(invalid value)" });
+    await tab("json");
+    assert.equal((await rawJson()).syslog.level, "verbose", "the stored value comes back");
+});
+
+test("two warnings of one field of Remote syslog show at the field (#191, #290, #312)", async () => {
+    await open();
+    await tab("config");
+    await page.route((u) => u.pathname === "/api/config" && u.search === "?dry_run=1", (r) => r.fulfill({
+        status: 200, contentType: "application/json",
+        body: JSON.stringify({ ok: true, saved: false, warnings: [{ path: "syslog.host", message: "syslog.host: first warning" },
+            { path: "syslog.host", message: "syslog.host: second warning" }], warning_count: 2 }),
+    }));
+    await page.fill('[data-p="syslog.host"]', "logs.example.com");
+    assert.equal(await check(), true);
+    const w = page.locator(`${SYS} .fwarn`);
+    await w.first().waitFor();
+    assert.deepEqual((await w.allTextContents()).sort(), ["First warning", "Second warning"]);
+    const d = await page.getAttribute('[data-p="syslog.host"]', "aria-describedby");
+    assert.ok(d && (await page.locator(`${SYS} .fwarn[id="${d}"]`).count()) === 1, "aria-describedby names a warning");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 describe("web UI", { concurrency: JOBS }, () => {
     before(async () => {
         browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});
