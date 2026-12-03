@@ -4,6 +4,7 @@
 // A new module: export its init() and call it below, after the init() of each module whose
 // listeners must run first on the same element (listeners run in the order of registration).
 // ESLint refuses code at the top level of a module other than main.js (eslint.config.mjs).
+import { init as initStore } from "./store.js";
 import { init as initHelp } from "./help.js";
 import { init as initCards } from "./cards.js";
 import { init as initTags } from "./tags.js";
@@ -19,6 +20,7 @@ import { init as initActions } from "./actions.js";
 import { init as initIp4 } from "./ip4.js";
 import { init as initCerts } from "./certs.js";
 
+initStore();
 initCards();
 initHelp();
 initTags();

@@ -116,7 +116,10 @@ The web UI page is one HTML file with ES modules, in [`idf/components/gw_web/www
 | `localio.js` | The card **Local I/O** |
 | `types.js` | The card **Device types** (#213) and the template parameters (#276) |
 | `network.js` | The cards of the network, the services, MQTT, the web server and store & forward |
-| `time.jsx` | The card **Time** (`ntp.servers`) as a Preact component. This is the trial of a frontend framework (#312) |
+| `store.js` | The store of the Preact components (#312): the document `cfg`, the errors of the last check (#191, #290) and the open explainer (#190). The hook `useStore()` |
+| `ui.jsx` | The Preact components `Control` and `Field` (the `field()` of `fields.js`), `Qi` (the (?) button) and `Explainer` (the one popup of the explainers) |
+| `time.jsx` | The card **Time** (`ntp.servers`) as a Preact component |
+| `syslog.jsx` | The card **Remote syslog** as Preact components |
 | `form.js` | The Configuration form (`renderForms`, `readForms`), the agreement of the form and the JSON tab, and the tabs |
 | `save.js` | The web password (#194), the errors and warnings at their fields (#191, #290), **Save and restart**, **Discard** and the load of the configuration |
 | `status.js` | The Status tab and the poll of `GET /api/status` |
@@ -136,7 +139,10 @@ The rules of the modules:
 - At evaluation time, a top-level value of a module reads only `core.js`. The other values come from functions at run time. In a cycle of imports, a value of another module can be not yet set.
 - The bundle has no global names. A browser test examines the page through the DOM, not through a variable of the script.
 - Each value in an HTML text goes through `esc()`, as before the modules (#308).
-- A `.jsx` module has Preact components (#312). JSX escapes each value, thus the module has no HTML text and no `esc()`. A component draws its card from `cfg`, and keeps the attributes `data-p` and `data-perr` of its controls: `readForms()`, the errors at their fields (#191) and the summaries find the controls through them.
+- A `.jsx` module has Preact components. This is the trial of a frontend framework (#312). JSX escapes each value, thus the module has no HTML text and no `esc()`.
+- A component reads the document and the errors from the store (`store.js`). A control writes its key into `cfg` at each input, with the rules of `readForms()`. Preact draws at once, thus a module that reads the DOM after a change finds the result.
+- The mount of a component has the attribute `data-c`. The modules do not write into that part of the page: `readForms()` does not read its controls, `note191()` and `clear191()` put its errors into the store, `ip4Blur()` does not change its controls, and `help.js` keeps its explainer in the store. The controls keep `data-p` and `data-perr`, thus the summaries and the selectors of the tests find them.
+- `renderForms()` removes the errors of the components, as it removes the error marks of the other cards.
 
 ## Tasks, queues and ownership
 
