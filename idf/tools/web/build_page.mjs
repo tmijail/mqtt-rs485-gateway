@@ -16,6 +16,11 @@
 // job webui-page) runs check_page.py, which refuses the page when an input differs. A new module
 // needs a change of a module that imports it, thus the list also finds an added module.
 //
+// Issue #312: a module can be a .jsx file with Preact components. Vite compiles JSX (the automatic
+// runtime of preact/jsx-runtime, no plugin), and a bare import ("preact") of a module of www/
+// comes from the node_modules folder below. The files of node_modules are not in the list of
+// inputs: package-lock.json is in it and gives their versions and their hashes.
+//
 // Vite comes from <node_modules folder>, else from the node_modules folder next to this script.
 // The firmware build gives the node_modules folder of its npm ci in its build folder.
 // The output is reproducible: the same sources and the same Vite give the same bytes.
@@ -52,11 +57,26 @@ async function main() {
     // the error goes out one time, from the catch below, not also from the logger of Vite
     const logger = createLogger("warn");
     logger.error = () => {};
+    const www = dirname(resolve(page));
+    // the module ids of Vite have "/" also on Windows: compare the paths in that form
+    const posix = (f) => f.split(sep).join("/");
+    const wwwId = `${posix(www)}/`;
+    // #312: a bare import of a module of www/ resolves as if this folder imported it
+    const bare = {
+        name: "gw-deps",
+        enforce: "pre",
+        resolveId(id, importer, opts) {
+            if (!/^[\w@]/.test(id) || !importer?.startsWith(wwwId)) return null;
+            return this.resolve(id, resolve(nodeModules, "../package.json"), { ...opts, skipSelf: true });
+        },
+    };
     let result;
     try {
         result = await build({
             configFile: false,
-            root: dirname(resolve(page)),
+            root: www,
+            plugins: [bare],
+            oxc: { jsx: { runtime: "automatic", importSource: "preact" } },
             logLevel: "warn",
             customLogger: logger,
             build: {
@@ -90,10 +110,11 @@ async function main() {
     // the inputs of the page are also in GW_WEB_SOURCES (gw_web/CMakeLists.txt) and in the cache
     // key of .github/workflows/webui-page.yml: a new input goes into the three places
     const tools = ["package.json", "package-lock.json", "build_page.mjs"].map((n) => resolve(root, "idf/tools/web", n));
-    const modules = chunks[0].moduleIds.filter((id) => !id.startsWith("\0") && existsSync(id));
+    const modules = chunks[0].moduleIds.filter((id) => !id.startsWith("\0") && existsSync(id)
+        && !posix(id).split("/").includes("node_modules"));
     // "/" also on Windows: check_page.py on another computer reads the names
     const inputs = [...new Set([resolve(page), ...modules, ...tools])]
-        .map((f) => relative(root, f).split(sep).join("/")).sort();
+        .map((f) => posix(relative(root, f))).sort();
     const lines = inputs.map((f) => `${sha256(readFileSync(resolve(root, f)))}  ${f}`);
     writeFileSync(`${out}.sources`, `${sha256(readFileSync(out))}  page\n${lines.join("\n")}\n`);
 }

@@ -1,0 +1,107 @@
+// Issue #312: the Preact components of the form: Control and Field (the field() of fields.js:
+// the label, the control, the explainer and the notes at the field), Qi (the (?) button) and
+// Explainer (the one popup of the explainers, #190). A component reads the signals of store.js:
+// it draws again only when one of them changes. JSX escapes each value.
+import { Fragment, render } from "preact";
+import { useRef } from "preact/hooks";
+import { input, INV, keyOf, notesOf, owned, xpl } from "./store.js";
+import { inv191 } from "./fields.js";
+import { HELP } from "./helptext.js";
+
+let mounts = 0;
+/** Draw @p vnode into @p el; data-c marks the part of the page that the components draw. Each
+ *  call (renderForms()) mounts the components again, as the innerHTML of the other cards: a typed
+ *  text or the option "(invalid value)" lasts until the next draw of the form. */
+export function mount(el, vnode) {
+    if (!owned(el)) el.setAttribute("data-c", "");
+    render(<Fragment key={++mounts}>{vnode}</Fragment>, el);
+}
+
+/* #191: the notes of a key after its control, the last one first (as note191 of save.js) */
+export const Notes = ({ ns }) => ns.map((n) => <span key={n.id} class={n.cls === "err" ? "ferr" : "fwarn"} id={n.id}>{n.text}</span>);
+/* the attributes of an element with notes (as note191 of save.js) */
+export function noteAttrs(ns, cls) {
+    if (!ns.length) return { class: cls };
+    const c = [...new Set(ns.map((n) => n.cls))];
+    return { class: [cls, ...c].filter(Boolean).join(" "), "aria-invalid": c.includes("err") ? "true" : undefined, "aria-describedby": ns[0].id };
+}
+
+/* the same number: the typed text of an int control stays while it gives the value of the document */
+const sameNum = (t, v) => (t.trim() === "" ? v == null : Number(t) === v || (Number.isNaN(Number(t)) && Number.isNaN(v)));
+
+/**
+ * The control of the key @p path, with the rules of the form (rule() of store.js): kind "str",
+ * "pw", "int", "bool" or "sel". @p def: the default of the parser (a bool, or the default option
+ * of a sel). @p opts: the options of a sel. @p ml: the byte limit, @p ph: the placeholder,
+ * @p aria: the accessible name of a control without a label. The IPv4 normalization (#226) is
+ * ip4Blur() of ip4.js: it sets the value and sends an input event.
+ */
+export function Control({ path, kind, opts, def, ml, ph, aria }) {
+    const v = keyOf(path).value, ns = notesOf(path).value;
+    /* the value at the mount (a sel shows a refused value as "(invalid value)") and the typed text of an int */
+    const first = useRef(v).current, draft = useRef(null);
+    const a = { id: `i-${path}`, "data-p": path, "data-k": kind, "aria-label": aria, ...noteAttrs(ns) };
+    let c;
+    if (kind === "bool") {
+        c = <input type="checkbox" {...a} data-def={def ? 1 : 0} checked={v == null ? !!def : !!v}
+            onChange={(ev) => input(path, kind, ev.target.checked, def)} />;
+    } else if (kind === "sel") {
+        /* q8 of #310: a value that the parser refuses shows as "(invalid value)" until the form
+           draws again; a selection of it gives that value back */
+        const inv = first != null && !opts.includes(first), bad = v != null && !opts.includes(v), s = v ?? def;
+        c = <select {...a} data-def={def} onChange={(ev) => input(path, kind, inv191(ev.target) ? INV : ev.target.value, def)}>
+            {inv && <option value={String(first)} data-inv selected={bad}>(invalid value)</option>}
+            {opts.map((x) => <option value={x} selected={!bad && x === s}>{def != null && x === def ? `${x} (default)` : x}</option>)}
+        </select>;
+    } else {
+        const t = draft.current, typed = kind === "int" && t !== null && sameNum(t, v);
+        c = <input {...a} type={kind === "pw" ? "password" : undefined} autocomplete={kind === "pw" ? "new-password" : undefined}
+            maxLength={ml} placeholder={ph} value={typed ? t : v == null ? "" : String(v)}
+            onInput={(ev) => {
+                if (kind === "int") draft.current = ev.target.value;
+                input(path, kind, ev.target.value, def);
+            }} />;
+    }
+    return <>{c}<Notes ns={ns} /></>;
+}
+
+/** The field() of fields.js: the label, the (?) button of @p help, the control and the @p hint. */
+export const Field = ({ label, help, hint, ...p }) => (
+    <div class="fld">
+        <span class="lbl"><label for={`i-${p.path}`}>{label}</label>{help && <Qi k={help} t={label} />}</span>
+        <Control {...p} />
+        {hint && <span class="hint">{hint}</span>}
+    </div>
+);
+
+/* #190: the (?) button; help.js opens and closes the explainer (one listener for each event)
+   and sets the state of each (?) button (on, aria-expanded, aria-describedby) */
+export const Qi = ({ k, t }) => (
+    <button type="button" class="qi" data-x={k} data-t={t} aria-label={`About ${t}`} aria-expanded="false" aria-controls="xpl">?</button>
+);
+
+/* the text of HELP: "\n" starts a paragraph, "\n~" the last line (in grey), `x` is code */
+function Text({ s }) {
+    const [m, n] = s.split("\n~"), fmt = (p) => p.split(/`([^`]+)`/).map((x, i) => (i % 2 ? <code>{x}</code> : x));
+    return <>{m.split("\n").map((p) => <p>{fmt(p)}</p>)}{n && <p class="mut">{fmt(n)}</p>}</>;
+}
+/* #190: the one explainer of all the (?) buttons; at the width of a phone, a sheet on a scrim.
+   It only draws the state that help.js publishes */
+function Explainer() {
+    const x = xpl.value, sh = !!x && x.sheet;
+    return <>
+        <div class={sh ? "scrim" : "scrim hidden"} />
+        <div id="xpl" class={`xpl${x ? "" : " hidden"}${sh ? " sheet" : ""}`} role={sh ? "dialog" : "tooltip"}
+            aria-modal={sh ? "true" : undefined} aria-labelledby={sh ? "xpl-t" : undefined}
+            style={x && !sh && x.left != null ? { left: `${x.left}px`, top: `${x.top}px` } : undefined}>
+            <div class="hd"><b id="xpl-t">{x ? x.b.dataset.t : ""}</b><button type="button" class="x" aria-label="Close">×</button></div>
+            <div id="xpl-b">{x && <Text s={HELP[x.b.dataset.x] || ""} />}</div>
+        </div>
+    </>;
+}
+/** main.js: the one explainer at the end of the page. */
+export function mountExplainer() {
+    const d = document.createElement("div");
+    document.body.append(d);
+    render(<Explainer />, d);
+}

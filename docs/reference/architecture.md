@@ -108,7 +108,8 @@ The web UI page is one HTML file with ES modules, in [`idf/components/gw_web/www
 |---|---|
 | `core.js` | The shared state (`cfg`, `tab`, `pfx`), the value lists of `gw_config.c` and the REST client `api()` |
 | `fields.js` | `esc()`, the path access `get()` and `set()`, the options of a `<select>` and `field()` |
-| `help.js` | The explainers of the (?) buttons (#190): the texts in `HELP` and the one popup |
+| `help.js` | The (?) button of a module and the behaviour of the one explainer (#190): hover, focus, click, Esc, the phone sheet and the position |
+| `helptext.js` | The texts of the explainers (`HELP`). It imports nothing |
 | `dialog.js` | The one `<dialog>` of the confirmations (#192, #193) |
 | `cards.js` | The cards of the Configuration tab that open and close (#222), the error count of a card and the summaries |
 | `tags.js` | The tag tables (#189) and the panel **More device settings** (#197) |
@@ -116,6 +117,10 @@ The web UI page is one HTML file with ES modules, in [`idf/components/gw_web/www
 | `localio.js` | The card **Local I/O** |
 | `types.js` | The card **Device types** (#213) and the template parameters (#276) |
 | `network.js` | The cards of the network, the services, MQTT, the web server and store & forward |
+| `store.js` | The store of the Preact components (#312), with `@preact/signals`. It has a signal for each key that a component shows, the notes of the last check (#191, #290) and the open explainer (#190). `rule()` holds the rules of the form for each kind of control; `readForms()` uses it too. It also has the path access `get()` and `set()` |
+| `ui.jsx` | The Preact components `Control` and `Field` (the `field()` of `fields.js`), `Qi` (the (?) button) and `Explainer` (the one popup of the explainers) |
+| `time.jsx` | The card **Time** (`ntp.servers`) as a Preact component |
+| `syslog.jsx` | The card **Remote syslog** as Preact components |
 | `form.js` | The Configuration form (`renderForms`, `readForms`), the agreement of the form and the JSON tab, and the tabs |
 | `save.js` | The web password (#194), the errors and warnings at their fields (#191, #290), **Save and restart**, **Discard** and the load of the configuration |
 | `status.js` | The Status tab and the poll of `GET /api/status` |
@@ -134,7 +139,18 @@ The rules of the modules:
 - ESLint refuses a statement at the top level of a module other than `main.js`, and an import in `core.js` (`idf/tools/lint/eslint.config.mjs`). The other rules have no automatic check.
 - At evaluation time, a top-level value of a module reads only `core.js`. The other values come from functions at run time. In a cycle of imports, a value of another module can be not yet set.
 - The bundle has no global names. A browser test examines the page through the DOM, not through a variable of the script.
-- Each value in HTML goes through `esc()`, as before the modules (#308).
+- Each value in an HTML text goes through `esc()`, as before the modules (#308).
+- A `.jsx` module has Preact components. This is the trial of a frontend framework (#312). JSX escapes each value, thus the module has no HTML text and no `esc()`.
+- A component reads the signals of the store (`store.js`): the value of a key, the notes of a key and the open explainer. It draws again only when one of its signals changes.
+- A control writes its key into `cfg` at each input, with `rule()` of `store.js`, the same rules as `readForms()`. The reference of the rules is the document of the last draw of the form (`renderForms()`), not the current `cfg`. Thus a typed and then cleared field gives the value of that document again. A field that clears a key also removes each empty parent object that the reference does not have.
+- Preact draws at once, thus a module that reads the DOM after a change finds the result.
+- Each `renderForms()` mounts the components again, as it draws the other cards again with `innerHTML`. Thus a typed text or the option "(invalid value)" lasts until the next draw of the form.
+- The mount of a component has the attribute `data-c`. `readForms()` does not read its controls, and `note191()` and `clear191()` put its notes into the store. `ip4Blur()` normalizes its controls as the other controls: it sets the value and sends an input event. The controls keep `data-p` and `data-perr`, thus the summaries and the selectors of the tests find them.
+- `help.js` keeps the state of the open explainer in one object, in a signal of the store, and it is the only writer of that signal. The component `Explainer` draws it. `help.js` also sets the state of each (?) button, also of a `Qi`.
+- `store.js` imports no module of `www/js/` other than `core.js`, which imports nothing (an ESLint rule). Thus no cycle of imports goes through a component.
+- x and + of the card Time go to the list handler of `actions.js` (`data-ladd`, `data-ldel` and `LISTS` of `network.js`), as for the other lists.
+- `renderForms()` removes the notes of the components, as it removes the error marks of the other cards.
+- A component does not convert a stored value of a wrong type when the form only shows it (decision of the product owner, 2026-12-03). For example, `"port": "514"` stays a text, and the bar shows no change. The validation marks the value at its field. The old cards convert such a value in `readForms()` until they move. This difference is temporary: it goes away when the last card moves.
 
 ## Tasks, queues and ownership
 

@@ -11,8 +11,11 @@ import { devParams, devTinfo, dtSel, readParams, renderTypes } from "./types.js"
 import { loadFiles, otaCaFld, readSf, renderBk, renderNet, renderServices, renderSf, renderTls, tlsInfo, webWarn } from "./network.js";
 import { pw194, PW2, upd191 } from "./save.js";
 import { loadCert, renderCerts, renderFiles } from "./certs.js";
+import { drawn, INV, rule } from "./store.js";
 
 export function renderForms(){
+ /* #312: the reference of the rules of the components (store.js), and no note stays at a component */
+ drawn();
  $("#f-gw").innerHTML=field("gateway.name","Name","str",0,0,{ml:63,help:"gname",ph:"Pump panel 2"})+field("gateway.location","Location","str",0,0,{ml:63,help:"gloc",ph:"Plant 2, hall B"})+
   field("gateway.comment","Comment","str",0,0,{ml:255,help:"gcom"}).replace('<div class="fld">','<div class="fld" style="grid-column:1/-1">');
  $("#f-net").innerHTML=field("network.dhcp","DHCP","bool",true)+field("network.ip","IP","str")+field("network.netmask","Netmask","str")+field("network.gateway","Gateway","str")+field("network.dns","DNS","str")+field("network.hostname","Hostname","str",0,0,{help:"host"})+field("network.mdns","mDNS (.local)","bool",true,0,{help:"mdns"});
@@ -57,12 +60,12 @@ export function readPrefix(){
 }
 export function readForms(){
  readPrefix();readLio();readSf();readParams();
- document.querySelectorAll("[data-p]").forEach(e=>{
-  const p=e.dataset.p.replace(/\.(\d+)(?=\.|$)/g,".$1"),k=e.dataset.k;let v;
-  if(k==="bool"){v=e.checked;if(get(cfg,p)===undefined&&v===(e.dataset.def==="1"))return}else if(k==="int"||k==="num"){if(e.value.trim()===""){unset(p);return}v=Number(e.value)}
-  else if(k==="sel"){const cur=get(cfg,p);if(inv191(e)||(cur!=null&&e.value===cur))return;if(cur===undefined&&e.dataset.def!==undefined&&e.value===e.dataset.def)return;if(e.value===""){unset(p);return}v=e.value}else v=e.value;
-  if((k==="str"||k==="pw")&&v===""&&get(cfg,p)===undefined)return;
-  set(cfg,p,v);
+ /* #312: a control of a component (data-c) writes its key into cfg at each input; the rules of
+    each kind are rule() of store.js, also for the components */
+ document.querySelectorAll("[data-p]:not([data-c] [data-p])").forEach(e=>{
+  const p=e.dataset.p.replace(/\.(\d+)(?=\.|$)/g,".$1"),k=e.dataset.k;
+  const [op,v]=rule(k,k==="bool"?e.checked:k==="sel"&&inv191(e)?INV:e.value,get(cfg,p),k==="bool"?e.dataset.def==="1":e.dataset.def);
+  if(op==="drop")unset(p);else if(op==="put")set(cfg,p,v);
  });
 }
 export function unset(p){const ks=p.split(".");const o=get(cfg,ks.slice(0,-1).join("."));if(o)delete o[ks[ks.length-1]]}

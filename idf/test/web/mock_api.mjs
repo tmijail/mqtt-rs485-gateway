@@ -13,7 +13,8 @@ import { createServer } from "node:http";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, posix } from "node:path";
+import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 
 const HERE = new URL(".", import.meta.url).pathname;
@@ -59,6 +60,37 @@ export function cfgApiPath() {
     return join(process.env.GW_HOST_BUILD || join(ROOT, "build-host"), "cfg_api");
 }
 
+/*
+ * Issue #312: the source mode also serves a module in JSX (www/js/*.jsx) and the packages of the
+ * page. The mock compiles a .jsx file with the Vite of idf/tools/web, with the JSX options of
+ * build_page.mjs, and an import map in the page gives the browser the files of each package.
+ */
+const WEB_TOOLS = join(ROOT, "idf/tools/web");
+const PACKAGES = ["preact", "@preact/signals", "@preact/signals-core"];
+const JSX = { runtime: "automatic", importSource: "preact", development: false };
+let vite = null, importMap = null;
+async function compileJsx(file) {
+    vite ??= await import(pathToFileURL(createRequire(join(WEB_TOOLS, "package.json")).resolve("vite")).href);
+    return (await vite.transformWithOxc(readFileSync(file, "utf8"), file, { jsx: JSX })).code;
+}
+/** The page of the source mode: index.html with an import map of PACKAGES before its script. */
+function sourcePage() {
+    importMap ??= packagesMap();
+    return readFileSync(SOURCE, "utf8").replace('<script type="module" src="js/main.js">', (t) => importMap + t);
+}
+/** The import map of PACKAGES, from the exports of each package (made one time). */
+function packagesMap() {
+    const imports = {};
+    for (const name of PACKAGES) {
+        const { exports } = JSON.parse(readFileSync(join(WEB_TOOLS, "node_modules", name, "package.json"), "utf8"));
+        for (const [sub, to] of Object.entries(exports)) {
+            const file = typeof to === "string" ? to : to.import ?? to.default;
+            // posix: the names of an import map have "/" also on Windows
+            if (typeof file === "string" && file.endsWith(".mjs")) imports[posix.join(name, sub)] = `/node_modules/${posix.join(name, file)}`;
+        }
+    }
+    return `<script type="importmap">${JSON.stringify({ imports })}</script>\n`;
+}
 let built = null;
 /**
  * The page that the mock serves (#311): $GW_WEBUI_PAGE (for example the page of a firmware build,
@@ -96,8 +128,9 @@ export function fixture(route) {
  * default fixtures/config-full.json), @p opts.secrets: the stored secrets that are set (default
  * mqtt, wifi and web). Returns {url, requests, state, answer(route, body), close()}: requests is
  * the log of each request ({method, path, body}); answer() replaces the answer of a route.
- * @p opts.source: serve the source files of www/ (index.html and js/*.js, read again at each
- * request), not the bundle: the browser loads the ES modules (#311, --serve below).
+ * @p opts.source: serve the source files of www/ (index.html, js/*.js and js/*.jsx, read again at
+ * each request), not the bundle: the browser loads the ES modules (#311, --serve below), and the
+ * packages of the page from idf/tools/web/node_modules (#312).
  * @p opts.port: the port (default a free port).
  */
 export async function startMock(opts = {}) {
@@ -126,7 +159,7 @@ export async function startMock(opts = {}) {
     const server = createServer((req, res) => {
         const chunks = [];
         req.on("data", (c) => chunks.push(c));
-        req.on("end", () => {
+        req.on("end", async () => {
             const body = Buffer.concat(chunks).toString("utf8");
             const url = new URL(req.url, "http://mock");
             requests.push({ method: req.method, path: url.pathname + url.search, body });
@@ -140,9 +173,19 @@ export async function startMock(opts = {}) {
                 return send(403, { ok: false, error: "missing X-Requested-With" });
             }
             const route = `${req.method} ${url.pathname}`;
-            if (route === "GET /") return send(200, page ?? readFileSync(SOURCE), "text/html; charset=utf-8");
-            if (opts.source && req.method === "GET" && /^\/js\/[\w-]+\.js$/.test(url.pathname)) {
-                return send(200, readFileSync(join(WWW, url.pathname)), "text/javascript; charset=utf-8");
+            if (route === "GET /") return send(200, page ?? sourcePage(), "text/html; charset=utf-8");
+            if (opts.source && req.method === "GET" && /^\/js\/[\w-]+\.jsx?$/.test(url.pathname)) {
+                const file = join(WWW, url.pathname);
+                try {
+                    const code = file.endsWith(".jsx") ? await compileJsx(file) : readFileSync(file);
+                    return send(200, code, "text/javascript; charset=utf-8");
+                } catch (e) {
+                    return send(500, `${url.pathname}: ${e.message}`, "text/plain; charset=utf-8");
+                }
+            }
+            const pkg = /^\/node_modules\/((?:@[\w-]+\/)?[\w-]+)\/[\w/.-]+\.mjs$/.exec(url.pathname);
+            if (opts.source && req.method === "GET" && pkg && PACKAGES.includes(pkg[1]) && !url.pathname.includes("..")) {
+                return send(200, readFileSync(join(WEB_TOOLS, url.pathname)), "text/javascript; charset=utf-8");
             }
             if (route === "GET /favicon.ico") return send(204, "");
             if (route === "GET /api/config") {

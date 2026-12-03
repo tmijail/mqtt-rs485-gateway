@@ -88,6 +88,7 @@ Each key of the configuration document must have a control in the Configuration 
   - A select shows a value that the parser refuses as the option "(invalid value)", and keeps the stored value until a selection.
   - The bar gives an error from the JSON tab in the style of the form ("1 error: card · field").
   - At a width of 390 px, no tab of the page scrolls to the side.
+  - A moved component (#312) does not convert a stored value of a wrong type when the form only shows it. The validation marks the value at its field. The old cards convert until they move (2026-12-03).
 
 ## Commands
 

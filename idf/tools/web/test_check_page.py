@@ -106,6 +106,17 @@ class CheckPage(unittest.TestCase):
         self.assertEqual(listed - in_cmake, set(), "inputs of the page that GW_WEB_SOURCES does not have")
         self.assertEqual(in_cmake ^ in_key, set(), "files in only one of GW_WEB_SOURCES and the cache key")
 
+    def test_the_packages_are_in_the_lock_file_not_in_the_list(self):
+        """#312: the bundle has the code of Preact from node_modules. The list has no file of
+        node_modules (the firmware build has no node_modules): package-lock.json gives their
+        versions and hashes. A component in JSX is an input."""
+        self.assertEqual({n for n in self.inputs if "node_modules" in n}, set())
+        self.assertIn("idf/tools/web/package-lock.json", self.inputs)
+        self.assertIn(f"{WWW}/js/time.jsx", self.inputs)
+        f = self.repo / WWW / "js" / "time.jsx"
+        f.write_text(f.read_text() + "\n")
+        self.refused("js/time.jsx: changed after the build of the page")
+
     def test_a_damaged_list_is_refused_with_its_line(self):
         listing = self.work / "index.html.sources"
         listing.write_text(listing.read_text() + "\n" + "a line that is damaged\n")

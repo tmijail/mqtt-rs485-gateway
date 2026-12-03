@@ -164,11 +164,14 @@ test("the full configuration of the tests has each key of the parser (#221)", ()
 test("the source files work without a bundle (the ES modules of www/js/)", async () => {
     await open({ source: true });
     await page.locator("#tab-status").getByText(fixture("GET /api/status").devices[0].name).first().waitFor();
-    const modules = readdirSync(join(WWW, "js")).filter((f) => f.endsWith(".js"));
+    const modules = readdirSync(join(WWW, "js")).filter((f) => /\.jsx?$/.test(f));
     assert.deepEqual(mock.requests.filter((r) => r.path.startsWith("/js/")).map((r) => r.path.slice(4)).sort(),
                      modules.sort(), "the browser loads each module one time");
     await tab("config");
     assert.equal(await page.inputValue('[data-p="mqtt.host"]'), JSON.parse(readFileSync(FULL_CONFIG, "utf8")).mqtt.host);
+    // #312: the Preact card Time, with Preact from the import map
+    assert.equal(await page.inputValue('[data-p="ntp.servers.1"]'), "192.168.1.1");
+    assert.ok(mock.requests.some((r) => r.path.startsWith("/node_modules/preact/")), "Preact from node_modules");
 });
 
 test("the three tabs: Status, Configuration and JSON", async () => {
@@ -1018,6 +1021,750 @@ test("a save waits for its answer also after 30 s", async () => {
     hold.release();
     await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
     await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+/* Issue #312: the card Time (ntp.servers), the part of the trial of a frontend framework. These
+ * tests examine the behaviour of the card on main: the trial must keep it. */
+const NTP = '.card.cc[data-cc="ntp"]';
+/** The rows of the card Time: [{n, value, placeholder, aria, ml, removable}] in the order of the page. */
+const ntpRows = () => page.$$eval(`${NTP} .lrow`, (rs) => rs.map((r) => {
+    const i = r.querySelector("input"), x = r.querySelector("button");
+    return {
+        n: r.querySelector(".num").textContent, p: i.dataset.p, value: i.value, placeholder: i.placeholder,
+        aria: i.getAttribute("aria-label"), ml: i.maxLength, x: x.getAttribute("aria-label"), removable: !x.disabled,
+    };
+}));
+const ntpAdd = () => page.locator(`${NTP} button`, { hasText: /^\+ server$/ });
+
+test("the card Time shows a row for each SNTP server (#312)", async () => {
+    await open();
+    await tab("config");
+    assert.equal(await page.textContent(`${NTP} > h2.ch .ct`), "Time");
+    assert.equal(await page.textContent(`${NTP} .fld .lbl > span[id]`), "SNTP servers");
+    assert.equal(await page.getAttribute(`${NTP} .lst`, "role"), "group");
+    assert.equal(await page.getAttribute(`${NTP} .lst`, "aria-labelledby"), await page.getAttribute(`${NTP} .fld .lbl > span[id]`, "id"));
+    assert.deepEqual(await ntpRows(), [
+        { n: "1", p: "ntp.servers.0", value: "pool.ntp.org", placeholder: "", aria: "SNTP server 1", ml: 127, x: "Remove the server 1", removable: true },
+        { n: "2", p: "ntp.servers.1", value: "192.168.1.1", placeholder: "", aria: "SNTP server 2", ml: 127, x: "Remove the server 2", removable: true },
+    ]);
+    assert.equal(await page.getAttribute(`${NTP} .fld`, "data-perr"), "ntp.servers");
+    assert.equal(await page.getAttribute("#i-ntp\\.servers\\.1", "data-p"), "ntp.servers.1", "the id of each input");
+    assert.equal(await ntpAdd().isEnabled(), true);
+    assert.equal(await page.locator(`${NTP} .ladd .hint`).count(), 0);
+    await noChanges();
+    // the summary of the closed card
+    await page.click(`${NTP} > h2.ch > button.coll`);
+    await waitText(`${NTP} > h2.ch > .tsum`, /^pool\.ntp\.org, 192\.168\.1\.1$/);
+});
+
+test("+ server adds an empty row with the focus, up to 3; x removes a row, not the last (#312)", async () => {
+    await open();
+    await tab("config");
+    await page.fill('[data-p="ntp.servers.1"]', "time.example.com");
+    await ntpAdd().click();
+    let rows = await ntpRows();
+    assert.deepEqual(rows.map((r) => r.value), ["pool.ntp.org", "time.example.com", ""], "a typed value stays");
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.p), "ntp.servers.2", "the new row has the focus");
+    assert.equal(await ntpAdd().isDisabled(), true, "3 servers at most");
+    assert.equal(await page.textContent(`${NTP} .ladd .hint`), "3 servers at most.");
+    await tab("json");
+    assert.deepEqual((await rawJson()).ntp, { servers: ["pool.ntp.org", "time.example.com", ""] });
+    await tab("config");
+
+    await page.click(`${NTP} button[aria-label="Remove the server 1"]`);
+    rows = await ntpRows();
+    assert.deepEqual(rows.map((r) => [r.p, r.value]), [["ntp.servers.0", "time.example.com"], ["ntp.servers.1", ""]]);
+    assert.equal(await ntpAdd().isEnabled(), true);
+    await page.click(`${NTP} button[aria-label="Remove the server 2"]`);
+    rows = await ntpRows();
+    assert.deepEqual(rows.map((r) => [r.value, r.removable]), [["time.example.com", false]], "the x of the last row is disabled");
+    await tab("json");
+    assert.deepEqual((await rawJson()).ntp, { servers: ["time.example.com"] });
+    await tab("config");
+    await waitText("#b-chg", /^2 changes, not saved$/);
+    await save();
+    await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
+    assert.deepEqual(saved().ntp, { servers: ["time.example.com"] });
+});
+
+test("without ntp.servers the card Time shows the default, and a view adds no key (#312)", async () => {
+    const doc = JSON.parse(readFileSync(FULL_CONFIG, "utf8"));
+    delete doc.ntp;
+    await open({ config: JSON.stringify(doc) });
+    await tab("config");
+    assert.deepEqual((await ntpRows()).map((r) => [r.value, r.placeholder, r.removable]), [["", "pool.ntp.org (default)", false]]);
+    await noChanges();
+    await tab("json");
+    assert.equal("ntp" in (await rawJson()), false, "the form adds no ntp key");
+    await tab("config");
+    // + server keeps the default as the first server
+    await ntpAdd().click();
+    assert.deepEqual((await ntpRows()).map((r) => [r.value, r.placeholder, r.removable]),
+        [["pool.ntp.org", "", true], ["", "", true]]);
+    // x of the second row: the first row stays with the default, and its x is disabled
+    await page.click(`${NTP} button[aria-label="Remove the server 2"]`);
+    assert.deepEqual((await ntpRows()).map((r) => [r.value, r.placeholder, r.removable]), [["pool.ntp.org", "", false]]);
+    await tab("json");
+    assert.deepEqual((await rawJson()).ntp, { servers: ["pool.ntp.org"] });
+});
+
+test("an empty SNTP server shows its error at its row, a list error at the list (#191, #312)", async () => {
+    await open();
+    await tab("config");
+    await ntpAdd().click();
+    await check();
+    const e = page.locator('[data-p="ntp.servers.2"] + .ferr');
+    await e.waitFor();
+    assert.equal(await e.textContent(), "Cannot be empty");
+    assert.equal(await page.getAttribute('[data-p="ntp.servers.2"]', "aria-invalid"), "true");
+    assert.match(await page.textContent("#msg"), /^1 error: Time · SNTP server 3 · /);
+    assert.equal(await page.textContent(`${NTP} > h2.ch > .ebadge`), "1 error");
+    await page.fill('[data-p="ntp.servers.2"]', "10.0.0.1");
+    assert.equal(await check(), true);
+    assert.equal(await page.locator(`${NTP} .ferr`).count(), 0);
+
+    // an error of the list itself (from the JSON tab): at the field of the list
+    await validateWith((j) => { j.ntp.servers = ["a", "b", "c", "d"]; });
+    const l = page.locator('[data-perr="ntp.servers"] + .ferr');
+    await l.waitFor();
+    assert.equal(await l.textContent(), "4 servers; expected 1 to 3");
+});
+
+test("the (?) of the card Time opens its explainer, and an IPv4 server loses its leading zeros (#190, #226, #312)", async () => {
+    await open();
+    await tab("config");
+    const b = page.locator(`${NTP} button.qi`);
+    assert.equal(await b.getAttribute("aria-label"), "About SNTP servers");
+    await b.click();
+    await page.locator("#xpl").waitFor();
+    assert.equal(await page.textContent("#xpl-t"), "SNTP servers");
+    assert.match(await page.textContent("#xpl-b"), /The gateway asks server 1 first\./);
+    await page.keyboard.press("Escape");
+    await page.locator("#xpl").waitFor({ state: "hidden" });
+    await page.fill('[data-p="ntp.servers.1"]', " 192.168.001.010 ");
+    await page.focus('[data-p="ntp.servers.0"]');
+    assert.equal(await page.inputValue('[data-p="ntp.servers.1"]'), "192.168.1.10");
+});
+
+/* Issue #312: the card Remote syslog (syslog.host, syslog.port, syslog.level), the second part of
+ * the trial. These tests examine the card on main: the trial must keep it. */
+const SYS = '.card.cc[data-cc="syslog"]';
+/** The fields of the card Remote syslog: [label, data-p, value, placeholder, maxlength, (?) key] */
+const sysFields = () => page.$$eval(`${SYS} .fld`, (fs) => fs.map((f) => {
+    const c = f.querySelector("[data-p]"), q = f.querySelector("button.qi");
+    return [f.querySelector("label").textContent, c.dataset.p, c.value, c.getAttribute("placeholder"),
+        c.getAttribute("maxlength"), q ? q.dataset.x : null];
+}));
+
+test("the card Remote syslog shows its values, labels and limits (#312)", async () => {
+    await open();
+    await tab("config");
+    assert.equal(await page.textContent(`${SYS} > h2.ch .ct`), "Remote syslog");
+    assert.deepEqual(await sysFields(), [
+        ["Host", "syslog.host", "192.168.1.20", "empty = off", "127", "slhost"],
+        ["Port (UDP)", "syslog.port", "514", "514", null, null],
+        ["Level", "syslog.level", "warning", null, null, "sllvl"],
+    ]);
+    assert.equal(await page.getAttribute("#i-syslog\\.port", "data-p"), "syslog.port", "the id of each control");
+    assert.deepEqual(await page.$$eval('[data-p="syslog.level"] option', (os) => os.map((o) => [o.value, o.textContent])),
+        [["error", "error"], ["warning", "warning"], ["info", "info (default)"], ["debug", "debug"]]);
+    await noChanges();
+    await page.click(`${SYS} > h2.ch > button.coll`);
+    await waitText(`${SYS} > h2.ch > .tsum`, /^192\.168\.1\.20:514 · warning$/);
+});
+
+test("the card Remote syslog writes its keys, and an empty field removes its key (#312)", async () => {
+    await open();
+    await tab("config");
+    await page.selectOption('[data-p="syslog.level"]', "debug");
+    await page.fill('[data-p="syslog.port"]', "");
+    await page.fill('[data-p="syslog.host"]', " 192.168.001.020 ");
+    await page.focus('[data-p="syslog.level"]');
+    assert.equal(await page.inputValue('[data-p="syslog.host"]'), "192.168.1.20", "the IPv4 normalization (#226)");
+    await page.fill('[data-p="syslog.host"]', "logs.example.com");
+    await tab("json");
+    assert.deepEqual((await rawJson()).syslog, { host: "logs.example.com", level: "debug" });
+    await tab("config");
+    await waitText("#b-chg", /^3 changes, not saved$/);
+    await save();
+    await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
+    assert.deepEqual(saved().syslog, { host: "logs.example.com", level: "debug" });
+});
+
+test("without syslog the card Remote syslog shows the defaults, and a view adds no key (#312)", async () => {
+    const doc = JSON.parse(readFileSync(FULL_CONFIG, "utf8"));
+    delete doc.syslog;
+    await open({ config: JSON.stringify(doc) });
+    await tab("config");
+    assert.deepEqual((await sysFields()).map((f) => [f[1], f[2]]), [["syslog.host", ""], ["syslog.port", ""], ["syslog.level", "info"]]);
+    await noChanges();
+    await tab("json");
+    assert.equal("syslog" in (await rawJson()), false, "the form adds no syslog key");
+    await tab("config");
+    await page.click(`${SYS} > h2.ch > button.coll`);
+    await waitText(`${SYS} > h2.ch > .tsum`, /^Off$/);
+});
+
+test("an error of the card Remote syslog shows at its field (#191, #312)", async () => {
+    await open();
+    await tab("config");
+    await page.fill('[data-p="syslog.port"]', "70000");
+    await check();
+    const e = page.locator('[data-p="syslog.port"] + .ferr');
+    await e.waitFor();
+    assert.match(await e.textContent(), /^Value 70000 out of range/);
+    assert.equal(await page.getAttribute('[data-p="syslog.port"]', "aria-invalid"), "true");
+    assert.equal(await page.getAttribute('[data-p="syslog.port"]', "aria-describedby"), await e.getAttribute("id"));
+    assert.match(await page.textContent("#msg"), /^1 error: Remote syslog · Port \(UDP\) · /);
+    assert.equal(await page.textContent(`${SYS} > h2.ch > .ebadge`), "1 error");
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.p), "syslog.port");
+    await page.fill('[data-p="syslog.port"]', "1514");
+    assert.equal(await check(), true);
+    assert.equal(await page.locator(`${SYS} .ferr`).count(), 0);
+    assert.equal(await page.getAttribute('[data-p="syslog.port"]', "aria-invalid"), null);
+
+    // a level that the parser refuses: "(invalid value)" and its error at the select
+    await validateWith((j) => { j.syslog.level = "verbose"; });
+    await page.locator('[data-p="syslog.level"] + .ferr').waitFor();
+    assert.equal(await page.$eval('[data-p="syslog.level"]', (s) => s.selectedOptions[0].textContent), "(invalid value)");
+});
+
+test("the (?) buttons of the card Remote syslog open their explainers (#190, #312)", async () => {
+    await open();
+    await tab("config");
+    for (const [k, t, re] of [["slhost", "Host", /syslog server/], ["sllvl", "Level", /minimum severity/]]) {
+        const b = page.locator(`${SYS} button.qi[data-x="${k}"]`);
+        assert.equal(await b.getAttribute("aria-label"), `About ${t}`);
+        await b.click();
+        await page.locator("#xpl").waitFor();
+        assert.equal(await b.getAttribute("aria-expanded"), "true");
+        assert.equal(await page.textContent("#xpl-t"), t);
+        assert.match(await page.textContent("#xpl-b"), re);
+        await page.keyboard.press("Escape");
+        await page.locator("#xpl").waitFor({ state: "hidden" });
+        assert.equal(await b.getAttribute("aria-expanded"), "false");
+    }
+    // a button of another card replaces the explainer of the card
+    await page.click(`${SYS} button.qi[data-x="slhost"]`);
+    await page.click('button.qi[data-x="keep"]');
+    assert.equal(await page.textContent("#xpl-t"), "Keepalive (s)");
+    assert.equal(await page.getAttribute(`${SYS} button.qi[data-x="slhost"]`, "aria-expanded"), "false");
+});
+
+test("+ server and x of the card Time remove the errors of the other cards, as on main (#191, #312)", async () => {
+    await open();
+    await tab("config");
+    // the validation stops at its first error: one error of the card MQTT
+    await page.fill('[data-p="mqtt.keepalive_s"]', "2");
+    await check();
+    await page.locator('[data-p="mqtt.keepalive_s"] + .ferr').waitFor();
+    await ntpAdd().click();
+    assert.equal(await page.locator("#tab-config .ferr").count(), 0, "+ server: no error stays");
+    assert.equal(await page.locator('#tab-config [aria-invalid="true"]').count(), 0);
+    assert.equal(await page.locator(".card.cc > h2.ch > .ebadge:not(.hidden)").count(), 0);
+    await page.fill('[data-p="ntp.servers.2"]', "10.0.0.1");
+    await check();
+    await page.locator('[data-p="mqtt.keepalive_s"] + .ferr').waitFor();
+    await page.click(`${NTP} button[aria-label="Remove the server 3"]`);
+    assert.equal(await page.locator("#tab-config .ferr").count(), 0, "x: no error stays");
+    assert.equal(await page.inputValue('[data-p="mqtt.keepalive_s"]'), "2", "the typed value stays");
+    assert.equal(await page.textContent('.card.cc[data-cc="mqtt"] > h2.ch > .ebadge'), "");
+    // x of the row with the error: its error goes too
+    await page.fill('[data-p="mqtt.keepalive_s"]', "30");
+    await ntpAdd().click();
+    await check();
+    await page.locator('[data-p="ntp.servers.2"] + .ferr').waitFor();
+    await page.click(`${NTP} button[aria-label="Remove the server 3"]`);
+    assert.equal(await page.locator("#tab-config .ferr").count(), 0, "x of the row removes its error");
+});
+
+// #312: two more tests of the card Time. The trials of a framework (Preact and Svelte) ran the same
+// tests; they pass on the page before #312
+test("the card Time: add, remove, the default server, the IPv4 form and the errors (#312)", async () => {
+    const rows = () => page.evaluate(() => [...document.querySelectorAll('#f-ntp [data-p^="ntp.servers."]')]
+        .map((e) => [e.dataset.p, e.value, e.placeholder, e.getAttribute("aria-label")]));
+    const btn = (name) => page.getByRole("button", { name, exact: true });
+    await open();
+    await tab("config");
+    assert.deepEqual(await rows(), [["ntp.servers.0", "pool.ntp.org", "", "SNTP server 1"],
+                                    ["ntp.servers.1", "192.168.1.1", "", "SNTP server 2"]]);
+    assert.equal(await page.getAttribute('[data-p="ntp.servers.0"]', "maxlength"), "127");
+    assert.equal(await page.getAttribute('#f-ntp [role="group"]', "aria-labelledby"), "l-ntp");
+    assert.equal(await page.textContent("#l-ntp"), "SNTP servers");
+    assert.equal(await btn("Remove the server 1").isEnabled(), true);
+    assert.equal(await page.isVisible("#f-ntp .ladd .hint"), false);
+    // + server: an empty row with the focus; at 3 servers, + server is off and the hint shows
+    await btn("+ server").click();
+    await page.locator('[data-p="ntp.servers.2"]').waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.p), "ntp.servers.2");
+    assert.equal(await btn("+ server").isEnabled(), false);
+    assert.equal(await page.textContent("#f-ntp .ladd .hint"), "3 servers at most.");
+    // the IPv4 form of #226 when the field loses the focus
+    await page.fill('[data-p="ntp.servers.2"]', " 010.000.000.001 ");
+    await page.locator('[data-p="ntp.servers.0"]').focus();
+    assert.equal(await page.inputValue('[data-p="ntp.servers.2"]'), "10.0.0.1");
+    // x removes its row; the values of the other rows stay
+    await btn("Remove the server 1").click();
+    await page.locator('[data-p="ntp.servers.2"]').waitFor({ state: "detached" });
+    assert.deepEqual((await rows()).map((r) => r[1]), ["192.168.1.1", "10.0.0.1"]);
+    assert.equal(await btn("+ server").isEnabled(), true);
+    // the summary of the closed card
+    await page.click('.card.cc[data-cc="ntp"] > h2.ch > button.coll');
+    await waitText('.card.cc[data-cc="ntp"] > h2.ch > .tsum', /^192\.168\.1\.1, 10\.0\.0\.1$/);
+    await page.click('.card.cc[data-cc="ntp"] > h2.ch > button.coll');
+    await tab("json");
+    assert.deepEqual((await rawJson()).ntp.servers, ["192.168.1.1", "10.0.0.1"]);
+    // an empty row is an error at its field (#191)
+    await tab("config");
+    await btn("+ server").click();
+    await page.locator('[data-p="ntp.servers.2"]').waitFor();
+    await check();
+    await page.locator('[data-p="ntp.servers.2"] + .ferr').waitFor();
+    assert.equal(await page.getAttribute('[data-p="ntp.servers.2"]', "aria-invalid"), "true");
+    assert.equal(await page.textContent('.card.cc[data-cc="ntp"] > h2.ch > .ebadge'), "1 error");
+    // x removes a row down to one row: the x of the last row is off
+    for (const n of [3, 2]) {
+        await btn(`Remove the server ${n}`).click();
+        await page.locator(`[data-p="ntp.servers.${n - 1}"]`).waitFor({ state: "detached" });
+    }
+    assert.deepEqual(await rows(), [["ntp.servers.0", "192.168.1.1", "", "SNTP server 1"]]);
+    assert.equal(await btn("Remove the server 1").isEnabled(), false);
+    await tab("json");
+    assert.deepEqual((await rawJson()).ntp.servers, ["192.168.1.1"]);
+});
+
+test("the card Time without ntp.servers: no change, and + server starts from the default (#312)", async () => {
+    await open();
+    await editJson((j) => { delete j.ntp; });
+    await page.locator('[data-p="ntp.servers.0"][placeholder="pool.ntp.org (default)"]').waitFor();
+    await tab("json");
+    assert.equal("ntp" in (await rawJson()), false, "a view of the form adds no key");
+    await tab("config");
+    await page.getByRole("button", { name: "+ server", exact: true }).click();
+    await page.locator('[data-p="ntp.servers.1"]').waitFor();
+    assert.equal(await page.inputValue('[data-p="ntp.servers.0"]'), "pool.ntp.org");
+    await tab("json");
+    assert.deepEqual((await rawJson()).ntp.servers, ["pool.ntp.org", ""]);
+    // an error of the list shows at the list (#191)
+    await validateWith((j) => { j.ntp.servers = ["a", "b", "c", "d"]; });
+    await page.locator('[data-perr="ntp.servers"] + .ferr').waitFor();
+});
+
+// #312: more tests of the card Remote syslog and of + and x of the card Time, shared by the two
+// trials of a framework. The same tests pass on the page before #312
+test("the card Remote syslog: values, labels, limits, explainers and changes (#312)", async () => {
+    await open();
+    await tab("config");
+    const attrs = (p) => page.evaluate((q) => {
+        const e = document.querySelector(`#f-syslog [data-p="${q}"]`);
+        return [e.value, e.getAttribute("placeholder"), e.getAttribute("maxlength"), document.querySelector(`label[for="${e.id}"]`).textContent];
+    }, p);
+    assert.deepEqual(await attrs("syslog.host"), ["192.168.1.20", "empty = off", "127", "Host"]);
+    assert.deepEqual(await attrs("syslog.port"), ["514", "514", null, "Port (UDP)"]);
+    assert.deepEqual(await attrs("syslog.level"), ["warning", null, null, "Level"]);
+    assert.deepEqual(await page.$$eval('#f-syslog [data-p="syslog.level"] option', (os) => os.map((o) => o.textContent)),
+                     ["error", "warning", "info (default)", "debug"]);
+    assert.deepEqual(await page.$$eval("#f-syslog button.qi", (bs) => bs.map((b) => [b.dataset.x, b.getAttribute("aria-label")])),
+                     [["slhost", "About Host"], ["sllvl", "About Level"]]);
+    // the explainer of a field of the card (#190)
+    const q = page.locator('#f-syslog button.qi[data-x="sllvl"]');
+    await q.click();
+    await page.locator("#xpl").waitFor();
+    assert.equal(await page.textContent("#xpl-t"), "Level");
+    assert.match(await page.textContent("#xpl-b"), /minimum severity/);
+    assert.equal(await q.getAttribute("aria-expanded"), "true");
+    await page.keyboard.press("Escape");
+    await page.locator("#xpl").waitFor({ state: "hidden" });
+    // the IPv4 form of #226; an empty port removes the key; a select writes its value
+    await page.fill('[data-p="syslog.host"]', " 010.000.000.001 ");
+    await page.locator('[data-p="syslog.port"]').focus();
+    assert.equal(await page.inputValue('[data-p="syslog.host"]'), "10.0.0.1");
+    await page.fill('[data-p="syslog.port"]', "");
+    await page.selectOption('[data-p="syslog.level"]', "debug");
+    await waitText("#b-chg", /3 changes/);
+    await page.click('.card.cc[data-cc="syslog"] > h2.ch > button.coll');
+    await waitText('.card.cc[data-cc="syslog"] > h2.ch > .tsum', /^10\.0\.0\.1:514 · debug$/);
+    await page.click('.card.cc[data-cc="syslog"] > h2.ch > button.coll');
+    await tab("json");
+    assert.deepEqual((await rawJson()).syslog, { host: "10.0.0.1", level: "debug" });
+    // the JSON tab gives the values to the form
+    await page.fill("#raw", JSON.stringify({ ...(await rawJson()), syslog: { host: "log.local", port: 1514 } }, null, 2));
+    await tab("config");
+    assert.deepEqual(await page.evaluate(() => ["host", "port", "level"].map((k) => document.querySelector(`[data-p="syslog.${k}"]`).value)),
+                     ["log.local", "1514", "info"]);
+});
+
+test("the card Remote syslog: the errors at the fields, and a view without the key adds nothing (#312)", async () => {
+    await open();
+    await tab("config");
+    await page.fill('[data-p="syslog.port"]', "0");
+    await check();
+    const e = page.locator('[data-p="syslog.port"] + .ferr');
+    await e.waitFor();
+    assert.match(await e.textContent(), /^[A-Z]/);
+    assert.equal(await page.getAttribute('[data-p="syslog.port"]', "aria-invalid"), "true");
+    assert.equal(await page.textContent('.card.cc[data-cc="syslog"] > h2.ch > .ebadge'), "1 error");
+    assert.match(await page.textContent("#msg"), /^1 error: Remote syslog · Port \(UDP\) · /);
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.p), "syslog.port");
+    await page.fill('[data-p="syslog.port"]', "515");
+    assert.equal(await check(), true);
+    assert.equal(await page.locator(".ferr").count(), 0);
+    assert.equal(await page.getAttribute('[data-p="syslog.port"]', "aria-invalid"), null);
+    // a value that the parser refuses: "(invalid value)" stays until a selection (q8 of #310), and
+    // its error shows at the select
+    await validateWith((j) => { j.syslog.level = "verbose"; });
+    await page.locator('[data-p="syslog.level"] + .ferr').waitFor();
+    assert.equal(await page.$eval('[data-p="syslog.level"]', (s) => s.selectedOptions[0].textContent), "(invalid value)");
+    // without the key: the defaults show, and a view adds no key
+    await editJson((j) => { delete j.syslog; });
+    assert.deepEqual(await page.evaluate(() => ["host", "port", "level"].map((k) => document.querySelector(`[data-p="syslog.${k}"]`).value)),
+                     ["", "", "info"]);
+    await page.selectOption('[data-p="syslog.level"]', "info");
+    await tab("json");
+    assert.equal("syslog" in (await rawJson()), false, "a view and the default selection add no key");
+});
+
+/* Issue #312, third step: the cases of the two reviews of the trials. The tests pass on main (1082f87). */
+/** Open the page on the full configuration without the key @p key, and go to the Configuration tab. */
+async function openWithout(key) {
+    const doc = JSON.parse(readFileSync(FULL_CONFIG, "utf8"));
+    delete doc[key];
+    await open({ config: JSON.stringify(doc) });
+    await tab("config");
+}
+
+test("a typed and then cleared field of Remote syslog adds no key, also in the saved document (#312)", async () => {
+    await openWithout("syslog");
+    await page.fill('[data-p="syslog.host"]', "x");
+    await page.fill('[data-p="syslog.host"]', "");
+    await page.fill('[data-p="syslog.port"]', "5");
+    await page.fill('[data-p="syslog.port"]', "");
+    await page.selectOption('[data-p="syslog.level"]', "debug");
+    await page.selectOption('[data-p="syslog.level"]', "info");
+    await noChanges();
+    await tab("json");
+    assert.equal("syslog" in (await rawJson()), false, "no syslog key, also no empty object");
+    await tab("config");
+    await page.fill('[data-p="mqtt.keepalive_s"]', "47");
+    await waitText("#b-chg", /^1 change, not saved$/);
+    await save();
+    await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
+    for (const r of mock.requests.filter((q) => q.method === "PUT")) {
+        assert.equal("syslog" in JSON.parse(r.body), false, `no syslog key in ${r.path}`);
+    }
+});
+
+test("a typed and then cleared default row of the card Time adds no key (#312)", async () => {
+    await openWithout("ntp");
+    await page.fill('[data-p="ntp.servers.0"]', "x");
+    await page.fill('[data-p="ntp.servers.0"]', "");
+    assert.equal(await page.getAttribute('[data-p="ntp.servers.0"]', "placeholder"), "pool.ntp.org (default)");
+    await noChanges();
+    await tab("json");
+    assert.equal("ntp" in (await rawJson()), false, "no ntp key, also no empty object");
+});
+
+test("after + server the key of the card Time stays, also when the rows are cleared again (#312)", async () => {
+    await openWithout("ntp");
+    await ntpAdd().click();
+    await page.click(`${NTP} button[aria-label="Remove the server 2"]`);
+    await page.fill('[data-p="ntp.servers.0"]', "");
+    await tab("json");
+    assert.deepEqual((await rawJson()).ntp, { servers: [""] }, "+ server made the key");
+    await tab("config");
+    await check();
+    const e = page.locator('[data-p="ntp.servers.0"] + .ferr');
+    await e.waitFor();
+    assert.equal(await e.textContent(), "Cannot be empty");
+});
+
+test("an error of a list at a static container stays after + server and x of the card Time (#191, #312)", async () => {
+    await open();
+    await editJson((j) => {
+        j.device_types = Array.from({ length: 17 }, (_, i) => ({ name: `T${i}`, tags: [{ name: "v", area: "holding", address: 0, type: "uint16" }] }));
+    });
+    await check();
+    const e = page.locator("#f-dt + .ferr");
+    await e.waitFor();
+    assert.match(await e.textContent(), /17 device types/);
+    await ntpAdd().click();
+    assert.equal(await page.locator("#f-dt + .ferr").count(), 1, "+ server: the error stays at the list");
+    assert.match(await page.textContent("#msg"), /^1 error: /, "the bar still counts it");
+    await page.click(`${NTP} button[aria-label="Remove the server 3"]`);
+    assert.equal(await page.locator("#f-dt + .ferr").count(), 1, "x: the error stays at the list");
+});
+
+test("a typed number shows the value of the document after the JSON tab and after Discard (#312)", async () => {
+    await open();
+    await tab("config");
+    await page.fill('[data-p="syslog.port"]', "0514");
+    await tab("json");
+    assert.equal((await rawJson()).syslog.port, 514);
+    await tab("config");
+    assert.equal(await page.inputValue('[data-p="syslog.port"]'), "514", "the JSON tab and back");
+    await page.fill('[data-p="syslog.port"]', "01515");
+    await waitText("#b-chg", /^1 change, not saved$/);
+    await page.click("#b-disc");
+    await (await dialog("Discard the 1 change?")).click();
+    await noChanges();
+    assert.equal(await page.inputValue('[data-p="syslog.port"]'), "514", "Discard");
+});
+
+test("the option (invalid value) stays until the form draws again, and a selection of it gives the value back (#167, #312)", async () => {
+    await open();
+    await editJson((j) => { j.syslog.level = "verbose"; });
+    const lvl = '[data-p="syslog.level"]';
+    await page.selectOption(lvl, "debug");
+    await tab("json");
+    assert.equal((await rawJson()).syslog.level, "debug");
+    await tab("config");
+    // the JSON tab drew the form again from "debug": select "verbose" back through the JSON tab
+    await editJson((j) => { j.syslog.level = "verbose"; });
+    await page.selectOption(lvl, "info");
+    assert.equal(await page.$eval(lvl, (e) => [...e.options].some((o) => o.textContent === "(invalid value)")), true,
+        "the option stays after the selection");
+    await page.selectOption(lvl, { label: "(invalid value)" });
+    await tab("json");
+    assert.equal((await rawJson()).syslog.level, "verbose", "the stored value comes back");
+});
+
+test("two warnings of one field of Remote syslog show at the field (#191, #290, #312)", async () => {
+    await open();
+    await tab("config");
+    await page.route((u) => u.pathname === "/api/config" && u.search === "?dry_run=1", (r) => r.fulfill({
+        status: 200, contentType: "application/json",
+        body: JSON.stringify({ ok: true, saved: false, warnings: [{ path: "syslog.host", message: "syslog.host: first warning" },
+            { path: "syslog.host", message: "syslog.host: second warning" }], warning_count: 2 }),
+    }));
+    await page.fill('[data-p="syslog.host"]', "logs.example.com");
+    assert.equal(await check(), true);
+    const w = page.locator(`${SYS} .fwarn`);
+    await w.first().waitFor();
+    assert.deepEqual((await w.allTextContents()).sort(), ["First warning", "Second warning"]);
+    const d = await page.getAttribute('[data-p="syslog.host"]', "aria-describedby");
+    assert.ok(d && (await page.locator(`${SYS} .fwarn[id="${d}"]`).count()) === 1, "aria-describedby names a warning");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("readForms() keeps the rules of main for a card that did not move (#310, #312)", async () => {
+    await openWithout("ntp");
+    await editJson((j) => {
+        j.mqtt.port = "1883";                 // a number as a text: the form gives the number
+        delete j.mqtt.protocol;               // an absent sel stays absent (its default)
+        delete j.network.mdns;                // an absent bool stays absent (its default)
+        j.mqtt.keepalive_s = 30;
+    });
+    await page.fill('[data-p="mqtt.keepalive_s"]', "");   // an empty int removes its key
+    await page.fill('[data-p="mqtt.client_id"]', "x");
+    await page.fill('[data-p="mqtt.client_id"]', "gw-old");
+    await tab("json");
+    const j = await rawJson();
+    assert.equal(j.mqtt.port, 1883);
+    assert.equal("protocol" in j.mqtt, false);
+    assert.equal("mdns" in j.network, false);
+    assert.equal("keepalive_s" in j.mqtt, false);
+    assert.equal(j.mqtt.client_id, "gw-old");
+});
+
+/* Issue #312: the tests of the coverage review of the moved code (decision of the product owner,
+ * 2026-12-03). They pass on main (1082f87), except the test of decision A1 (see its comment). */
+const XPL = "#xpl", LVL = '#f-syslog button.qi[data-x="sllvl"]';
+const xplOpen = () => page.evaluate(() => !document.getElementById("xpl").classList.contains("hidden"));
+
+test("the explainer opens below its (?) button and follows it at a scroll (#190, #312)", async () => {
+    await open();
+    await tab("config");
+    const b = page.locator(LVL);
+    await b.scrollIntoViewIfNeeded();
+    await b.click();
+    await page.locator(XPL).waitFor();
+    assert.equal(await page.getAttribute(XPL, "role"), "tooltip");
+    assert.match(await page.getAttribute(XPL, "style"), /left: .*top: /);
+    const gap = async () => {
+        const r = await b.boundingBox(), x = await page.locator(XPL).boundingBox();
+        return [Math.round(x.y - (r.y + r.height)), Math.round(x.x - Math.max(8, r.x - 8))];
+    };
+    const [below, left] = await gap();
+    assert.ok(Math.abs(below - 6) <= 1, `6 px below the button (${below})`);
+    assert.ok(Math.abs(left) <= 1, `left at the button - 8 px (${left})`);
+    const y0 = (await b.boundingBox()).y;
+    await page.mouse.wheel(0, 100);
+    await page.waitForFunction((y) => { const e = document.querySelector('#f-syslog button.qi[data-x="sllvl"]'); return Math.abs(e.getBoundingClientRect().y - y) > 50; }, y0);
+    await page.waitForFunction(() => {
+        const b = document.querySelector('#f-syslog button.qi[data-x="sllvl"]').getBoundingClientRect(), x = document.getElementById("xpl").getBoundingClientRect();
+        return Math.abs(x.y - (b.y + b.height) - 6) <= 1;
+    });
+});
+
+test("at a phone width the explainer is a sheet; Close and Esc give the focus back to the (?) button (#190, #312)", async () => {
+    await open();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await tab("config");
+    const b = page.locator(LVL);
+    await b.scrollIntoViewIfNeeded();
+    await b.focus();
+    await b.hover();
+    await page.waitForTimeout(200);
+    assert.equal(await xplOpen(), false, "focus and hover do not open the sheet");
+    await b.click();
+    await page.locator(XPL).waitFor();
+    assert.deepEqual(await page.evaluate(() => {
+        const x = document.getElementById("xpl");
+        return [x.className, x.getAttribute("role"), x.getAttribute("aria-modal"), x.getAttribute("aria-labelledby"), x.getAttribute("style"),
+            document.querySelector(".scrim").classList.contains("hidden"), document.activeElement.getAttribute("aria-label")];
+    }), ["xpl sheet", "dialog", "true", "xpl-t", null, false, "Close"]);
+    await page.click("#xpl .x");
+    await page.locator(XPL).waitFor({ state: "hidden" });
+    assert.deepEqual(await page.evaluate(() => [document.querySelector(".scrim").classList.contains("hidden"), document.activeElement.dataset.x,
+        document.activeElement.getAttribute("aria-expanded")]), [true, "sllvl", "false"], "Close: the focus goes back to the (?) button");
+    await page.waitForTimeout(200);
+    assert.equal(await xplOpen(), false, "the focus back does not open it again");
+    await b.click();
+    await page.locator(XPL).waitFor();
+    await page.keyboard.press("Escape");
+    await page.locator(XPL).waitFor({ state: "hidden" });
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.x), "sllvl", "Esc: the focus goes back to the (?) button");
+    // a desktop explainer becomes the sheet at a phone width
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.click('#f-syslog button.qi[data-x="slhost"]');
+    await page.locator(XPL).waitFor();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForFunction(() => document.getElementById("xpl").classList.contains("sheet"));
+    assert.equal(await page.evaluate(() => document.querySelector(".scrim").classList.contains("hidden")), false);
+});
+
+test("a click pins the explainer; the pointer on it keeps it open; a second click closes it (#190, #312)", async () => {
+    await open();
+    await tab("config");
+    const b = page.locator(LVL);
+    await b.hover();
+    await page.locator(XPL).waitFor();
+    const x = await page.locator(XPL).boundingBox();
+    await page.mouse.move(x.x + 20, x.y + 20, { steps: 5 });
+    await page.waitForTimeout(400);
+    assert.equal(await xplOpen(), true, "the pointer on the popup keeps it open");
+    await b.click();
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(400);
+    assert.equal(await xplOpen(), true, "a pinned popup stays when the pointer leaves");
+    await b.click();
+    await page.locator(XPL).waitFor({ state: "hidden" });
+    // the keyboard: the focus opens it and names it, Tab away closes it
+    await page.focus('[data-p="syslog.host"]');
+    await page.keyboard.press("Shift+Tab");
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.x), "slhost");
+    await page.locator(XPL).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-describedby")), "xpl");
+    await page.keyboard.press("Tab");
+    await page.locator(XPL).waitFor({ state: "hidden" });
+});
+
+test("the explainer of a (?) button of the Status tab stays open when the poll draws the button again (#190, #312)", async () => {
+    await open();
+    const b = page.locator("#st-mb button.qi[data-k]").first();
+    await b.waitFor();
+    const old = await b.elementHandle();
+    await b.click();
+    await page.locator(XPL).waitFor();
+    await page.waitForFunction((o) => !o.isConnected, old, { timeout: 10000 });
+    assert.deepEqual(await page.evaluate(() => {
+        const n = document.querySelector("#st-mb button.qi[data-k]");
+        return [n.getAttribute("aria-expanded"), n.classList.contains("on"), !document.getElementById("xpl").classList.contains("hidden")];
+    }), ["true", true, true]);
+    await page.keyboard.press("Escape");
+    await page.locator(XPL).waitFor({ state: "hidden" });
+    assert.equal(await page.getAttribute("#st-mb button.qi[data-k]", "aria-expanded"), "false");
+});
+
+test("an error sent from the JSON tab links to its field in a moved card (#191, #312)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-close");
+    await tab("json");
+    const j = await rawJson();
+    j.syslog.port = 70000;
+    await page.fill("#raw", JSON.stringify(j, null, 2));
+    await check();
+    await page.locator("#msg").getByText(/^1 error: Remote syslog · Port \(UDP\): Value 70000 out of range .* · Show in the form$/).waitFor();
+    await page.locator("#msg a").getByText("Show in the form").click();
+    await page.locator('[data-p="syslog.port"] + .ferr').waitFor();
+    assert.equal(await page.isVisible('[data-p="syslog.port"]'), true, "the card opens");
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.p), "syslog.port");
+    assert.equal(await page.getAttribute('[data-p="syslog.port"]', "aria-invalid"), "true");
+    assert.equal(await page.textContent(`${SYS} > h2.ch > .ebadge`), "1 error");
+});
+
+test("an error in the closed card Time opens the card; the error of the list has its attributes and the focus (#191, #312)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-close");
+    await editJson((j) => { j.ntp.servers = ["a", ""]; });
+    await check();
+    const e = page.locator('[data-p="ntp.servers.1"] + .ferr');
+    await e.waitFor();
+    assert.equal(await page.isVisible('[data-p="ntp.servers.1"]'), true, "the card opens");
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.p), "ntp.servers.1");
+    assert.equal(await page.getAttribute('[data-p="ntp.servers.1"]', "aria-describedby"), await e.getAttribute("id"));
+    assert.match(await page.textContent("#msg"), /^1 error: Time · SNTP server 2 · /);
+    await validateWith((j) => { j.ntp.servers = ["a", "b", "c", "d"]; });
+    await page.locator('[data-perr="ntp.servers"] + .ferr').waitFor();
+    assert.deepEqual(await page.evaluate(() => {
+        const l = document.querySelector('[data-perr="ntp.servers"]');
+        return [l.classList.contains("err"), l.getAttribute("aria-invalid"), l.getAttribute("aria-describedby") === l.nextElementSibling.id, document.activeElement === l];
+    }), [true, "true", true, true]);
+});
+
+test("the notes of one field: the last one first, a warning has no aria-invalid (#191, #312)", async () => {
+    await open();
+    await tab("config");
+    await page.route((u) => u.pathname === "/api/config" && u.search === "?dry_run=1", (r) => r.fulfill({
+        status: 200, contentType: "application/json",
+        body: JSON.stringify({ ok: true, saved: false, warnings: [{ path: "syslog.host", message: "syslog.host: first warning" },
+            { path: "syslog.host", message: "syslog.host: second warning" }], warning_count: 2 }),
+    }));
+    await page.fill('[data-p="syslog.host"]', "logs.example.com");
+    await page.click("#b-save");
+    await page.locator("#dlg[open]").waitFor();
+    assert.deepEqual(await page.evaluate(() => {
+        const e = document.querySelector('[data-p="syslog.host"]'), n = [];
+        for (let x = e.nextElementSibling; x && x.classList.contains("fwarn"); x = x.nextElementSibling) n.push([x.textContent, x.id]);
+        return { texts: n.map((x) => x[0]), first: e.getAttribute("aria-describedby") === n[0][1], wrn: e.classList.contains("wrn"), inv: e.getAttribute("aria-invalid") };
+    }), { texts: ["Second warning", "First warning"], first: true, wrn: true, inv: null });
+    await page.click("#dlg-no");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("the explainer formats its text: paragraphs, the last line in grey, code (#190, #312)", async () => {
+    await open();
+    await tab("config");
+    await page.click(LVL);
+    await page.locator(XPL).waitFor();
+    assert.deepEqual(await page.$$eval("#xpl-b > p", (ps) => ps.map((p) => p.className)), ["", "mut"]);
+    await page.click('button.qi[data-x="host"]');
+    assert.ok(await page.locator("#xpl-b code").count() > 0, "a text with backticks has code");
+});
+
+// Decision A1 of the product owner (2026-12-03): a moved component does not convert a stored value
+// of a wrong type when the form only shows it; the validation marks it at its field. This test does
+// NOT pass on main (1082f87): there readForms() converts the values ("514" -> 514, 5 -> "5") and the
+// bar counts 3 changes without an edit. The old cards keep that conversion until they move.
+test("a moved card keeps a stored value of a wrong type when the form only shows it (A1, #312)", async () => {
+    const doc = JSON.parse(readFileSync(FULL_CONFIG, "utf8"));
+    doc.syslog.port = "514";
+    doc.syslog.host = 5;
+    doc.ntp.servers = [5, "x"];
+    await open({ config: JSON.stringify(doc) });
+    await tab("config");
+    await noChanges();
+    await tab("json");
+    const j = await rawJson();
+    assert.deepEqual([j.syslog.port, j.syslog.host, j.ntp.servers], ["514", 5, [5, "x"]], "the stored values stay");
+    await tab("config");
+    // a change of another card shows the bar; the check then marks the first wrong value at its field
+    await page.fill('[data-p="mqtt.keepalive_s"]', "31");
+    await check();
+    await page.locator('[data-p="ntp.servers.0"] + .ferr').waitFor();
+    assert.match(await page.textContent('[data-p="ntp.servers.0"] + .ferr'), /^Expected a string/);
 });
 
 describe("web UI", { concurrency: JOBS }, () => {

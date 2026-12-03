@@ -8972,16 +8972,17 @@ def built_index_page(elf):
 
 @functools.cache
 def webui_source():
-    """Issue #311: the source of the web UI page, www/index.html and its modules www/js/*.js, as
-    one text. The page that the firmware sends is the minified bundle of these files, thus a check
-    of the text of the code (a function, a label, a header of a request) reads the source. The
+    """Issue #311: the source of the web UI page, www/index.html and its modules www/js/*.js and
+    www/js/*.jsx (#312: the Preact components), as one text. The page that the firmware sends is
+    the minified bundle of these files, thus a check of the text of the code (a function, a label, a header of a request) reads the source. The
     check of GET / (check_index_gzip) makes sure that the firmware sends the bundle of the build,
     and the browser tests (idf/test/web) examine the behavior of that bundle. In a run, the first
     call also makes sure that these files are the inputs of the page of the build under test
     (check_webui_source_is_build): E2E_PREBUILT images can come from another commit."""
     www = HERE.parent.parent / "components" / "gw_web" / "www"
     text = "".join(f.read_text(encoding="utf-8")
-                   for f in [www / "index.html", *sorted((www / "js").glob("*.js"))])
+                   for f in [www / "index.html", *sorted((www / "js").glob("*.js")),
+                             *sorted((www / "js").glob("*.jsx"))])
     if getattr(ARGS, "elf", None):   # a run of the harness, not its self-test
         check_webui_source_is_build()
     return text

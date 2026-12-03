@@ -1,7 +1,7 @@
 // Issue #311: the PEM files of the gateway (#221) and the card Certificates (#205).
 import { $, api, cfg, setCfg, tab } from "./core.js";
 import { esc, set } from "./fields.js";
-import { HELP } from "./help.js";
+import { HELP } from "./helptext.js";
 import { ask, RST } from "./dialog.js";
 import { ccSum, plur } from "./cards.js";
 import { FILES, FINFO, loadFiles, renderTls } from "./network.js";
