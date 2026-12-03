@@ -193,12 +193,12 @@ The restart also sets the Modbus counters to 0, because they are only in RAM. Th
 
 | Start | Rule |
 |---|---|
-| BOOT held for 10 s at the panel, then released | The firmware reads the button only after the boot, and it must see the button released one time. GPIO0 is a strapping pin: a push at power-on starts the download mode of the ROM. At 2 s, the LED changes to white. At 10 s, the gateway gives two beeps as a warning. The erase starts at the release, after two more beeps (#292) |
+| BOOT held for 10 s at the panel, then released | The firmware reads the button only after the boot, and it must see the button released one time. GPIO0 is a strapping pin: a push at power-on starts the download mode of the ROM. At 2 s, the LED changes to white. At 10 s, the gateway gives two beeps as a warning. The erase starts at the release (#292). The release gives no beep (#316) |
 | The web UI: the card **Restart and reset** of the Status tab, with the word `ERASE` | The same reset as BOOT (#203) |
 | `POST /api/factory-reset?confirm=1` | The same reset. Refer to [The REST API](rest-api.md#post-apifactory-reset) |
 | The shell command `factory-reset` | It asks for the word `ERASE` |
 
-- The LED shows white during the reset. The buzzer task stops during a long flash erase, thus the two beeps sound fully before the erase.
+- The LED shows white during the reset. The buzzer task stops during a long flash erase. Thus the gateway waits until the beeps that sound now are complete, then it starts the erase. A reset from a distance gives two beeps before the erase.
 - From a distance, the gateway erases, gives the answer, and restarts 0.5 s later.
 - A commit hook can refuse the reset. Then nothing is erased (`409`).
 - On real flash, the erase of the 1 MiB LittleFS partition takes some seconds (in steps of 64 KB).

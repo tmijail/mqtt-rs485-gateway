@@ -10013,8 +10013,8 @@ def run_factory_reset(args, work):
     # first boot): a 'boot 1' typed before the prompt is lost
     gw.shell("status", [r"^config\s"])
     # short press (3 s): the commissioning access point gesture, no reset. Issue #292: the mark
-    # at 2 s (log, LED and 1 beep) comes while the button is still held, and 1 more beep at the
-    # release (#187: the handler accepted the gesture)
+    # at 2 s (log, LED and 1 beep) comes while the button is still held. Issue #316: the release
+    # gives no beep
     t_short = time.monotonic()
     gw.console("boot 1")
     mark_ap = gw.wait_log(r"button: BOOT held 2 s: release it now for the access point; hold it "
@@ -10031,15 +10031,19 @@ def run_factory_reset(args, work):
     t_up = time.monotonic()
     gw.console("boot 0")
     ap = gw.wait_log(r"button: BOOT pressed \d+ ms: commissioning access point", 3, t_short)
-    beep_up = gw.wait_log(r"buzzer: 1 beep\(s\) \(simulated\)", 3, t_up)
+    # issue #316: the evidence that the handler is done (the last log line of the gesture, after
+    # the access point and the web server) before the check that no beep came
+    ap_done = gw.wait_log(r"main: claim window not opened", 10, t_up)
+    beep_up = gw.find(r"buzzer: \d beep\(s\)", t_up)
     check("Issue #292 (IO-6, NET-5) BOOT held 2 s: the log, the LED 'BOOT held' and 1 beep while "
-          "the button is still down; the release gives the access point and 1 more beep",
+          "the button is still down; the release gives the access point. Issue #316: no beep at "
+          "the release",
           mark_ap and led_ap and beep_held and mark_ap - t_short >= 1.5 and beep_held < t_up
-          and ap and ap >= t_up and beep_up,
+          and ap and ap >= t_up and ap_done and not beep_up,
           f"mark {(mark_ap - t_short) if mark_ap else -1:.1f} s after the push, LED {bool(led_ap)}, "
           f"beep {(beep_held - t_short) if beep_held else -1:.1f} s; release at "
-          f"{t_up - t_short:.1f} s: access point {(ap - t_short) if ap else -1:.1f} s, beep "
-          f"{(beep_up - t_short) if beep_up else -1:.1f} s")
+          f"{t_up - t_short:.1f} s: access point {(ap - t_short) if ap else -1:.1f} s, handler done "
+          f"{bool(ap_done)}, beeps after the release: {beep_up or 'none'}")
     # issue #187: QEMU has no radio: the simulated access point; the web password of the flashed
     # config.json (clear text, moved to NVS at the first boot) gave its PMK, the WPA2 key
     ap_try = gw.wait_log(r"ap: SIMULATED \(QEMU has no radio\) commissioning access point '%s' "
@@ -10077,17 +10081,21 @@ def run_factory_reset(args, work):
     early_death = obs.wait(f"{T}/NDEATH/{node}", 0.2)
     gw.console("boot 0")
     fired = gw.wait_log(r"button: BOOT released after \d+ ms: factory reset", 5, released)
-    conf2 = gw.wait_log(r"buzzer: 2 beep\(s\) \(simulated\)", 5, released)
     erased = gw.wait_log(r"storage: factory reset: erasing LittleFS 'storage' and NVS", 10, released)
+    # issue #316: no beep at the release, up to the erase (the buzzer task logs a request at once)
+    rx_beep = re.compile(r"buzzer: \d beep\(s\)")
+    conf2 = [ln for t, ln in list(gw.lines)
+             if released <= t <= (erased or time.monotonic()) and rx_beep.search(ln)]
     death = obs.wait(f"{T}/NDEATH/{node}", 10, since=released)
     commissioning = gw.wait_log(r"main: commissioning: no configuration since the factory reset", 30,
                                 pressed)
     beep1 = gw.find(r"buzzer: 1 beep\(s\) \(simulated\)", t_short)
+    all_beeps = " | ".join(gw.find(r"buzzer: \d beep", t_short)) or "no beep logged"
     check("IO-6 / CFG-5 buzzer: 1 beep for the access point gesture; issue #292: 2 beeps at 10 s "
-          "while the button is down (a warning), and 2 beeps at the release confirm the factory "
-          "reset before the erase (patterns logged by the QEMU build)",
-          beep1 and warn2 and warn2 < released and conf2 and erased and conf2 <= erased,
-          " | ".join(gw.find(r"buzzer: \d beep", t_short)) or "no beep logged")
+          "while the button is down (a warning); issue #316: no beep at the release, before the "
+          "erase (patterns logged by the QEMU build)",
+          beep1 and warn2 and warn2 < released and erased and not conf2,
+          f"{all_beeps}; after the release: {conf2 or 'none'}")
     check("CFG-5 BOOT held 10 s, then released -> factory reset (LED and log at 2 s, at 10 s). "
           "Issue #292: nothing is erased while the button stays down after 10 s; the release "
           "starts the reset: orderly NDEATH, restart into commissioning; a 3 s press is the "

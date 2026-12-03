@@ -350,10 +350,14 @@ static esp_err_t start_ap(uint32_t max_s, uint32_t open_s)
 
 /* CFG-5 / NET-5: BOOT gestures, in every mode. Issue #292: the marks at 2 s and at 10 s come
  * while the button is held; the action comes at the release. The factory reset is accepted at any
- * time (gw_bootbtn gives its 2 beeps at 10 s); the access point only after the boot (#187). */
+ * time (gw_bootbtn gives its 2 beeps at 10 s); the access point only after the boot (#187).
+ * Issue #316: the beeps come only at the marks, never at the release. Thus the release does what
+ * the mark at 2 s told: the access point only when the mark gave its beep. */
 static void on_button(gw_btn_event_t ev)
 {
+    static bool ap_marked;   /* the mark at 2 s of this press gave its beep (boot_button task) */
     if (ev == GW_BTN_MARK_AP) {
+        ap_marked = s_ready;
         if (!s_ready) {
             /* issue #187: no beep, so the operator knows that a release now does nothing */
             ESP_LOGW(TAG, "BOOT held 2 s, no beep: still starting, a release now does nothing");
@@ -371,13 +375,14 @@ static void on_button(gw_btn_event_t ev)
             restart_soon();
         }
     } else if (ev == GW_BTN_COMMISSIONING) {
-        if (!s_ready) {
-            /* issue #187: no beep, so the operator knows that the gesture did nothing */
-            ESP_LOGW(TAG, "BOOT gesture ignored: still starting (no beep); push BOOT again "
-                          "when the boot is complete");
+        if (!ap_marked) {
+            /* issue #187: the mark at 2 s gave no beep, so the operator knows that the gesture
+             * did nothing */
+            ESP_LOGW(TAG, "BOOT gesture ignored: still starting at 2 s (no beep); push BOOT "
+                          "again when the boot is complete");
             return;
         }
-        gw_buzzer_beep(1);   /* IO-6: the gesture is accepted */
+        /* issue #316: no beep at the release; the 1 beep at 2 s told that it will be accepted */
         ESP_LOGW(TAG, "commissioning access point requested with BOOT");
         /* NET-5: the web UI over the access point, also when web.enabled is false */
         start_web(s_mode, s_cfg, s_source);

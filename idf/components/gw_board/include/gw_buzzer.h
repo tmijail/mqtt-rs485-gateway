@@ -1,5 +1,5 @@
 /* Buzzer on GPIO46 (IO-6): alarm patterns from the status flags (gw_status) and beeps on
- * request (factory reset confirmation, access point gesture). Patterns in gw_buzz.h.
+ * request (factory reset confirmation, the marks of the BOOT button). Patterns in gw_buzz.h.
  * GPIO46 is a strapping pin (must be low at reset): it is only configured here, from
  * app_main, never before. A passive buzzer (gw_bsp) gets a LEDC tone, an active one a level. */
 #pragma once
@@ -37,6 +37,11 @@ void gw_buzzer_wake(void);
  *  of an identify that runs: #207, the beeps wait for its end): for a confirmation that precedes
  *  a long flash operation (CFG-5 factory reset). */
 void gw_buzzer_beep_wait(uint8_t beeps);
+
+/** Issue #316: wait until the beeps requested before this call are over, with no new beep (at
+ *  most about GW_BUZZ_MAX_BEEPS x 300 ms, plus the rest of an identify): before a long flash
+ *  operation, so that a tone does not stay on during it (the BOOT factory reset). */
+void gw_buzzer_wait(void);
 
 #ifdef __cplusplus
 }
