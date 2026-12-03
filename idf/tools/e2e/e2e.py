@@ -3135,10 +3135,7 @@ def check_card_web(gw, since, psram, auth):
     st_p, _, page = http("GET", "/", auth=auth)
     src = webui_source()
     ui = all(x in src for x in ("<h2>microSD card</h2>", ">Format the card<",
-                                '"/api/card/format?confirm=1"', '"FORMAT"'))
-    # #311: the same text in the page that the firmware sends (the bundle has other quotes)
-    ui = ui and all(x.encode() in page for x in ("<h2>microSD card</h2>", ">Format the card<",
-                                                 "/api/card/format?confirm=1", "FORMAT"))
+                                '"/api/card/format?confirm=1"', '"FORMAT"')) and served_is_build(page)
     requested = gw.find(r"card format requested", since)
     check("Issue #139 POST /api/card/format: the same Basic auth and CSRF checks as every write "
           "(401, 403 before the password, 400 without ?confirm=1); in QEMU the clear refusal "
@@ -4277,8 +4274,6 @@ def check_csrf(gw, since):
              "image upload": page.count('x.setRequestHeader("X-Requested-With","gateway")')}
     ui_sends = page.count('"X-Requested-With":"gateway"') + \
         page.count('setRequestHeader("X-Requested-With","gateway")')
-    # #311: the page that the firmware sends (the bundle) names the header for the same writes
-    served_sends = served.count(b"X-Requested-With")
     up = gw.wait_log(r"restart requested through the REST API", 0.5, since) is None
     check("Issue #100 CSRF: writes without X-Requested-With or from another origin (Origin, "
           "Referer, 'null', http) -> 403 before the password check (also with a wrong password: "
@@ -4292,12 +4287,12 @@ def check_csrf(gw, since):
           "Referer) are accepted, the page sends the header on every write (API helper, image "
           "upload and PEM file upload, #221), and a script with the header and no Origin is accepted",
           st_ui == 200 and (as_json(b_ui) or {}).get("saved") is False and st_ref == 200
-          and st_cli == 200 and st_page == 200 and ui_sends == 3 and served_sends == ui_sends
+          and st_cli == 200 and st_page == 200 and ui_sends == 3 and served_is_build(served)
           and all(n == 1 for n in sends.values()),
           f"UI PUT dry run {st_ui} {b_ui[:60]!r}; Referer only {st_ref} {b_ref[:60]!r}; no Origin "
           f"{st_cli} {b_cli[:60]!r}; page "
-          f"{st_page} with the header in {ui_sends} request(s) {sends}, {served_sends} in the "
-          f"served page")
+          f"{st_page} with the header in {ui_sends} request(s) {sends}; served page = page of the "
+          f"build: {served_is_build(served)}")
 
 
 # ---------------------------------------------------------------- scenario
@@ -7513,8 +7508,7 @@ def run_no_psram(args, work, slave):
           and "PSRAM not detected" in status.get("fault", "")
           and status.get("config", {}).get("ok") is False
           and st_rb == 409 and "hardware fault" in e_rb
-          and page[0] == 200 and 's.mode==="fault"' in webui_source()
-          and re.search(rb"""mode===["'`]fault["'`]""", page[2]) is not None
+          and page[0] == 200 and 's.mode==="fault"' in webui_source() and served_is_build(page[2])
           and all(h.values()) and not started and not births and polled == 0 and not bad,
           f"log {'yes' if fault else 'no'}, halted {'yes' if halted else 'no'}, LED "
           f"{'yes' if led else 'no'}; password {'read' if pw else 'not found'}; /api/status {st} "
@@ -8963,6 +8957,7 @@ def check_local_writes_off():
           f"FC02 {di!r}; FC05 {wr!r}; FC15 {mw!r}")
 
 
+@functools.cache
 def built_index_page(elf):
     """Issue #309: the web page of the build of @elf: its index.html.gz (in the build folder, or
     next to the ELF in an E2E_STAGE folder), decompressed. The images can come from another
@@ -8985,6 +8980,15 @@ def webui_source():
     www = HERE.parent.parent / "components" / "gw_web" / "www"
     return "".join(f.read_text(encoding="utf-8")
                    for f in [www / "index.html", *sorted((www / "js").glob("*.js"))])
+
+
+def served_is_build(page):
+    """Issue #311: the page "/" that the firmware sent (@page, decompressed) is the page of the
+    build under test, byte for byte. The checks of the text of the code read webui_source(); this
+    ties that text to the page that the firmware sends (build_page.mjs and check_page.py tie the
+    page to the sources). False when the build has no index.html.gz."""
+    built = built_index_page(ARGS.elf)
+    return built is not None and page == built
 
 
 def check_index_gzip(st, hdr, page, source):

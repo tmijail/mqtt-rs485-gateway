@@ -284,19 +284,19 @@ if [ -n "${E2E_DOWNGRADE_REF:-}" ] && [ -z "$STAGE" ]; then
         [ "$SECURE" != 1 ] || cp "$KEY" "$DDIR/idf/build-qemu/e2e_signing_key.pem"
         # issue #311: GW_WEB_PAGE is the page of the sources under test, not of the ref: the build
         # of the ref makes its own page (Node.js), takes its build-webui/index.html, or has the
-        # page in its tree (before #311)
-        if [ -f "$DDIR/idf/tools/web/build_page.mjs" ] && ! command -v node >/dev/null \
-                && [ ! -f "$DDIR/build-webui/index.html" ]; then
-            echo "issue #311: the build of $E2E_DOWNGRADE_REF makes its web UI page with Node.js," \
-                 "and this computer has no Node.js. Make the page of the ref, then run again:" >&2
-            echo "  npm ci --prefix $DDIR/idf/tools/web --ignore-scripts &&" \
-                 "npm run build --prefix $DDIR/idf/tools/web" >&2
-            echo "  (in Docker: in a Node.js container, docs/reference/e2e-scenarios.md)" >&2
+        # page in its tree (before #311). Its CMake decides; a failure gets the hint below
+        if ! (unset GW_WEB_PAGE; cd "$DDIR/idf" && idf.py -B "$BUILD" -D SDKCONFIG="$BUILD/sdkconfig" \
+                -D "SDKCONFIG_DEFAULTS=$DDEFAULTS" -D GW_FS_DIR="$DDIR/idf/tools/e2e/fs" reconfigure \
+                && cmake --build "$BUILD" -j "${JOBS:-$(nproc)}"); then
+            if [ -f "$DDIR/idf/tools/web/build_page.mjs" ] && ! command -v node >/dev/null; then
+                echo "issue #311: without Node.js, make the web UI page of $E2E_DOWNGRADE_REF," \
+                     "then run again:" >&2
+                echo "  npm ci --prefix $DDIR/idf/tools/web --ignore-scripts &&" \
+                     "npm run build --prefix $DDIR/idf/tools/web" >&2
+                echo "  (in Docker: in a Node.js container, docs/reference/e2e-scenarios.md)" >&2
+            fi
             exit 1
         fi
-        (unset GW_WEB_PAGE; cd "$DDIR/idf" && idf.py -B "$BUILD" -D SDKCONFIG="$BUILD/sdkconfig" \
-            -D "SDKCONFIG_DEFAULTS=$DDEFAULTS" -D GW_FS_DIR="$DDIR/idf/tools/e2e/fs" reconfigure \
-            && cmake --build "$BUILD" -j "${JOBS:-$(nproc)}")
     fi
     check_functions "$DCFG" "$SECURE"
     echo "issue #148: the earlier release $E2E_DOWNGRADE_REF ($DSHA): $DAPP"
