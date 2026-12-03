@@ -184,7 +184,7 @@ ESLint and the tests read these source files. The image does not hold them as th
 
 `build_page.mjs` runs with Node.js 20.19 or later in the 20 series, or 22.12 or later (the engines of Vite). Vite, Preact and `@preact/signals` (with `@preact/signals-core`) are pinned in `idf/tools/web/package-lock.json`. The script does these steps:
 
-1. Vite bundles `js/main.js` and the modules that it imports into one minified ES module. Vite compiles JSX with the automatic runtime of Preact (`preact/jsx-runtime`), without a plugin. A package that a module imports (`preact`) comes from `idf/tools/web/node_modules`.
+1. Vite bundles `js/main.js` and the modules that it imports into one minified ES module. Vite compiles JSX with the automatic runtime of Preact (`preact/jsx-runtime`), without a plugin. A package that a module imports (`preact`) comes from the `node_modules` folder that `build_page.mjs` gets. In the firmware build, that is the folder of its `npm ci` in the build folder. Else it is `idf/tools/web/node_modules`.
 2. The script writes the page with this module in an inline `<script type="module">`, in place of the module tag. The other bytes of `index.html` do not change.
 3. The script writes the list of the inputs, `index.html.sources`, next to the page. The list has the SHA-256 of the page and of each input.
 

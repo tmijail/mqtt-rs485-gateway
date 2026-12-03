@@ -1268,6 +1268,14 @@ test("+ server and x of the card Time remove the errors of the other cards, as o
     await page.click(`${NTP} button[aria-label="Remove the server 3"]`);
     assert.equal(await page.locator("#tab-config .ferr").count(), 0, "x: no error stays");
     assert.equal(await page.inputValue('[data-p="mqtt.keepalive_s"]'), "2", "the typed value stays");
+    assert.equal(await page.textContent('.card.cc[data-cc="mqtt"] > h2.ch > .ebadge'), "");
+    // x of the row with the error: its error goes too
+    await page.fill('[data-p="mqtt.keepalive_s"]', "30");
+    await ntpAdd().click();
+    await check();
+    await page.locator('[data-p="ntp.servers.2"] + .ferr').waitFor();
+    await page.click(`${NTP} button[aria-label="Remove the server 3"]`);
+    assert.equal(await page.locator("#tab-config .ferr").count(), 0, "x of the row removes its error");
 });
 
 // #312: two more tests of the card Time. The trials of a framework (Preact and Svelte) ran the same
@@ -1415,29 +1423,6 @@ test("the card Remote syslog: the errors at the fields, and a view without the k
     await tab("json");
     assert.equal("syslog" in (await rawJson()), false, "a view and the default selection add no key");
 });
-
-// #312: + and x of a list draw the form again on the page before #312 (renderForms): an error at a
-// field of another card goes away, as the error of the list. A trial must keep this
-test("+ server and x of the card Time remove the errors at the fields of the other cards, as before #312", async () => {
-    await open();
-    await tab("config");
-    await page.fill('[data-p="mqtt.keepalive_s"]', "2");
-    await check();
-    await page.locator('[data-p="mqtt.keepalive_s"] + .ferr').waitFor();
-    await page.getByRole("button", { name: "+ server", exact: true }).click();
-    await page.locator('[data-p="ntp.servers.2"]').waitFor();
-    assert.equal(await page.locator("#tab-config .ferr").count(), 0, "+ removes the error of the card MQTT");
-    assert.equal(await page.getAttribute('[data-p="mqtt.keepalive_s"]', "aria-invalid"), null);
-    assert.equal(await page.inputValue('[data-p="mqtt.keepalive_s"]'), "2", "the typed value stays");
-    await check();
-    await page.locator('[data-p="ntp.servers.2"] + .ferr').waitFor();
-    assert.equal(await page.locator("#tab-config .ferr").count(), 1, "the dry run gives one error");
-    await page.getByRole("button", { name: "Remove the server 3", exact: true }).click();
-    await page.locator('[data-p="ntp.servers.2"]').waitFor({ state: "detached" });
-    assert.equal(await page.locator("#tab-config .ferr").count(), 0, "x removes the errors");
-    assert.equal(await page.textContent('.card.cc[data-cc="mqtt"] > h2.ch > .ebadge'), "");
-});
-
 
 /* Issue #312, third step: the cases of the two reviews of the trials. The tests pass on main (1082f87). */
 /** Open the page on the full configuration without the key @p key, and go to the Configuration tab. */

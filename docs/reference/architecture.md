@@ -117,7 +117,7 @@ The web UI page is one HTML file with ES modules, in [`idf/components/gw_web/www
 | `localio.js` | The card **Local I/O** |
 | `types.js` | The card **Device types** (#213) and the template parameters (#276) |
 | `network.js` | The cards of the network, the services, MQTT, the web server and store & forward |
-| `store.js` | The store of the Preact components (#312), with `@preact/signals`: a signal for each key that a component shows, the notes of the last check (#191, #290), the open explainer (#190), and the rules of the form for each kind of control (`rule()`), which `readForms()` uses too. The path access `get()` and `set()` |
+| `store.js` | The store of the Preact components (#312), with `@preact/signals`. It has a signal for each key that a component shows, the notes of the last check (#191, #290) and the open explainer (#190). `rule()` holds the rules of the form for each kind of control; `readForms()` uses it too. It also has the path access `get()` and `set()` |
 | `ui.jsx` | The Preact components `Control` and `Field` (the `field()` of `fields.js`), `Qi` (the (?) button) and `Explainer` (the one popup of the explainers) |
 | `time.jsx` | The card **Time** (`ntp.servers`) as a Preact component |
 | `syslog.jsx` | The card **Remote syslog** as Preact components |

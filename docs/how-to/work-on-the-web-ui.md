@@ -37,7 +37,7 @@ This guide changes the web UI page and examines the change in a browser, without
 4. Reload the page in the browser.
 5. To stop the mock, push `Ctrl+C`.
 
-The mock sends the source files, not a bundle. The browser loads each module. The mock compiles a `.jsx` module (a Preact component, #312) with the Vite of `idf/tools/web`, and gives the packages (Preact and `@preact/signals`) to the browser from `idf/tools/web/node_modules`. The mock answers the REST API with `cfg_api` and with `idf/test/web/fixtures/api.json`. The mock keeps a saved configuration only while it runs.
+The mock sends the source files, not a bundle. The browser loads each module. The mock compiles a `.jsx` module (a Preact component, #312) with the Vite of `idf/tools/web`. The browser gets the packages (Preact and `@preact/signals`) from `idf/tools/web/node_modules`. The mock answers the REST API with `cfg_api` and with `idf/test/web/fixtures/api.json`. The mock keeps a saved configuration only while it runs.
 
 To examine the bundle of the firmware, add `--bundle` after the port. Then a change shows only after a restart of the mock.
 

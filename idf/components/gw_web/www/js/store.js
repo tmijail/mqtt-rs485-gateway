@@ -86,7 +86,9 @@ export function drawn() {
     });
 }
 
-/* remove the key; then each parent that is empty now and that the reference does not have */
+/* remove the key; then each parent that is empty now and that the reference does not have. A list
+   item goes with delete, as unset() of form.js: a hole between items gives null in JSON. No
+   component can drop an item between others today; a list component must splice its items */
 function drop(path) {
     const ks = path.split(".");
     for (let n = ks.length; n > 0; n--) {

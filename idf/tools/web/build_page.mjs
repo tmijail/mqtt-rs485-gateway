@@ -58,12 +58,15 @@ async function main() {
     const logger = createLogger("warn");
     logger.error = () => {};
     const www = dirname(resolve(page));
+    // the module ids of Vite have "/" also on Windows: compare the paths in that form
+    const posix = (f) => f.split(sep).join("/");
+    const wwwId = `${posix(www)}/`;
     // #312: a bare import of a module of www/ resolves as if this folder imported it
     const bare = {
         name: "gw-deps",
         enforce: "pre",
         resolveId(id, importer, opts) {
-            if (!/^[\w@]/.test(id) || !importer?.startsWith(www + sep)) return null;
+            if (!/^[\w@]/.test(id) || !importer?.startsWith(wwwId)) return null;
             return this.resolve(id, resolve(nodeModules, "../package.json"), { ...opts, skipSelf: true });
         },
     };
@@ -108,10 +111,10 @@ async function main() {
     // key of .github/workflows/webui-page.yml: a new input goes into the three places
     const tools = ["package.json", "package-lock.json", "build_page.mjs"].map((n) => resolve(root, "idf/tools/web", n));
     const modules = chunks[0].moduleIds.filter((id) => !id.startsWith("\0") && existsSync(id)
-        && !id.split(sep).includes("node_modules"));
+        && !posix(id).split("/").includes("node_modules"));
     // "/" also on Windows: check_page.py on another computer reads the names
     const inputs = [...new Set([resolve(page), ...modules, ...tools])]
-        .map((f) => relative(root, f).split(sep).join("/")).sort();
+        .map((f) => posix(relative(root, f))).sort();
     const lines = inputs.map((f) => `${sha256(readFileSync(resolve(root, f)))}  ${f}`);
     writeFileSync(`${out}.sources`, `${sha256(readFileSync(out))}  page\n${lines.join("\n")}\n`);
 }
