@@ -3,18 +3,18 @@
 // each key, and one signal for the open explainer (#190). A component that reads a signal draws
 // again only when that signal changes.
 //
-// The document stays the object cfg of core.js; main.js gives it with bind(). This module
-// imports nothing from the other modules (ESLint), so it is the bottom of the import graph.
+// The document stays the object cfg of core.js. This module imports only core.js, which imports
+// nothing (ESLint), so it is the bottom of the import graph of the components.
 // The adapter to the modules that did not move:
-//   - renderForms() (form.js) calls drawn(): the reference of the rules below, the signals of
-//     the keys from cfg, and no notes;
-//   - readForms() (form.js) does not read a control of a component (owned());
+//   - renderForms() (form.js) calls drawn(): a new reference for the rules below, the signals of
+//     the keys from cfg, and no notes; mount() (ui.jsx) then draws the components again;
+//   - readForms() (form.js) reads no control of a component, and uses rule() for the others;
 //   - note191() and clear191() (save.js) call addNote() and clearNotes();
-//   - help.js publishes the open explainer in xpl;
-//   - ip4Blur() (ip4.js) does not change a control of a component: the component does it.
+//   - help.js publishes the open explainer in xpl.
 // Preact draws at once (init below): a module that reads the DOM after a change finds the result.
 import { options } from "preact";
 import { batch, signal } from "@preact/signals";
+import { cfg } from "./core.js";
 
 /* the path access of the document ("." before an array index); fields.js exports them too */
 export function get(o, p) { return p.split(".").reduce((a, k) => (a == null ? undefined : a[k]), o); }
@@ -25,39 +25,63 @@ export function set(o, p, v) {
     a[ks[ks.length - 1]] = v;
 }
 
-let doc = () => ({}), snap = {}, nnote = 0;
-/** The number of draws of the form (a signal): a control drops its typed text at a new draw, and
- *  each control draws again (@preact/signals skips a component whose props and signals stay). */
-export const gen = signal(0);
-/** readForms() and renderForms() of form.js, for x and + of a list (bind of main.js). */
-export const form = { read() {}, render() {} };
-/** main.js: @p o = {doc: a function that gives cfg, read: readForms, render: renderForms}. */
-export function bind(o) { doc = o.doc; form.read = o.read; form.render = o.render; }
+/** The value of the option "(invalid value)" of a sel (#167). */
+export const INV = "\u0000inv";
+/**
+ * The rules of the form for each kind of control (#310: the form never adds or changes a value
+ * alone): "keep" (the reference value stays), "drop" (no key) or "put" and the value.
+ * readForms() (form.js) and input() below use them. @p raw: the checked state of a "bool", the
+ * text of a "str", "pw", "int" or "num", the value of a "sel" (INV for "(invalid value)").
+ * @p ref: the reference value of the key. @p def: the default of the parser (a bool, or the
+ * default option of a sel): the form adds no key while the default stays.
+ */
+export function rule(kind, raw, ref, def) {
+    if (kind === "int" || kind === "num") return raw.trim() === "" ? ["drop"] : ["put", Number(raw)];
+    if (kind === "bool") return ref === undefined && raw === !!def ? ["keep"] : ["put", raw];
+    if (kind === "sel") {
+        if (raw === INV || (ref != null && raw === ref) || (ref === undefined && def !== undefined && raw === def)) return ["keep"];
+        return raw === "" ? ["drop"] : ["put", raw];
+    }
+    return (kind === "str" || kind === "pw") && raw === "" && ref === undefined ? ["keep"] : ["put", raw];
+}
 
 const keys = new Map(), notes = new Map();
+let nnote = 0;
 const sig = (m, p, init) => { let s = m.get(p); if (!s) m.set(p, (s = signal(init()))); return s; };
-/* a list or an object goes into its signal as a copy: a change in place (x or + of a list) then
-   also changes the signal */
+/* a list or an object goes into its signal as a copy: a change in place then also changes the signal */
 const shown = (v) => (Array.isArray(v) ? v.slice() : v && typeof v === "object" ? { ...v } : v);
 /** The signal of the value of the key @p path in the document. */
-export const keyOf = (p) => sig(keys, p, () => shown(get(doc(), p)));
+export const keyOf = (p) => sig(keys, p, () => shown(get(cfg, p)));
 /** The signal of the notes of @p path: [{text, cls ("err" or "wrn"), id}], the last one first. */
 export const notesOf = (p) => sig(notes, p, () => []);
 /** The signal of the open explainer: {b (the button), pin, sheet, left, top} or null (help.js). */
 export const xpl = signal(null);
 
-/* the signals of @p path, of its parents and (@p sub) of its keys again from the document */
+/* the reference of the rules of input(): the document of the last draw of the form. A copy of a
+   top-level key is made at the first input in it after the draw, before the input changes it */
+const refs = new Map();
+function ref(path) {
+    const top = path.split(".")[0];
+    if (!refs.has(top)) refs.set(top, structuredClone(cfg[top]));
+    return get({ [top]: refs.get(top) }, path);
+}
+
+/* the signals of @p path, of its keys (@p sub: the change can add or remove keys) and of its
+   parents (only when a parent comes or goes, or with @p sub) again from the document */
 function refresh(path, sub) {
     batch(() => keys.forEach((s, p) => {
-        if (p === path || path.startsWith(`${p}.`) || (sub && p.startsWith(`${path}.`))) s.value = shown(get(doc(), p));
+        if (p === path || (sub && p.startsWith(`${path}.`))) s.value = shown(get(cfg, p));
+        else if (path.startsWith(`${p}.`)) {
+            const v = get(cfg, p);
+            if (sub || (v === undefined) !== (s.value === undefined)) s.value = shown(v);
+        }
     }));
 }
-/** renderForms(): the document of this draw is the reference of the rules, and no note stays. */
+/** renderForms(): a new reference for the rules, the signals from cfg, and no note stays. */
 export function drawn() {
-    snap = structuredClone(doc());
+    refs.clear();
     batch(() => {
-        gen.value++;
-        keys.forEach((s, p) => { s.value = shown(get(doc(), p)); });
+        keys.forEach((s, p) => { s.value = shown(get(cfg, p)); });
         notes.forEach((s) => { if (s.value.length) s.value = []; });
     });
 }
@@ -66,36 +90,26 @@ export function drawn() {
 function drop(path) {
     const ks = path.split(".");
     for (let n = ks.length; n > 0; n--) {
-        const p = ks.slice(0, n).join("."), o = get(doc(), ks.slice(0, n - 1).join(".")) ?? (n === 1 ? doc() : undefined);
+        const o = n === 1 ? cfg : get(cfg, ks.slice(0, n - 1).join("."));
         if (!o || typeof o !== "object") break;
         const v = o[ks[n - 1]];
         const empty = n === ks.length || (v && typeof v === "object" && (Array.isArray(v) ? v.every((x) => x === undefined) : !Object.keys(v).length));
-        if (!empty || (n < ks.length && get(snap, p) !== undefined)) break;
+        if (!empty || (n < ks.length && ref(ks.slice(0, n).join(".")) !== undefined)) break;
         delete o[ks[n - 1]];
     }
     refresh(path, true);
 }
-function put(path, v) { set(doc(), path, v); refresh(path, typeof v === "object"); }
-/* the value of the reference again (also no key) */
-function restore(path) { const r = get(snap, path); if (r === undefined) drop(path); else put(path, structuredClone(r)); }
+function put(path, v) { set(cfg, path, v); refresh(path, typeof v === "object"); }
 
-/** The value of the option "(invalid value)" of a sel (#167). */
-export const INV = "\u0000inv";
 /**
- * An input in the control of @p path: the rules of readForms() (form.js) for each kind, against
- * the document of the last draw of the form. @p raw: the checked state of a "bool", the text of a
- * "str", "pw" or "int", the value of a "sel" (INV for "(invalid value)"). @p def: the default of
- * the parser (the form adds no key while the default stays).
+ * An input in the control of @p path: rule() against the document of the last draw of the form.
+ * "keep" gives the value of that document again (also no key).
  */
 export function input(path, kind, raw, def) {
-    const r = get(snap, path);
-    if (kind === "int") { if (raw.trim() === "") drop(path); else put(path, Number(raw)); return; }
-    const keep = kind === "bool" ? r === undefined && raw === !!def
-        : kind === "sel" ? raw === INV || (r != null && raw === r) || (r === undefined && def !== undefined && raw === def)
-        : raw === "" && r === undefined;
-    if (keep) restore(path);
-    else if (kind === "sel" && raw === "") drop(path);
-    else put(path, raw);
+    const r = ref(path), [op, v] = rule(kind, raw, r, def);
+    if (op === "put") put(path, v);
+    else if (op === "drop" || r === undefined) drop(path);
+    else put(path, structuredClone(r));
 }
 
 /** True for an element in a part of the page that a component draws (its mount has data-c). */

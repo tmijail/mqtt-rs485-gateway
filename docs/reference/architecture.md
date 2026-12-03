@@ -117,7 +117,7 @@ The web UI page is one HTML file with ES modules, in [`idf/components/gw_web/www
 | `localio.js` | The card **Local I/O** |
 | `types.js` | The card **Device types** (#213) and the template parameters (#276) |
 | `network.js` | The cards of the network, the services, MQTT, the web server and store & forward |
-| `store.js` | The store of the Preact components (#312), with `@preact/signals`: a signal for each key that a component shows, the notes of the last check (#191, #290), the open explainer (#190), and the rules of `readForms()` for each kind of control (`input()`). The path access `get()` and `set()` |
+| `store.js` | The store of the Preact components (#312), with `@preact/signals`: a signal for each key that a component shows, the notes of the last check (#191, #290), the open explainer (#190), and the rules of the form for each kind of control (`rule()`), which `readForms()` uses too. The path access `get()` and `set()` |
 | `ui.jsx` | The Preact components `Control` and `Field` (the `field()` of `fields.js`), `Qi` (the (?) button) and `Explainer` (the one popup of the explainers) |
 | `time.jsx` | The card **Time** (`ntp.servers`) as a Preact component |
 | `syslog.jsx` | The card **Remote syslog** as Preact components |
@@ -142,11 +142,13 @@ The rules of the modules:
 - Each value in an HTML text goes through `esc()`, as before the modules (#308).
 - A `.jsx` module has Preact components. This is the trial of a frontend framework (#312). JSX escapes each value, thus the module has no HTML text and no `esc()`.
 - A component reads the signals of the store (`store.js`): the value of a key, the notes of a key and the open explainer. It draws again only when one of its signals changes.
-- A control writes its key into `cfg` at each input, with the rules of `readForms()` (`input()` of `store.js`). The reference of the rules is the document of the last draw of the form (`renderForms()`), not the current `cfg`. Thus a typed and then cleared field gives the value of that document again. A field that clears a key also removes each empty parent object that the reference does not have.
+- A control writes its key into `cfg` at each input, with `rule()` of `store.js`, the same rules as `readForms()`. The reference of the rules is the document of the last draw of the form (`renderForms()`), not the current `cfg`. Thus a typed and then cleared field gives the value of that document again. A field that clears a key also removes each empty parent object that the reference does not have.
 - Preact draws at once, thus a module that reads the DOM after a change finds the result.
-- The mount of a component has the attribute `data-c`. The modules do not write into that part of the page: `readForms()` does not read its controls, `note191()` and `clear191()` put its notes into the store, and `ip4Blur()` does not change its controls. The controls keep `data-p` and `data-perr`, thus the summaries and the selectors of the tests find them.
-- `help.js` keeps the state of the open explainer in one object, and it publishes the object in a signal of the store. The component `Explainer` and each `Qi` only draw it.
-- `store.js` imports no module of `www/js/` (an ESLint rule). `main.js` gives it `cfg`, `readForms()` and `renderForms()` with `bind()`. Thus no cycle of imports goes through a component.
+- Each `renderForms()` mounts the components again, as it draws the other cards again with `innerHTML`. Thus a typed text or the option "(invalid value)" lasts until the next draw of the form.
+- The mount of a component has the attribute `data-c`. `readForms()` does not read its controls, and `note191()` and `clear191()` put its notes into the store. `ip4Blur()` normalizes its controls as the other controls: it sets the value and sends an input event. The controls keep `data-p` and `data-perr`, thus the summaries and the selectors of the tests find them.
+- `help.js` keeps the state of the open explainer in one object, in a signal of the store, and it is the only writer of that signal. The component `Explainer` draws it. `help.js` also sets the state of each (?) button, also of a `Qi`.
+- `store.js` imports no module of `www/js/` other than `core.js`, which imports nothing (an ESLint rule). Thus no cycle of imports goes through a component.
+- x and + of the card Time go to the list handler of `actions.js` (`data-ladd`, `data-ldel` and `LISTS` of `network.js`), as for the other lists.
 - `renderForms()` removes the notes of the components, as it removes the error marks of the other cards.
 
 ## Tasks, queues and ownership

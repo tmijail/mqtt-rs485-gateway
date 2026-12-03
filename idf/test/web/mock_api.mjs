@@ -68,13 +68,18 @@ export function cfgApiPath() {
 const WEB_TOOLS = join(ROOT, "idf/tools/web");
 const PACKAGES = ["preact", "@preact/signals", "@preact/signals-core"];
 const JSX = { runtime: "automatic", importSource: "preact", development: false };
-let vite = null;
+let vite = null, importMap = null;
 async function compileJsx(file) {
     vite ??= await import(pathToFileURL(createRequire(join(WEB_TOOLS, "package.json")).resolve("vite")).href);
     return (await vite.transformWithOxc(readFileSync(file, "utf8"), file, { jsx: JSX })).code;
 }
 /** The page of the source mode: index.html with an import map of PACKAGES before its script. */
 function sourcePage() {
+    importMap ??= packagesMap();
+    return readFileSync(SOURCE, "utf8").replace('<script type="module" src="js/main.js">', (t) => importMap + t);
+}
+/** The import map of PACKAGES, from the exports of each package (made one time). */
+function packagesMap() {
     const imports = {};
     for (const name of PACKAGES) {
         const { exports } = JSON.parse(readFileSync(join(WEB_TOOLS, "node_modules", name, "package.json"), "utf8"));
@@ -84,8 +89,7 @@ function sourcePage() {
             if (typeof file === "string" && file.endsWith(".mjs")) imports[posix.join(name, sub)] = `/node_modules/${posix.join(name, file)}`;
         }
     }
-    const map = `<script type="importmap">${JSON.stringify({ imports })}</script>\n`;
-    return readFileSync(SOURCE, "utf8").replace('<script type="module" src="js/main.js">', (t) => map + t);
+    return `<script type="importmap">${JSON.stringify({ imports })}</script>\n`;
 }
 let built = null;
 /**

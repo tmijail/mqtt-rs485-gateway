@@ -2,16 +2,19 @@
 // the label, the control, the explainer and the notes at the field), Qi (the (?) button) and
 // Explainer (the one popup of the explainers, #190). A component reads the signals of store.js:
 // it draws again only when one of them changes. JSX escapes each value.
-import { render } from "preact";
-import { useRef, useState } from "preact/hooks";
-import { gen, input, INV, keyOf, notesOf, owned, xpl } from "./store.js";
+import { Fragment, render } from "preact";
+import { useRef } from "preact/hooks";
+import { input, INV, keyOf, notesOf, owned, xpl } from "./store.js";
+import { inv191 } from "./fields.js";
 import { HELP } from "./helptext.js";
-import { ip4Kind, ip4Norm } from "./ip4.js";
 
-/** Draw @p vnode into @p el; data-c marks the part of the page that the components draw. */
+let mounts = 0;
+/** Draw @p vnode into @p el; data-c marks the part of the page that the components draw. Each
+ *  call (renderForms()) mounts the components again, as the innerHTML of the other cards: a typed
+ *  text or the option "(invalid value)" lasts until the next draw of the form. */
 export function mount(el, vnode) {
     if (!owned(el)) el.setAttribute("data-c", "");
-    render(vnode, el);
+    render(<Fragment key={++mounts}>{vnode}</Fragment>, el);
 }
 
 /* #191: the notes of a key after its control, the last one first (as note191 of save.js) */
@@ -27,16 +30,16 @@ export function noteAttrs(ns, cls) {
 const sameNum = (t, v) => (t.trim() === "" ? v == null : Number(t) === v || (Number.isNaN(Number(t)) && Number.isNaN(v)));
 
 /**
- * The control of the key @p path, with the rules of readForms() (input() of store.js): kind "str",
+ * The control of the key @p path, with the rules of the form (rule() of store.js): kind "str",
  * "pw", "int", "bool" or "sel". @p def: the default of the parser (a bool, or the default option
  * of a sel). @p opts: the options of a sel. @p ml: the byte limit, @p ph: the placeholder,
- * @p aria: the accessible name of a control without a label.
+ * @p aria: the accessible name of a control without a label. The IPv4 normalization (#226) is
+ * ip4Blur() of ip4.js: it sets the value and sends an input event.
  */
 export function Control({ path, kind, opts, def, ml, ph, aria }) {
-    const v = keyOf(path).value, ns = notesOf(path).value, g = gen.value;
-    /* the typed text of an int, for this draw of the form only (gen of store.js) */
-    const [draft, setDraft] = useState(null);
-    const [first] = useState(() => ({}));
+    const v = keyOf(path).value, ns = notesOf(path).value;
+    /* the value at the mount (a sel shows a refused value as "(invalid value)") and the typed text of an int */
+    const first = useRef(v).current, draft = useRef(null);
     const a = { id: `i-${path}`, "data-p": path, "data-k": kind, "aria-label": aria, ...noteAttrs(ns) };
     let c;
     if (kind === "bool") {
@@ -45,28 +48,18 @@ export function Control({ path, kind, opts, def, ml, ph, aria }) {
     } else if (kind === "sel") {
         /* q8 of #310: a value that the parser refuses shows as "(invalid value)" until the form
            draws again; a selection of it gives that value back */
-        if (first.gen !== g) { first.gen = g; first.v = v; }
-        const inv = first.v != null && !opts.includes(first.v), bad = v != null && !opts.includes(v), s = v ?? def;
-        c = <select {...a} data-def={def} onChange={(ev) => input(path, kind, ev.target.selectedOptions[0]?.hasAttribute("data-inv") ? INV : ev.target.value, def)}>
-            {inv && <option value={String(first.v)} data-inv selected={bad}>(invalid value)</option>}
+        const inv = first != null && !opts.includes(first), bad = v != null && !opts.includes(v), s = v ?? def;
+        c = <select {...a} data-def={def} onChange={(ev) => input(path, kind, inv191(ev.target) ? INV : ev.target.value, def)}>
+            {inv && <option value={String(first)} data-inv selected={bad}>(invalid value)</option>}
             {opts.map((x) => <option value={x} selected={!bad && x === s}>{def != null && x === def ? `${x} (default)` : x}</option>)}
         </select>;
     } else {
-        const typed = kind === "int" && draft && draft.gen === g && sameNum(draft.text, v);
+        const t = draft.current, typed = kind === "int" && t !== null && sameNum(t, v);
         c = <input {...a} type={kind === "pw" ? "password" : undefined} autocomplete={kind === "pw" ? "new-password" : undefined}
-            maxLength={ml} placeholder={ph} value={typed ? draft.text : v == null ? "" : String(v)}
+            maxLength={ml} placeholder={ph} value={typed ? t : v == null ? "" : String(v)}
             onInput={(ev) => {
-                /* the text first: setDraft() draws at once (store.js) */
-                const t = ev.target.value;
-                if (kind === "int") setDraft({ gen: g, text: t });
-                input(path, kind, t, def);
-            }}
-            onBlur={(ev) => {
-                /* #226: the IPv4 normalization, as ip4Blur() of ip4.js; the bar counts it as a typed change */
-                const k = ip4Kind(path), n = k ? ip4Norm(ev.target.value, k === "net") : ev.target.value;
-                if (n === ev.target.value) return;
-                input(path, kind, n, def);
-                ev.target.dispatchEvent(new Event("change", { bubbles: true }));
+                if (kind === "int") draft.current = ev.target.value;
+                input(path, kind, ev.target.value, def);
             }} />;
     }
     return <>{c}<Notes ns={ns} /></>;
@@ -81,12 +74,11 @@ export const Field = ({ label, help, hint, ...p }) => (
     </div>
 );
 
-/* #190: the (?) button; help.js opens and closes the explainer (one listener for each event) */
-export function Qi({ k, t }) {
-    const r = useRef(null), x = xpl.value, on = !!x && !!r.current && x.b === r.current;
-    return <button ref={r} type="button" class={on ? "qi on" : "qi"} data-x={k} data-t={t} aria-label={`About ${t}`}
-        aria-expanded={on ? "true" : "false"} aria-controls="xpl" aria-describedby={on ? "xpl" : undefined}>?</button>;
-}
+/* #190: the (?) button; help.js opens and closes the explainer (one listener for each event)
+   and sets the state of each (?) button (on, aria-expanded, aria-describedby) */
+export const Qi = ({ k, t }) => (
+    <button type="button" class="qi" data-x={k} data-t={t} aria-label={`About ${t}`} aria-expanded="false" aria-controls="xpl">?</button>
+);
 
 /* the text of HELP: "\n" starts a paragraph, "\n~" the last line (in grey), `x` is code */
 function Text({ s }) {

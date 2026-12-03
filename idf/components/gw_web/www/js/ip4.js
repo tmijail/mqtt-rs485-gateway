@@ -15,9 +15,7 @@ export function ip4Kind(p){return /^network\.(?:wifi\.)?(?:ip|netmask|gateway|dn
  /^modbus_tcp\.allowed_clients\.\d+$/.test(p)?"net":""}
 export function ip4Norm(v,net){const t=String(v).trim(),m=/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:\/(\d{1,2}))?$/.exec(t);
  if(!m||m[5]!==undefined&&!net)return t;return m.slice(1,5).map(Number).join(".")+(m[5]===undefined?"":"/"+Number(m[5]))}
-export function ip4Blur(e){const t=e.target,k=t&&t.dataset?ip4Kind(t.dataset.p||""):"";if(!k)return;
- /* #312: a control of a component (data-c) normalizes its own value (ui.jsx) */
- if(t.closest&&t.closest("[data-c]"))return;const v=ip4Norm(t.value,k==="net");
+export function ip4Blur(e){const t=e.target,k=t&&t.dataset?ip4Kind(t.dataset.p||""):"";if(!k)return;const v=ip4Norm(t.value,k==="net");
  if(v!==t.value){t.value=v;["input","change"].forEach(n=>t.dispatchEvent(new Event(n,{bubbles:true})))}}
 
 /* the wiring of the elements of this part: main.js calls it once, in the order of the page */

@@ -29,8 +29,10 @@ export function renderServices(){
 }
 /* #216 #221: a list of the document (modbus_tcp.allowed_clients, mqtt.backup_brokers): a row for
    each item, x removes it, + adds an empty row (an empty row is an error at its field, #191).
-   #312: the card Time (ntp.servers) is a Preact component in time.jsx. */
-export const LISTS={mbc:{p:"modbus_tcp.allowed_clients",max:8,ml:18,lbl:"Allowed client",rm:"the client",add:"+ client",ph:"a.b.c.d or a.b.c.d/n",hint:"Up to 8. Empty = any client."},
+   #312: the card Time (ntp.servers) is a Preact component in time.jsx; its x and + come here too
+   (def: the default of the parser, the first item when + makes the list). */
+export const LISTS={ntp:{p:"ntp.servers",max:3,def:"pool.ntp.org"},
+ mbc:{p:"modbus_tcp.allowed_clients",max:8,ml:18,lbl:"Allowed client",rm:"the client",add:"+ client",ph:"a.b.c.d or a.b.c.d/n",hint:"Up to 8. Empty = any client."},
  bk:{p:"mqtt.backup_brokers",max:3}};
 function lstFld(k,label,help){const L=LISTS[k],a=get(cfg,L.p),rows=Array.isArray(a)?a:[],id=`l-${k}`;
  return `<div class="fld lfld" data-perr="${L.p}" tabindex="-1"><span class="lbl"><span id="${id}">${label}</span>${qi(help,label)}</span><div class="lst" role="group" aria-labelledby="${id}">`+
