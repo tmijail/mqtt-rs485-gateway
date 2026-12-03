@@ -5,7 +5,8 @@ idf_component_register(SRCS "gw_web.c" "gw_mdns.c" "gw_webcert.c" "gw_webtls.c"
                                      esp_system heap esp_https_server mbedtls lwip
                        EMBED_TXTFILES "www/claim.html" "www/portal.html")
 # Issue #311: the source of the page is www/index.html and its ES modules in www/js/. Vite (pinned in
-# idf/tools/web/package-lock.json) bundles them into one page (idf/tools/web/build_page.mjs). Two ways:
+# idf/tools/web/package-lock.json) bundles them into one page (idf/tools/web/build_page.mjs). The page
+# comes from one of these three:
 #  - GW_WEB_PAGE=<absolute path> (a CMake variable, else the environment variable): a page that
 #    build_page.mjs made before, with its list of inputs <page>.sources. The CI job webui-page
 #    makes it once for each set of sources. check_page.py refuses it when an input differs, and
@@ -13,7 +14,7 @@ idf_component_register(SRCS "gw_web.c" "gw_mdns.c" "gw_webcert.c" "gw_webtls.c"
 #  - without GW_WEB_PAGE and without Node.js: build-webui/index.html of the repository, when it
 #    is there (npm run build --prefix idf/tools/web writes it; the Docker procedures use it);
 #  - else the build installs Vite with npm ci into its own build folder and bundles the page. It
-#    needs Node.js 20.19 or later and npm (docs/how-to/build-the-firmware.md).
+#    needs Node.js 20.19 or later in 20.x, or 22.12 or later, and npm (docs/how-to/build-the-firmware.md).
 # No bundle is in git. Issue #309: the image holds the page compressed with gzip, and the server
 # sends it with Content-Encoding: gzip. ESLint and the tests read the source files in www/
 set(GW_WEB_TOOLS "${CMAKE_CURRENT_LIST_DIR}/../../tools/web")
@@ -44,7 +45,7 @@ if(GW_WEB_PAGE)
         message(FATAL_ERROR "gw_web: GW_WEB_PAGE=${GW_WEB_PAGE} must be an absolute path (issue #311)")
     endif()
     message(STATUS "gw_web: the web UI page comes from GW_WEB_PAGE=${GW_WEB_PAGE}")
-    add_custom_command(OUTPUT "${GW_INDEX_HTML}"
+    add_custom_command(OUTPUT "${GW_INDEX_HTML}" "${GW_INDEX_HTML}.sources"
                        COMMAND "${python}" "${GW_WEB_TOOLS}/check_page.py" "${GW_WEB_PAGE}"
                                "${CMAKE_CURRENT_LIST_DIR}/../../.." "${GW_INDEX_HTML}"
                        DEPENDS "${GW_WEB_PAGE}" "${GW_WEB_PAGE}.sources" ${GW_WEB_SOURCES}
@@ -53,16 +54,19 @@ if(GW_WEB_PAGE)
                        VERBATIM)
 else()
     if(NOT GW_NODE OR NOT GW_NPM)
-        message(FATAL_ERROR "gw_web: the build of the web UI needs Node.js 20.19 or later and npm, "
+        message(FATAL_ERROR "gw_web: the build of the web UI needs Node.js (20.19 or later in 20.x, or "
+                            "22.12 or later) and npm, "
                             "or a page in GW_WEB_PAGE or ${GW_WEB_DEFAULT_PAGE} (issue #311). "
                             "Refer to docs/how-to/build-the-firmware.md.")
     endif()
     execute_process(COMMAND "${GW_NODE}" --version OUTPUT_VARIABLE GW_NODE_VERSION
                     OUTPUT_STRIP_TRAILING_WHITESPACE)
     string(REGEX REPLACE "^v" "" GW_NODE_VERSION_N "${GW_NODE_VERSION}")
-    if(GW_NODE_VERSION_N VERSION_LESS 20.19)
+    # the engines of Vite 8 and rolldown: ^20.19.0 || >=22.12.0
+    if(GW_NODE_VERSION_N VERSION_LESS 20.19 OR (GW_NODE_VERSION_N VERSION_GREATER_EQUAL 21
+                                               AND GW_NODE_VERSION_N VERSION_LESS 22.12))
         message(FATAL_ERROR "gw_web: ${GW_NODE} is Node.js ${GW_NODE_VERSION}; Vite needs Node.js "
-                            "20.19 or later (issue #311)")
+                            "20.19 or later in 20.x, or 22.12 or later (issue #311)")
     endif()
     # npm ci in the build folder: no node_modules in the source tree, and two build folders do not
     # share one. npm writes node_modules/.package-lock.json at the end of a good install
@@ -77,7 +81,7 @@ else()
                        DEPENDS "${GW_WEB_TOOLS}/package.json" "${GW_WEB_TOOLS}/package-lock.json"
                        COMMENT "Installing the bundler of the web UI (npm ci, Vite)"
                        VERBATIM)
-    add_custom_command(OUTPUT "${GW_INDEX_HTML}"
+    add_custom_command(OUTPUT "${GW_INDEX_HTML}" "${GW_INDEX_HTML}.sources"
                        COMMAND "${GW_NODE}" "${GW_WEB_TOOLS}/build_page.mjs"
                                "${CMAKE_CURRENT_LIST_DIR}/www/index.html" "${GW_INDEX_HTML}"
                                "${GW_WEB_DEPS}/node_modules"

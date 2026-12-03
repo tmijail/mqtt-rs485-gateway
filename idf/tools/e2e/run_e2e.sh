@@ -187,8 +187,9 @@ if [ -z "$PRE" ]; then
         # issue #121: the images for the runs without a build (E2E_PREBUILT); the ELF next to
         # the app image (the harness derives its name from it)
         cp "$SDKCONFIG" "$ELF" "$BUILD/rs485_spb_gateway.bin" "$BUILD/flash_args" "$STAGE/"
-        # issue #309: the compressed web page of this build, for the check of GET /
-        cp "$BUILD/esp-idf/gw_web/index.html.gz" "$STAGE/"
+        # issue #309: the compressed web page of this build, for the check of GET /; #311: its list
+        # of inputs, which the harness compares with the checkout (the checks of the code text)
+        cp "$BUILD/esp-idf/gw_web/index.html.gz" "$BUILD/esp-idf/gw_web/index.html.sources" "$STAGE/"
         if [ "$SECURE" = 1 ]; then
             cp "$BUILD/rs485_spb_gateway-unsigned.bin" "$STAGE/"
             cp "$KEY" "$STAGE/e2e_signing_key.pem"

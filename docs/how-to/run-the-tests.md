@@ -127,11 +127,11 @@ Correct a real error in the code. When the code can be clearer for the analyzer,
    npm ci --prefix idf/tools/web --ignore-scripts && python3 idf/tools/web/test_check_page.py
    ```
 
-ESLint needs Node.js 20.19 or later. For a false positive, add `# noqa: <rule>` or `# shellcheck disable=SCnnnn` with the reason. Do not add an ESLint comment to a web page or to a module of the web UI. Change an option in `eslint.config.mjs` instead.
+ESLint needs Node.js 20.19 or later in the 20 series, 22.13 or later in the 22 series, or 24 or later. For a false positive, add `# noqa: <rule>` or `# shellcheck disable=SCnnnn` with the reason. Do not add an ESLint comment to a web page or to a module of the web UI. Change an option in `eslint.config.mjs` instead.
 
 ## Run the browser tests of the web UI
 
-The browser tests open the web UI in Chromium against a mock of the REST API (#310). To show a change in a browser without a test, refer to [Work on the web UI](work-on-the-web-ui.md). For what the tests examine, refer to [Browser tests of the web UI](../reference/tests.md#browser-tests-of-the-web-ui). The tests need Node.js 20.19 or later.
+The browser tests open the web UI in Chromium against a mock of the REST API (#310). To show a change in a browser without a test, refer to [Work on the web UI](work-on-the-web-ui.md). For what the tests examine, refer to [Browser tests of the web UI](../reference/tests.md#browser-tests-of-the-web-ui). The tests need Node.js 20.19 or later in the 20 series, or 22.12 or later.
 
 1. Build the host tests. The mock runs `build-host/cfg_api`:
 

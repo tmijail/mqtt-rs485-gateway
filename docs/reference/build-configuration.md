@@ -181,7 +181,7 @@ ESLint and the tests read these source files. The image does not hold them as th
 
 ### The bundle
 
-`build_page.mjs` runs with Node.js 20.19 or later. Vite is pinned in `idf/tools/web/package-lock.json`. The script does these steps:
+`build_page.mjs` runs with Node.js 20.19 or later in the 20 series, or 22.12 or later (the engines of Vite). Vite is pinned in `idf/tools/web/package-lock.json`. The script does these steps:
 
 1. Vite bundles `js/main.js` and the modules that it imports into one minified ES module.
 2. The script writes the page with this module in an inline `<script type="module">`, in place of the module tag. The other bytes of `index.html` do not change.
@@ -198,11 +198,11 @@ An inline module is strict code and has no global names. It runs after the parse
 | A prebuilt page | `GW_WEB_PAGE=<absolute path>`: the CI. Or, without `GW_WEB_PAGE` and without Node.js, `build-webui/index.html` of the repository when it is there: Docker | `check_page.py` compares the page and each input of its list with the checkout. It stops the build when the page or an input is different or missing. Then it copies the page. The build needs no Node.js |
 | No prebuilt page | A computer with Node.js | The build copies `package.json` and `package-lock.json` into `webui/` in the build folder of `gw_web`, and runs `npm ci` there. Then it runs `build_page.mjs` with that `node_modules` folder |
 
-`GW_WEB_PAGE` is a CMake variable (`idf.py -D GW_WEB_PAGE=<path>`) or an environment variable. `run_e2e.sh` and `make_shots.sh` give the environment variable to each build. `npm run build --prefix idf/tools/web` writes `build-webui/index.html`. `check_page.py` uses only the Python of ESP-IDF. It compares the SHA-256 of the page and of each input of the list with the checkout. Thus the firmware cannot embed a page of other inputs.
+`GW_WEB_PAGE` is a CMake variable (`idf.py -D GW_WEB_PAGE=<path>`) or an environment variable. `run_e2e.sh` and `make_shots.sh` give the environment variable to each build. `npm run build --prefix idf/tools/web` writes `build-webui/index.html`. `check_page.py` uses only the Python of ESP-IDF. It compares the SHA-256 of the page and of each input of the list with the checkout. Thus the firmware cannot embed a page of other inputs. The list names the files with `/`, also when Windows made it. The line ends of the two checkouts must be the same: with `core.autocrlf`, Git writes other bytes, and the check refuses the page.
 
 CMake reads the environment variable only at the configuration, and keeps a `-D` value in its cache. To build without a page that was in `GW_WEB_PAGE`, remove the environment variable and run `idf.py -U GW_WEB_PAGE reconfigure`.
 
-Without a prebuilt page and without Node.js 20.19 or later, the configuration of the build stops with an error. The first build of a build folder downloads Vite from the npm registry. The next builds of that folder use the installed copy, until the lock file changes.
+Without a prebuilt page and without Node.js 20.19 or later in the 20 series, or 22.12 or later, the configuration of the build stops with an error. The first build of a build folder downloads Vite from the npm registry. The next builds of that folder use the installed copy, until the lock file changes.
 
 ### The compression
 

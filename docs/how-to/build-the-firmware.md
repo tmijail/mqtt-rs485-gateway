@@ -9,7 +9,7 @@ This guide tells how to install ESP-IDF, build the firmware, flash it on the boa
 You need:
 
 - A Linux or macOS computer with Git and Python 3. On Windows, or without a local ESP-IDF, use Docker: refer to [Run the E2E tests in Docker](run-e2e-in-docker.md). The Docker image has no Node.js: a Node.js container makes the web UI page first.
-- Node.js 20.19 or later, with npm, and access to the npm registry (`registry.npmjs.org`). The build bundles the modules of the web UI with Vite (#311). The CI uses Node.js 22. Without Node.js, use a page that another computer made: refer to [Build with a prebuilt web UI page](#build-with-a-prebuilt-web-ui-page).
+- Node.js 20.19 or later in the 20 series, or 22.12 or later, with npm, and access to the npm registry (`registry.npmjs.org`). The build bundles the modules of the web UI with Vite (#311). The CI uses Node.js 22. Without Node.js, use a page that another computer made: refer to [Build with a prebuilt web UI page](#build-with-a-prebuilt-web-ui-page).
 - A clone of this repository.
 - For the flash: the board and a USB-C cable.
 
@@ -38,7 +38,7 @@ The firmware needs ESP-IDF 6.x. The project uses v6.1. The reason for the limit 
 
 ## Install Node.js
 
-Do this procedure only when `node --version` gives no version, or a version before 20.19.
+Do this procedure only when `node --version` gives no version, or a version that is not in the list above (for example 21 or 22.5).
 
 1. Install Node.js 22 LTS from <https://nodejs.org/>, or with the package manager of your computer.
 2. In a new terminal, make sure that Node.js and npm operate:
@@ -63,7 +63,7 @@ Do this procedure only when `node --version` gives no version, or a version befo
 
 The first build of a build folder runs `npm ci` and downloads Vite into that folder. Then the build bundles `idf/components/gw_web/www/index.html` and its modules into one page, and compresses it. The steps are in [Build configuration](../reference/build-configuration.md#the-page-of-the-web-ui).
 
-If the configuration stops with `the build of the web UI needs Node.js 20.19 or later and npm`, install Node.js (refer to [Install Node.js](#install-nodejs)). Then build again.
+If the configuration stops with `the build of the web UI needs Node.js`, install Node.js (refer to [Install Node.js](#install-nodejs)). Then build again.
 
 ## Build with a prebuilt web UI page
 

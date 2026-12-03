@@ -19,20 +19,33 @@ def sha256(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def parse_sources(text):
+    """The list of inputs of build_page.mjs ("<sha256>  <name>" lines) as ({name: sha256}, the
+    lines that are not in that form); the page has the name "page". Empty lines are ignored."""
+    want, bad = {}, []
+    for line in text.splitlines():
+        digest, sep, name = line.partition("  ")
+        if not line.strip():
+            continue
+        if not sep or len(digest) != 64 or not name:
+            bad.append(line)
+        else:
+            want[name] = digest
+    return want, bad
+
+
 def read_sources(listing):
-    """The list of inputs of build_page.mjs as {name: sha256}; the page has the name "page"."""
-    return dict(reversed(line.split("  ", 1)) for line in listing.read_text().splitlines())
+    """parse_sources() of the file @listing, without the lines that are not in the form."""
+    return parse_sources(listing.read_text())[0]
 
 
-def problems(page, root):
-    """The differences between the page, its list of inputs and the checkout; [] when none."""
-    listing = page.with_name(page.name + ".sources")
-    if not listing.is_file():
-        return [f"{listing} is missing: make the page with build_page.mjs"]
-    want = read_sources(listing)
-    out = []
-    if want.pop("page", None) != sha256(page):
-        out.append(f"{page} is not the page of its list of sources")
+def problems_of(page, text, root):
+    """The differences between the bytes of a page, the text of its list of inputs and the
+    checkout @root; [] when none. e2e.py also uses it on the page of a firmware build."""
+    want, bad = parse_sources(text)
+    out = [f"the list of inputs has a line that is not \"<sha256>  <name>\": {line!r}" for line in bad]
+    if want.pop("page", None) != hashlib.sha256(page).hexdigest():
+        out.append("the page is not the page of its list of inputs")
     for name, digest in sorted(want.items()):
         f = root / name
         if not f.is_file():
@@ -40,6 +53,14 @@ def problems(page, root):
         elif sha256(f) != digest:
             out.append(f"{name}: changed after the build of the page")
     return out
+
+
+def problems(page, root):
+    """problems_of() for the file @page and its list <page>.sources."""
+    listing = page.with_name(page.name + ".sources")
+    if not listing.is_file():
+        return [f"{listing} is missing: make the page with build_page.mjs"]
+    return problems_of(page.read_bytes(), listing.read_text(), root)
 
 
 def main(argv):
@@ -56,7 +77,9 @@ def main(argv):
                  "environment and run idf.py -U GW_WEB_PAGE reconfigure; a build without Node.js "
                  "takes build-webui/index.html when it is there.")
     if len(argv) == 4:
+        # the list goes with the page: the E2E harness compares it with its checkout (#311)
         shutil.copyfile(page, argv[3])
+        shutil.copyfile(page.with_name(page.name + ".sources"), argv[3] + ".sources")
 
 
 if __name__ == "__main__":

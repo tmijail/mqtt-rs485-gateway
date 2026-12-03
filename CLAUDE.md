@@ -118,7 +118,7 @@ run-clang-tidy-18 -p build-tidy -j4 -quiet 'idf/components/gw_core/(src|port)/|i
 # Sparkplug interop: decode generated payloads with the official Tahu proto
 mkdir -p /tmp/spb && build-host/spb_dump /tmp/spb && python3 idf/tools/spb_decode.py --check /tmp/spb
 
-# Firmware build (CI requires 0 warnings). The web UI page (#311): with Node.js 20.19+ and npm the build installs Vite with
+# Firmware build (CI requires 0 warnings). The web UI page (#311): with Node.js ^20.19 or >=22.12 and npm the build installs Vite with
 # npm ci into build/esp-idf/gw_web/webui/ and bundles www/index.html and www/js/*.js into one page, then gzip. Without Node.js:
 # GW_WEB_PAGE=<abs path> (env or -D; idf.py -U GW_WEB_PAGE reconfigure removes it), else build-webui/index.html;
 # check_page.py refuses a page when an input differs

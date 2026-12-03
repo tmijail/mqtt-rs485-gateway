@@ -8976,10 +8976,38 @@ def webui_source():
     one text. The page that the firmware sends is the minified bundle of these files, thus a check
     of the text of the code (a function, a label, a header of a request) reads the source. The
     check of GET / (check_index_gzip) makes sure that the firmware sends the bundle of the build,
-    and the browser tests (idf/test/web) examine the behavior of that bundle."""
+    and the browser tests (idf/test/web) examine the behavior of that bundle. In a run, the first
+    call also makes sure that these files are the inputs of the page of the build under test
+    (check_webui_source_is_build): E2E_PREBUILT images can come from another commit."""
     www = HERE.parent.parent / "components" / "gw_web" / "www"
-    return "".join(f.read_text(encoding="utf-8")
+    text = "".join(f.read_text(encoding="utf-8")
                    for f in [www / "index.html", *sorted((www / "js").glob("*.js"))])
+    if getattr(ARGS, "elf", None):   # a run of the harness, not its self-test
+        check_webui_source_is_build()
+    return text
+
+
+def built_index_sources(elf):
+    """Issue #311: the list of inputs of the page of the build of @elf (index.html.sources of
+    build_page.mjs, next to index.html.gz), as text; None without the file."""
+    build = pathlib.Path(elf).parent
+    for f in (build / "esp-idf" / "gw_web" / "index.html.sources", build / "index.html.sources"):
+        if f.is_file():
+            return f.read_text()
+    return None
+
+
+def check_webui_source_is_build():
+    """Issue #311: the source files that the checks of the code text read (www/ of the checkout)
+    are the inputs of the page of the build under test, with check_page.py of idf/tools/web."""
+    sys.path.insert(0, str(HERE.parent / "web"))
+    import check_page
+    page, listing = built_index_page(ARGS.elf), built_index_sources(ARGS.elf)
+    found = (["the build has no index.html.gz or no index.html.sources"] if page is None or listing is None
+             else check_page.problems_of(page, listing, HERE.parent.parent.parent))
+    check("#311 the checks of the code text read www/ of the checkout: these files are the inputs "
+          "of the page of the build under test (index.html.sources)", not found,
+          "; ".join(found) or "each input agrees")
 
 
 def served_is_build(page):
@@ -9582,8 +9610,8 @@ def check_ip4_norm_226(doc, page_text):
     """Issue #226: the firmware rejects an IPv4 number with a leading zero (other programs read
     010 as the octal 8), with the error at its field. The web UI removes the leading zeros and the
     spaces when an IPv4 field loses the focus (decision of the product owner). No scenario runs a
-    browser, and idf/test/web/test_ip4norm.mjs tests the functions in Node.js: here the served
-    page must hold the code, and the validation must refuse the typed forms and accept the forms
+    browser, and idf/test/web/test_ip4norm.mjs tests the functions in Node.js: here the source
+    of the page must hold the code (#311), and the validation must refuse the typed forms and accept the forms
     that the page writes."""
     ui = {"ip4Norm": "function ip4Norm(v,net)" in page_text,
           "ip4Kind": "function ip4Kind(p)" in page_text,

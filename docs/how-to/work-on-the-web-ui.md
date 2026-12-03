@@ -4,7 +4,7 @@ This guide changes the web UI page and examines the change in a browser, without
 
 ## Before you start
 
-- Install Node.js 20.19 or later, with npm. The file `.nvmrc` gives the version of the CI.
+- Install Node.js 20.19 or later in the 20 series, or 22.12 or later, with npm. The file `.nvmrc` gives the version of the CI.
 - Install CMake, GCC and Python 3 for the host build. The mock of the REST API runs `build-host/cfg_api`, the validation of the firmware.
 - Go to the root folder of the repository for each command.
 

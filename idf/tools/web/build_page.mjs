@@ -22,7 +22,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, relative, resolve } from "node:path";
+import { dirname, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const TAG = '<script type="module" src="js/main.js"></script>';
@@ -91,7 +91,9 @@ async function main() {
     // key of .github/workflows/webui-page.yml: a new input goes into the three places
     const tools = ["package.json", "package-lock.json", "build_page.mjs"].map((n) => resolve(root, "idf/tools/web", n));
     const modules = chunks[0].moduleIds.filter((id) => !id.startsWith("\0") && existsSync(id));
-    const inputs = [...new Set([resolve(page), ...modules, ...tools])].map((f) => relative(root, f)).sort();
+    // "/" also on Windows: check_page.py on another computer reads the names
+    const inputs = [...new Set([resolve(page), ...modules, ...tools])]
+        .map((f) => relative(root, f).split(sep).join("/")).sort();
     const lines = inputs.map((f) => `${sha256(readFileSync(resolve(root, f)))}  ${f}`);
     writeFileSync(`${out}.sources`, `${sha256(readFileSync(out))}  page\n${lines.join("\n")}\n`);
 }

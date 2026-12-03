@@ -106,9 +106,15 @@ class CheckPage(unittest.TestCase):
         self.assertEqual(listed - in_cmake, set(), "inputs of the page that GW_WEB_SOURCES does not have")
         self.assertEqual(in_cmake ^ in_key, set(), "files in only one of GW_WEB_SOURCES and the cache key")
 
+    def test_a_damaged_list_is_refused_with_its_line(self):
+        listing = self.work / "index.html.sources"
+        listing.write_text(listing.read_text() + "\n" + "a line that is damaged\n")
+        self.refused("a line that is not")
+        self.refused("'a line that is damaged'")
+
     def test_a_changed_page_or_no_list_is_refused(self):
         self.pg.write_bytes(self.pg.read_bytes() + b" ")
-        self.refused("is not the page of its list of sources")
+        self.refused("the page is not the page of its list of inputs")
         (self.work / "index.html.sources").unlink()
         self.refused("index.html.sources is missing")
 
