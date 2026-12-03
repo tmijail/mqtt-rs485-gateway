@@ -15,13 +15,21 @@
  * CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP). The server has no buffer of its own. lwIP allocates the
  * PCB when the server starts and frees it when it stops. A query in more than one buffer (an IP
  * fragment) gets no answer: a DNS query of a phone is one small datagram.
+ *
+ * Issue #315: gw_ap calls gw_apdns_follow at each start of the access point and then once a
+ * second while it runs. Each call binds the server again when the lwIP interface of the access
+ * point has a new index (see do_follow). The server has only one PCB: a new bind removes the old
+ * PCB first, and a stop removes it. Many starts and stops in one boot keep no PCB, no task and
+ * no memory.
  */
 #include "gw_apdns.h"
 
 #include <stdatomic.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "esp_netif.h"
+#include "esp_netif_net_stack.h"   /* esp_netif_get_netif_impl */
 #include "gw_captive.h"
 #include "gw_claim.h"
 #include "lwip/ip.h"
@@ -74,13 +82,43 @@ static esp_err_t do_stop(void *ctx)
     return ESP_OK;
 }
 
-static esp_err_t do_start(void *ctx)
+/* Issue #315: the lwIP interface of an esp_netif is not fixed. esp_netif removes it from lwIP at
+ * each stop of the interface (WIFI_EVENT_AP_STOP: netif_remove) and adds it again at the next
+ * start (WIFI_EVENT_AP_START: netif_add). netif_add gives it a new number, thus a new index, and
+ * the start comes from the event loop, after esp_wifi_start returns. Until then the struct netif
+ * keeps the number of its last add, or number 0 before its first add: the index of that
+ * number (1) is the index of the loopback interface. Thus the index is read here, in the tcpip
+ * task, only from an interface that is in the list of lwIP and up. */
+_Static_assert(GW_APDNS_NAME_SIZE == NETIF_NAMESIZE, "the lwIP name of an interface");
+
+struct follow {
+    esp_netif_t *esp;
+    bool started;
+    char name[NETIF_NAMESIZE];
+};
+
+static esp_err_t do_follow(void *ctx)
 {
-    do_stop(NULL);
-    struct netif *nif = netif_get_by_index((u8_t)*(const int *)ctx);
-    if (nif == NULL) {
+    struct follow *f = ctx;
+    struct netif *want = esp_netif_get_netif_impl(f->esp);
+    struct netif *nif = NULL;
+    struct netif *n;
+    NETIF_FOREACH(n) {
+        if (n == want) {
+            nif = n;
+            break;
+        }
+    }
+    if (nif == NULL || !netif_is_up(nif)) {
+        do_stop(NULL);   /* a PCB with the index of a removed interface gets nothing */
         return ESP_ERR_NOT_FOUND;
     }
+    u8_t idx = netif_get_index(nif);
+    netif_index_to_name(idx, f->name);
+    if (s_pcb != NULL && s_pcb->netif_idx == idx) {
+        return ESP_OK;
+    }
+    do_stop(NULL);
     struct udp_pcb *pcb = udp_new_ip_type(IPADDR_TYPE_V4);
     if (pcb == NULL) {
         return ESP_ERR_NO_MEM;
@@ -92,24 +130,29 @@ static esp_err_t do_start(void *ctx)
     }
     udp_recv(pcb, on_query, NULL);
     s_pcb = pcb;
+    f->started = true;
     return ESP_OK;
 }
 
-esp_err_t gw_apdns_start(int netif_index)
+esp_err_t gw_apdns_follow(esp_netif_t *netif, bool *started, char name[GW_APDNS_NAME_SIZE])
 {
-    if (netif_index <= 0 || netif_index > 255) {
+    struct follow f = {.esp = netif};
+    *started = false;
+    name[0] = '\0';
+    if (netif == NULL) {
         return ESP_ERR_INVALID_ARG;
     }
-    esp_err_t e = esp_netif_tcpip_exec(do_start, &netif_index);
+    esp_err_t e = esp_netif_tcpip_exec(do_follow, &f);
     atomic_store(&s_running, e == ESP_OK);
+    *started = f.started;
+    snprintf(name, GW_APDNS_NAME_SIZE, "%s", f.name);
     return e;
 }
 
 void gw_apdns_stop(void)
 {
-    if (atomic_exchange(&s_running, false)) {
-        esp_netif_tcpip_exec(do_stop, NULL);
-    }
+    atomic_store(&s_running, false);
+    esp_netif_tcpip_exec(do_stop, NULL);
 }
 
 bool gw_apdns_running(void)

@@ -29,7 +29,8 @@ While the access point runs, the gateway acts as a captive portal for the client
 
 | Item | Value |
 |---|---|
-| When it runs | Only while the access point runs. It starts and stops with the access point |
+| When it runs | Only while the access point runs. It starts and stops with the access point. Each start of the access point in one boot starts it again (issue #315) |
+| Start | When the interface of the access point is in lwIP and up. Thus the start can come up to 1 s after the start of the access point. While the access point runs, the gateway examines the interface each second. When the interface gets a new lwIP index, the server starts again on that interface |
 | Interface | Only the interface of the access point. A client of the Ethernet or of the Wi-Fi station gets no answer |
 | Clients | Only the hosts of the subnet of the access point (the rule of the claim window) |
 | Address that the DHCP server of the access point gives as the DNS server | `192.168.4.1`, the default of ESP-IDF |
@@ -41,10 +42,15 @@ While the access point runs, the gateway acts as a captive portal for the client
 
 The answer copies the ID, the question and the RD bit of the query. It sets QR and AA. It does not copy an EDNS option of the query.
 
-The log gives the start and the stop:
+The log gives the start and the stop. The start gives the lwIP name of the interface, for example `ap2`:
 
-- `ap: captive portal: the DNS server answers each A query of a client of the access point with 192.168.4.1`
+- `ap: captive portal: the DNS server answers each A query of a client of the access point with 192.168.4.1 (lwIP interface ap2)`
 - `ap: captive portal: DNS server stopped (since boot: N answers, M queries without an answer)`
+
+The log gives a fault of the server:
+
+- `ap: captive portal: DNS server not started yet: the interface of the access point is not up after 10 s`. The gateway continues to try each second.
+- `ap: captive portal: DNS server not started (<error>): a phone does not open the guide page by itself`. For example, `ESP_ERR_NO_MEM` when lwIP has no free UDP PCB.
 
 ### The HTTP port
 
