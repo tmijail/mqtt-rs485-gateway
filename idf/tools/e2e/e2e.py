@@ -9617,7 +9617,7 @@ def check_ip4_norm_226(doc, page_text):
     that the page writes."""
     ui = {"ip4Norm": "function ip4Norm(v,net)" in page_text,
           "ip4Kind": "function ip4Kind(p)" in page_text,
-          "focusout": '$("#tab-config").addEventListener("focusout",ip4Blur);' in page_text}
+          "focusout": 'document.getElementById("tab-config").addEventListener("focusout",ip4Blur);' in page_text}
 
     def dry(dns, clients):
         d = json.loads(json.dumps(doc))

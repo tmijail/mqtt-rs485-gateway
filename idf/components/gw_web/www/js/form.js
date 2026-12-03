@@ -11,8 +11,10 @@ import { devParams, devTinfo, dtSel, readParams, renderTypes } from "./types.js"
 import { loadFiles, otaCaFld, readSf, renderBk, renderNet, renderServices, renderSf, renderTls, tlsInfo, webWarn } from "./network.js";
 import { pw194, PW2, upd191 } from "./save.js";
 import { loadCert, renderCerts, renderFiles } from "./certs.js";
+import { ownClear } from "./bridge.js";
 
 export function renderForms(){
+ ownClear();/* #312: a new form has no error at a field, also in the components */
  $("#f-gw").innerHTML=field("gateway.name","Name","str",0,0,{ml:63,help:"gname",ph:"Pump panel 2"})+field("gateway.location","Location","str",0,0,{ml:63,help:"gloc",ph:"Plant 2, hall B"})+
   field("gateway.comment","Comment","str",0,0,{ml:255,help:"gcom"}).replace('<div class="fld">','<div class="fld" style="grid-column:1/-1">');
  $("#f-net").innerHTML=field("network.dhcp","DHCP","bool",true)+field("network.ip","IP","str")+field("network.netmask","Netmask","str")+field("network.gateway","Gateway","str")+field("network.dns","DNS","str")+field("network.hostname","Hostname","str",0,0,{help:"host"})+field("network.mdns","mDNS (.local)","bool",true,0,{help:"mdns"});
@@ -57,7 +59,8 @@ export function readPrefix(){
 }
 export function readForms(){
  readPrefix();readLio();readSf();readParams();
- document.querySelectorAll("[data-p]").forEach(e=>{
+ /* #312: a control of a component (data-own) wrote its value into the document already */
+ document.querySelectorAll("[data-p]:not([data-own])").forEach(e=>{
   const p=e.dataset.p.replace(/\.(\d+)(?=\.|$)/g,".$1"),k=e.dataset.k;let v;
   if(k==="bool"){v=e.checked;if(get(cfg,p)===undefined&&v===(e.dataset.def==="1"))return}else if(k==="int"||k==="num"){if(e.value.trim()===""){unset(p);return}v=Number(e.value)}
   else if(k==="sel"){const cur=get(cfg,p);if(inv191(e)||(cur!=null&&e.value===cur))return;if(cur===undefined&&e.dataset.def!==undefined&&e.value===e.dataset.def)return;if(e.value===""){unset(p);return}v=e.value}else v=e.value;

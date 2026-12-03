@@ -80,12 +80,23 @@ export default [
         rules: { "no-restricted-syntax": ["error", ...MODULE_RULES] },
     },
     {
-        // core.js imports nothing: tags.js reads its lists at evaluation time
+        // core.js imports nothing: tags.js reads its lists at evaluation time. #312: except the
+        // state of Svelte (cfg is ui.doc), which imports nothing itself
         files: ["idf/components/gw_web/www/js/core.js"],
         rules: {
             "no-restricted-syntax": ["error", ...MODULE_RULES, {
+                selector: "ImportDeclaration[source.value!='./state.svelte.js']",
+                message: "core.js imports only state.svelte.js (#311, #312): another module can read it at evaluation time",
+            }],
+        },
+    },
+    {
+        // #312: the state of Svelte imports nothing (core.js imports it)
+        files: ["idf/components/gw_web/www/js/state.svelte.js"],
+        rules: {
+            "no-restricted-syntax": ["error", ...MODULE_RULES, {
                 selector: "ImportDeclaration",
-                message: "core.js imports nothing (#311): another module can read it at evaluation time",
+                message: "state.svelte.js imports nothing (#312): core.js imports it",
             }],
         },
     },

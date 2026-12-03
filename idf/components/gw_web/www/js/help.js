@@ -1,6 +1,8 @@
 // Issue #311: the explainers of the (?) buttons (#190): the texts (HELP) and the one popup.
-import { $ } from "./core.js";
 import { esc } from "./fields.js";
+import { flushSync, mount } from "svelte";
+import { ui } from "./state.svelte.js";
+import Explainer from "./Explainer.svelte";
 
 // #189 #190
 /* #190: the explainers of the (?) buttons. A Sparkplug ID has 32 bytes at most, a device or tag
@@ -117,55 +119,50 @@ export const HELP={
 export function qi(k,t){return `<button type="button" class="qi" data-x="${k}" data-t="${esc(t)}" aria-label="About ${esc(t)}" aria-expanded="false" aria-controls="xpl">?</button>`}
 /* #190: one explainer for all the (?) buttons. It opens on hover, on keyboard focus and on a click
    or tap (a click keeps it open). Esc, a click outside or a second click closes it. At the width
-   of a phone it is a sheet at the bottom of the screen (a dialog), on a scrim. */
-const XPL=document.createElement("div"),XSCR=document.createElement("div");
+   of a phone it is a sheet at the bottom of the screen (a dialog), on a scrim.
+   #312: Explainer.svelte shows it from the state (ui.xpl) and reads HELP. These listeners open and
+   close it for each (?) button. A button of a component (data-own) shows its state itself. */
 export let xb=null,xpin=false,xt=0,xskip=null;
 export const narrow=()=>matchMedia("(max-width:600px)").matches;
-const xfmt=s=>esc(s).replace(/`([^`]+)`/g,"<code>$1</code>");
-function xText(s){const [m,n]=s.split("\n~");return m.split("\n").map(p=>`<p>${xfmt(p)}</p>`).join("")+(n?`<p class="mut">${xfmt(n)}</p>`:"")}
+const XPL=()=>document.getElementById("xpl");
+const mark=(b,on)=>{if(b.dataset.own!==undefined)return;b.classList.toggle("on",on);b.setAttribute("aria-expanded",on);if(on)b.setAttribute("aria-describedby","xpl");else b.removeAttribute("aria-describedby")};
 export function xPos(){
- if(!xb||XPL.classList.contains("sheet"))return;
- const r=xb.getBoundingClientRect(),w=XPL.offsetWidth,h=XPL.offsetHeight;let t=r.bottom+6;
+ if(!xb||!ui.xpl||ui.xpl.sheet)return;
+ const r=xb.getBoundingClientRect(),e=XPL(),w=e.offsetWidth,h=e.offsetHeight;let t=r.bottom+6;
  if(t+h>innerHeight-8&&r.top-6-h>8)t=r.top-6-h;
- XPL.style.left=Math.max(8,Math.min(r.left-8,innerWidth-w-8))+"px";XPL.style.top=t+"px";
+ ui.xpl.left=Math.max(8,Math.min(r.left-8,innerWidth-w-8))+"px";ui.xpl.top=t+"px";flushSync();
 }
 export function xOpen(b,pin){
  clearTimeout(xt);
- if(xb!==b){xClose(false);xb=b;$("#xpl-t").textContent=b.dataset.t;$("#xpl-b").innerHTML=xText(HELP[b.dataset.x]||"")}
+ if(xb!==b){xClose(false);xb=b}
  xpin=xpin||pin;const sh=narrow();
- XPL.classList.toggle("sheet",sh);XSCR.classList.toggle("hidden",!sh);XPL.classList.remove("hidden");
- XPL.setAttribute("role",sh?"dialog":"tooltip");
- if(sh){XPL.setAttribute("aria-modal","true");XPL.setAttribute("aria-labelledby","xpl-t");XPL.style.left=XPL.style.top=""}
- else{XPL.removeAttribute("aria-modal");XPL.removeAttribute("aria-labelledby")}
- b.classList.add("on");b.setAttribute("aria-expanded","true");b.setAttribute("aria-describedby","xpl");
- xPos();if(sh&&pin)XPL.querySelector(".x").focus();
+ ui.xpl={el:b,key:b.dataset.x,title:b.dataset.t,sheet:sh,left:"",top:""};flushSync();mark(b,true);
+ xPos();if(sh&&pin)XPL().querySelector(".x").focus();
 }
 function xClose(back){
  clearTimeout(xt);if(!xb)return;const b=xb;xb=null;xpin=false;
- b.classList.remove("on");b.setAttribute("aria-expanded","false");b.removeAttribute("aria-describedby");
- XPL.classList.add("hidden");XSCR.classList.add("hidden");
+ ui.xpl=null;flushSync();mark(b,false);
  if(back&&b.isConnected){xskip=b;b.focus()}
 }
 const qiOf=e=>e.target.closest?e.target.closest("button.qi"):null;
 export function xKeep(f){if(!xb||xb.isConnected||!xb.dataset.k)return;const k=xb.dataset.k,n=document.querySelector(`button.qi[data-k="${k}"]`);
  if(!n){xClose(false);return}
- n.classList.add("on");n.setAttribute("aria-expanded","true");n.setAttribute("aria-describedby","xpl");xb=n;xPos();if(f){xskip=n;n.focus()}}
+ mark(n,true);xb=n;ui.xpl.el=n;xPos();if(f){xskip=n;n.focus()}}
 
 /* the wiring of the elements of this part: main.js calls it once, in the order of the page */
 export function init(){
-XPL.id="xpl";XPL.className="xpl hidden";XPL.innerHTML=`<div class="hd"><b id="xpl-t"></b><button type="button" class="x" aria-label="Close">&times;</button></div><div id="xpl-b"></div>`;
-XSCR.className="scrim hidden";document.body.append(XSCR,XPL);
+mount(Explainer,{target:document.body});
 document.addEventListener("click",e=>{const b=qiOf(e);
  if(b){if(xb===b&&xpin)xClose(false);else xOpen(b,true);return}
  if(e.target.closest&&e.target.closest("#xpl .x")){xClose(true);return}
- if(xb&&!XPL.contains(e.target))xClose(false)});
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&xb){xClose(XPL.contains(document.activeElement));e.preventDefault()}});
+ if(xb&&!XPL().contains(e.target))xClose(false)});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&xb){xClose(XPL().contains(document.activeElement));e.preventDefault()}});
 document.addEventListener("focusin",e=>{const b=qiOf(e);
  if(b){if(xskip===b)xskip=null;else if(!narrow()&&!xpin)xOpen(b,false);return}
- if(xb&&!XPL.contains(e.target))xClose(false)});
+ if(xb&&!XPL().contains(e.target))xClose(false)});
 document.addEventListener("focusout",e=>{if(xb&&e.target===xb&&!xpin)xClose(false)});
 document.addEventListener("pointerover",e=>{if(e.pointerType!=="mouse")return;const b=qiOf(e);
- if(b&&!narrow()&&!xpin)xOpen(b,false);else if(xb&&XPL.contains(e.target))clearTimeout(xt)});
+ if(b&&!narrow()&&!xpin)xOpen(b,false);else if(xb&&XPL().contains(e.target))clearTimeout(xt)});
 document.addEventListener("pointerout",e=>{if(e.pointerType!=="mouse"||!xb||xpin||document.activeElement===xb)return;
- const to=e.relatedTarget;if((qiOf(e)===xb||XPL.contains(e.target))&&!(to&&(xb.contains(to)||XPL.contains(to))))xt=setTimeout(()=>xClose(false),150)});
+ const to=e.relatedTarget;if((qiOf(e)===xb||XPL().contains(e.target))&&!(to&&(xb.contains(to)||XPL().contains(to))))xt=setTimeout(()=>xClose(false),150)});
 }

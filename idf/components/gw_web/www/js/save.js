@@ -9,6 +9,7 @@ import { webOff } from "./network.js";
 import { readForms, renderForms, show, sync } from "./form.js";
 import { st0 } from "./status.js";
 import { who } from "./maintenance.js";
+import { own191, ownClear, owned } from "./bridge.js";
 
 /* #194: a new web password needs the same value in a second field (a typing error locks the
    operator out: the recovery needs the USB console or a factory reset), and a save that removes
@@ -50,10 +51,15 @@ function card191(path){const p=String(path||"").replace(/\[(\d+)\]/g,".$1").spli
 /* the place of an error: [element, at its own field] */
 function at191(path){const e=fld191(path);if(e)return [e,true];const i=item191(path)||card191(path);return [i,false]}
 function bare191(m,path){m=String(m||"");if(path&&m.startsWith(path+": "))m=m.slice(path.length+2);return m.charAt(0).toUpperCase()+m.slice(1)}
-function clear191(){document.querySelectorAll(".ferr,.fwarn").forEach(e=>e.remove());
- document.querySelectorAll(".err,.wrn").forEach(e=>{e.classList.remove("err","wrn");e.removeAttribute("aria-invalid");e.removeAttribute("aria-describedby")});ccBadge()}
-function note191(el,text,cls){const s=document.createElement("span");s.className=cls==="err"?"ferr":"fwarn";s.id="fm"+(++fn191);s.textContent=text;
+/* #312: the errors of a component are in its state (bridge.js); the page does not write its DOM */
+function clear191(){ownClear();document.querySelectorAll(".ferr:not([data-own]),.fwarn:not([data-own])").forEach(e=>e.remove());
+ document.querySelectorAll(".err:not([data-own]),.wrn:not([data-own])").forEach(e=>{e.classList.remove("err","wrn");e.removeAttribute("aria-invalid");e.removeAttribute("aria-describedby")});ccBadge()}
+function note191(el,text,cls){if(owned(el)){own191(el,text,cls);ccReveal(el);ccBadge();return}const s=document.createElement("span");s.className=cls==="err"?"ferr":"fwarn";s.id="fm"+(++fn191);s.textContent=text;
  el.classList.add(cls);el.insertAdjacentElement("afterend",s);if(cls==="err")el.setAttribute("aria-invalid","true");el.setAttribute("aria-describedby",s.id);ccReveal(el);ccBadge()}
+/* #312: + and x of a list in a component: the errors at the fields go, as with the renderForms() of
+   + and x before #312; an error in the header of a card stays */
+export function redraw191(){ownClear();document.querySelectorAll("#tab-config .ferr:not([data-own]),#tab-config .fwarn:not([data-own])").forEach(s=>{const a=s.previousElementSibling;
+ if(a&&a.matches("h2.ch"))return;if(a){a.classList.remove("err","wrn");a.removeAttribute("aria-invalid");a.removeAttribute("aria-describedby")}s.remove()});ccBadge()}
 /* the device, the tag and the label of a field, for example "Pump1 · Unit ID" */
 /* the text of a label, a heading or a table head without its (?) button */
 function lbl191(e){const c=e.cloneNode(true);c.querySelectorAll("button.qi").forEach(b=>b.remove());return c.textContent}

@@ -1,6 +1,6 @@
 // Issue #311: the IPv4 normalization of the fields (#226). idf/test/web/test_ip4norm.mjs imports
-// this module and tests its three functions.
-import { $ } from "./core.js";
+// this module and tests its three functions. #312: it imports nothing (core.js imports the state of
+// Svelte, which Node.js cannot load without the compiler).
 
 /* #226: the firmware accepts an IPv4 number only without a leading zero, a sign or a space (other
    programs read 010 as the octal 8). A leading zero comes from a zero-padded notation, which is
@@ -20,5 +20,5 @@ export function ip4Blur(e){const t=e.target,k=t&&t.dataset?ip4Kind(t.dataset.p||
 
 /* the wiring of the elements of this part: main.js calls it once, in the order of the page */
 export function init(){
-$("#tab-config").addEventListener("focusout",ip4Blur);
+document.getElementById("tab-config").addEventListener("focusout",ip4Blur);
 }

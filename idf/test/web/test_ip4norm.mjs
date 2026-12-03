@@ -1,6 +1,6 @@
 // Issue #226: the unit test of the IPv4 normalization of the web UI (ip4Kind, ip4Norm, ip4Blur in
 // idf/components/gw_web/www/js/ip4.js, #311), without a browser. The test imports the module: it
-// imports only core.js, which touches no DOM at its evaluation. Node.js finds the ES module syntax
+// imports nothing (#312) and touches no DOM at its evaluation. Node.js finds the ES module syntax
 // without a package.json (Node.js 20.19 or later, 22.7 or later).
 // Run it from any directory: node --test idf/test/web/test_ip4norm.mjs
 // The CI job host-tests runs it after ESLint.
@@ -100,5 +100,5 @@ test("ip4Blur does not change a correct value or a field without an IPv4 value",
 });
 
 test("the page calls ip4Blur when a field of the Configuration tab loses the focus", () => {
-    assert.ok(src.includes('$("#tab-config").addEventListener("focusout",ip4Blur);'));
+    assert.ok(src.includes('document.getElementById("tab-config").addEventListener("focusout",ip4Blur);'));
 });

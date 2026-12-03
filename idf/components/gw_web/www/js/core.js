@@ -1,6 +1,8 @@
 // Issue #311: the shared state of the page (cfg, tab, pfx), the value lists of gw_config.c and
 // the REST client. This module imports nothing: tags.js reads its lists at evaluation time.
 // The other modules change cfg, tab and pfx with setCfg, setTab and setPfx.
+// #312: it imports only the state of Svelte (state.svelte.js imports nothing): cfg is ui.doc.
+import { ui } from "./state.svelte.js";
 export const $=s=>document.querySelector(s);
 export let cfg=null,tab="status",pfx=null;
 /* #167: the full value sets of gw_config.c (k_parity_names, k_area_names, k_type_names,
@@ -29,6 +31,8 @@ export async function api(method,path,body){
 }
 export function msg(t,cls){const m=$("#msg");m.textContent=t;m.className=cls||"mut"}
 /* the other modules change these values with a setter: a module cannot assign an imported binding */
-export function setCfg(v){cfg=v}
+/* #312: the document is state of Svelte: cfg is the proxy of ui.doc, thus a change of a module
+   also shows in the components */
+export function setCfg(v){ui.doc=v;cfg=ui.doc}
 export function setTab(v){tab=v}
 export function setPfx(v){pfx=v}

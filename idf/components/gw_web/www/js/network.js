@@ -1,6 +1,6 @@
 // Issue #311: the cards Wi-Fi, IPv6, Time, Modbus TCP, Remote syslog and MQTT (the backup
 // brokers, the TLS files), the Wi-Fi scan, the web warnings and store & forward.
-import { $, api, cfg, LEVEL, ROLE } from "./core.js";
+import { $, api, cfg, ROLE } from "./core.js";
 import { ctl, esc, field, get, set } from "./fields.js";
 import { narrow, qi } from "./help.js";
 import { ask } from "./dialog.js";
@@ -8,18 +8,18 @@ import { ccBool } from "./cards.js";
 import { val } from "./umh.js";
 import { base191 } from "./save.js";
 import { grp } from "./status.js";
-import { mount, unmount } from "svelte";
+import { remount } from "./bridge.js";
 import NtpServers from "./NtpServers.svelte";
+import SyslogCard from "./SyslogCard.svelte";
 
 /* #201 #208 #221: the cards Wi-Fi, IPv6 and Time */
-let ntpApp=null;
 export function renderNet(){
  $("#f-wifi").innerHTML=field("network.wifi.enabled","Enabled","bool",false)+field("network.wifi.role","Role","sel",ROLE,"backup",{help:"role"})+field("network.wifi.failback_s","Failback (s)","int",0,0,{help:"fb",ph:"30"});
  $("#f-wifi2").innerHTML=`<div class="fld span2"><span class="lbl"><label for="i-network.wifi.ssid">SSID</label>${qi("ssid","SSID")}</span><div class="srow">${ctl("network.wifi.ssid","str",0,0,{ml:32})}<button type="button" id="w-find" aria-expanded="${!$("#w-nets").classList.contains("hidden")}" aria-controls="w-nets">Find networks</button></div></div>`+field("network.wifi.password","Password","pw",0,0,{ml:64,help:"wpw"});
  $("#f-wifi-ip").innerHTML=field("network.wifi.dhcp","DHCP","bool",true)+field("network.wifi.ip","IP","str")+field("network.wifi.netmask","Netmask","str")+field("network.wifi.gateway","Gateway","str")+field("network.wifi.dns","DNS","str");
  $("#f-v6").innerHTML=field("network.ipv6.enabled","Enabled","bool",false,0,{help:"v6en"})+field("network.ipv6.slaac","SLAAC","bool",true,0,{help:"slaac"})+field("network.ipv6.address","Static address (Ethernet)","str",0,0,{help:"v6addr"})+field("network.ipv6.dns","DNS (IPv6)","str",0,0,{help:"v6dns"});
  /* #312: the card Time is a Svelte component; a new mount starts from the document */
- if(ntpApp)unmount(ntpApp);ntpApp=mount(NtpServers,{target:$("#f-ntp")});
+ remount($("#f-ntp"),NtpServers);
  wifiList();
 }
 /* #216 #221: the cards Modbus TCP and Remote syslog */
@@ -27,7 +27,8 @@ export function renderServices(){
  $("#f-mbtcp").innerHTML=field("modbus_tcp.enabled","Enabled","bool",false,0,{help:"mben",hint:"No authentication. Limit the clients below."})+field("modbus_tcp.port","Port","int",0,0,{ph:"502"})+field("modbus_tcp.idle_timeout_s","Idle timeout (s)","int",0,0,{help:"idle",ph:"60"});
  $("#f-mbc").innerHTML=lstFld("mbc","Allowed clients","mbc");
  $("#f-mbloc").innerHTML=field("modbus_tcp.local_unit_id","Local unit ID","int",0,0,{help:"lunit",ph:"0 = off"})+field("modbus_tcp.local_writes","Local writes (DOs)","bool",false,0,{help:"lwr"});
- $("#f-syslog").innerHTML=field("syslog.host","Host","str",0,0,{ml:127,ph:"empty = off",help:"slhost"})+field("syslog.port","Port (UDP)","int",0,0,{ph:"514"})+field("syslog.level","Level","sel",LEVEL,"info",{help:"sllvl"});
+ /* #312: the card Remote syslog is a Svelte component (SyslogCard.svelte) */
+ remount($("#f-syslog"),SyslogCard);
 }
 /* #216 #221: a list of the document (modbus_tcp.allowed_clients, mqtt.backup_brokers): a row for
    each item, x removes it, + adds an empty row (an empty row is an error at its field, #191).
