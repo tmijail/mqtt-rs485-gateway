@@ -788,10 +788,10 @@ Without these keys, the build option applies (`CONFIG_GW_MB_BLOCK_READS`, `CONFI
 - **Patterns:** one beep is 150 ms of tone and 150 ms of silence. Each alarm sounds its burst each 10 s while its condition continues: `device_offline` 1 beep, `mqtt_down` 2 beeps, `config_error` 3 beeps. If there are a number of alarms, the alarm with the most beeps sounds.
 - **`config_error`:** a rejected configuration cannot enable an alarm. Thus the alarms of the last valid configuration apply (saved in NVS). After a factory reset, it does not sound.
 - **BOOT button.** These beeps sound with or without alarms:
-  - 1 beep at 2 s while you hold the button, and 1 beep when you release it after 2 to 10 s (access point, NET-5; claim window, CFG-8; issue #292). During the boot, the gateway ignores the push and gives no beep: push the button again when the boot is complete (issue #187);
+  - 1 beep at 2 s while you hold the button (access point, NET-5; claim window, CFG-8; issue #292). The release gives no beep (issue #316). During the boot, the gateway ignores the push and gives no beep: push the button again when the boot is complete (issue #187);
   - 1 beep when the claim window sets the web password;
-  - 2 beeps at 10 s while you hold the button, as a warning (issue #292);
-  - 2 beeps when the factory reset starts (CFG-5): at the release of the button after 10 s, or on request from the web UI, the REST API or the shell.
+  - 2 beeps at 10 s while you hold the button, as a warning (issue #292). The release after 10 s starts the factory reset and gives no beep (issue #316);
+  - 2 beeps when a factory reset starts on request from the web UI, the REST API or the shell (CFG-5).
 - You cannot stop an alarm while its condition continues.
 - **`mqtt_down` and the clock:** while the gateway waits for a valid clock (TIME-1, issue #160), there is no Sparkplug session. Thus `mqtt_down` also sounds then, if it is enabled. The operator must set the time or make SNTP available.
 

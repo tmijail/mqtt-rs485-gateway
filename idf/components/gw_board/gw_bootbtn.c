@@ -85,13 +85,13 @@ static void button_task(void *arg)
         case GW_BTN_FACTORY_RESET:
             ESP_LOGW(TAG, "BOOT released after %lu ms: factory reset", (unsigned long)before);
             gw_status_set(GW_ST_RESETTING, true);
-            /* IO-6: the confirmation, before the long flash erase (the buzzer task stops during
-             * the erase: a warning that still sounds also ends first) */
-            gw_buzzer_beep_wait(2);
+            /* issue #316: no beep at the release (the 2 beeps at 10 s were the signal). The
+             * buzzer task stops during the long flash erase: a warning that still sounds ends
+             * first, so that the tone does not stay on */
+            gw_buzzer_wait();
             break;
         case GW_BTN_COMMISSIONING:
-            /* issue #187: the beep comes from the handler, only when it accepts the gesture
-             * (none while the gateway still starts) */
+            /* issue #316: no beep at the release (the 1 beep at 2 s was the signal) */
             ESP_LOGW(TAG, "BOOT pressed %lu ms: commissioning access point", (unsigned long)before);
             break;
         default:

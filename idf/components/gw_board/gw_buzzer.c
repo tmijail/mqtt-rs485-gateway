@@ -206,13 +206,9 @@ void gw_buzzer_wake(void)
     }
 }
 
-void gw_buzzer_beep_wait(uint8_t beeps)
+/* Wait until the task has played the requests up to number @p mine. */
+static void wait_played(unsigned mine, uint8_t beeps)
 {
-    if (!s_ok) {
-        return;
-    }
-    gw_buzzer_beep(beeps);
-    unsigned mine = atomic_load(&s_queued);
     /* bounded: an alarm burst in progress plus these beeps, plus the rest of an identify (#207:
      * the beeps wait for its end; the 2 beeps of a factory reset must sound before the erase) */
     uint32_t elapsed;
@@ -222,4 +218,22 @@ void gw_buzzer_beep_wait(uint8_t beeps)
          waited += TICK_MS) {
         vTaskDelay(pdMS_TO_TICKS(TICK_MS));
     }
+}
+
+void gw_buzzer_beep_wait(uint8_t beeps)
+{
+    if (!s_ok) {
+        return;
+    }
+    gw_buzzer_beep(beeps);
+    wait_played(atomic_load(&s_queued), beeps);
+}
+
+void gw_buzzer_wait(void)
+{
+    if (!s_ok) {
+        return;
+    }
+    /* the number of beeps still to play is not kept: the bound takes the most */
+    wait_played(atomic_load(&s_queued), GW_BUZZ_MAX_BEEPS);
 }

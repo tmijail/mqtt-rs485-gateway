@@ -170,7 +170,7 @@ The status LED and the buzzer give the state of the access point and the result 
 
 - The claim window, or an open access point: blue and white, alternately.
 - The access point with WPA2: a short cyan flash each 2 s over the pattern of the gateway.
-- BOOT held for 2 s, after the end of the boot: 1 beep. Then BOOT released before 10 s: 1 more beep. During the boot, no beep.
+- BOOT held for 2 s, after the end of the boot: 1 beep. The release before 10 s gives no beep. During the boot, no beep.
 - The claim window set the web password: 1 beep.
 
 ## The card "Access point" of the web UI
