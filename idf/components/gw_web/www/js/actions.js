@@ -8,14 +8,14 @@ import { ccApply, plur, typeOpen, typeSave } from "./cards.js";
 import { dtApply } from "./types.jsx";
 import { dtNameErr, dtNames, parText, PMAX } from "./types.js";
 import { LISTS } from "./lists.jsx";
-import { readForms, renderForms, show, unset } from "./form.js";
+import { renderForms, show, unset } from "./form.js";
 import { discard290, imp290, save290, upd191 } from "./save.js";
 import { get, inv191, refOf, set } from "./store.js";
 
 /* q5 of the decisions of #310: the first free <base><n> from 1, without a difference of case */
 function free191(base,names){const ns=names.map(n=>String(n).toLowerCase());let k=1;while(ns.includes((base+k).toLowerCase()))k++;return base+k}
 /* + tag, x (a tag), Remove device and Remove type; @base of a tag: "devices.<i>" or "device_types.<j>" */
-function tagOps(e){const t=e.target.dataset||{};if(!(t.addTag||t.delTag||t.delDev||t.delDt))return;readForms();
+function tagOps(e){const t=e.target.dataset||{};if(!(t.addTag||t.delTag||t.delDev||t.delDt))return;
  if(t.addTag){const o=get(cfg,t.addTag);if(!Array.isArray(o.tags))o.tags=[];o.tags.push({name:free191("Tag",o.tags.map(t=>t&&t.name)),area:"holding",address:0,type:"uint16"})}
  if(t.delTag){const[b,k]=t.delTag.split("|"),o=get(cfg,b);if(o&&Array.isArray(o.tags))o.tags.splice(+k,1)}
  if(t.delDev)cfg.devices.splice(+t.delDev,1);
@@ -36,10 +36,10 @@ $("#b-export").onclick=()=>{location.href="/api/config?download=1"};
 $("#b-import").onchange=async e=>{const f=e.target.files[0];if(!f)return;const t=await f.text();let d;try{d=JSON.parse(t)}catch(x){imp290("The file is not JSON: "+x.message);return}
  if(!d||typeof d!=="object"||Array.isArray(d)){imp290("The file is not a configuration document: it must be a JSON object. Nothing was imported.");return}setCfg(d);setTab("");show("json");msg("Imported into the editor: examine it, then click Save and restart.");upd191()};
 /* #289: the lowest unit that no device and not the local unit of Modbus TCP use, and a free name */
-$("#add-dev").onclick=()=>{readForms();const ds=cfg.devices=cfg.devices||[],us=ds.map(d=>+d.unit_id).concat(+(cfg.modbus_tcp||{}).local_unit_id||0);let u=1;while(us.includes(u))u++;
+$("#add-dev").onclick=()=>{const ds=cfg.devices=cfg.devices||[],us=ds.map(d=>+d.unit_id).concat(+(cfg.modbus_tcp||{}).local_unit_id||0);let u=1;while(us.includes(u))u++;
  ds.push({name:free191("Dev",ds.map(d=>d.name)),unit_id:u,tags:[{name:"Tag1",area:"holding",address:0,type:"uint16"}]});renderForms()};
 /* #213: a new type opens */
-$("#add-dt").onclick=()=>{readForms();const a=cfg.device_types=Array.isArray(cfg.device_types)?cfg.device_types:[],n=free191("Type",dtNames());
+$("#add-dt").onclick=()=>{const a=cfg.device_types=Array.isArray(cfg.device_types)?cfg.device_types:[],n=free191("Type",dtNames());
  a.push({name:n,tags:[{name:"Tag1",area:"holding",address:0,type:"uint16"}]});typeOpen.add(n);typeSave();renderForms()};
 $("#f-dev").onclick=tagOps;$("#f-dt").onclick=tagOps;
 /* the device @p i as an object: the card draws a row also for an item of another kind (devOf() of
@@ -50,7 +50,7 @@ const devObj=i=>{const d=cfg.devices[i];return d&&typeof d==="object"&&!Array.is
    #332: the field writes nothing (devices.jsx): the handler writes the key after the question. The old
    type is the type of the document of the last draw (refOf) */
 $("#f-dev").addEventListener("change",async e=>{const s=e.target,m=/^devices\.(\d+)\.type$/.exec(s.dataset.p||"");if(!m)return;const i=+m[1],r=refOf(`devices.${i}.type`),prev=r==null?"":String(r),nv=s.value;
- readForms();const d=devObj(i),own=Array.isArray(d.tags)?d.tags.length:0;
+ const d=devObj(i),own=Array.isArray(d.tags)?d.tags.length:0;
  /* "(invalid value)" keeps the stored value (q8 of #310) */
  if(inv191(s))return;
  if(nv&&!prev&&own){const j=dtNames().indexOf(nv),n=j>=0&&Array.isArray(cfg.device_types[j].tags)?cfg.device_types[j].tags.length:0,nm=esc(d.name||`Device ${i+1}`);
@@ -64,7 +64,7 @@ $("#f-dev").addEventListener("change",async e=>{const s=e.target,m=/^devices\.(\
 $("#f-dev").addEventListener("click",async e=>{const b=e.target.closest&&e.target.closest("[data-mk-type],[data-goto-dt]");if(!b)return;
  if(b.dataset.gotoDt!==undefined){e.preventDefault();const j=b.dataset.gotoDt,c=$("#dt-card");if(!c.classList.contains("open"))ccApply(c,true,true);dtApply(j,true,true);
   const f=document.getElementById(`i-device_types.${j}.name`);if(f){f.scrollIntoView({block:"center"});f.focus({preventScroll:true})}return}
- readForms();const i=+b.dataset.mkType,d=devObj(i),nm=d.name||`Device ${i+1}`,tags=Array.isArray(d.tags)?d.tags:[];
+ const i=+b.dataset.mkType,d=devObj(i),nm=d.name||`Device ${i+1}`,tags=Array.isArray(d.tags)?d.tags:[];
  const name=await ask({title:`Make a device type from the tags of ${nm}`,action:"Make the type",fact:plur(tags.length,"tag"),
   input:{label:"Name of the new type",value:nm,ml:39,hint:"1 to 39 bytes. No /, + or #. It is also the name of the Sparkplug template.",check:v=>dtNameErr(v,dtNames())},
   html:`<ul style="margin-top:12px"><li>The new type gets a copy of the ${plur(tags.length,"tag")} of ${esc(nm)}.</li><li>${esc(nm)} then uses the type, and has no own tags.</li><li>Other devices can select the type.</li></ul>`});
@@ -75,13 +75,13 @@ $("#f-dev").addEventListener("click",async e=>{const b=e.target.closest&&e.targe
    at each input, so the old name is the name of the document of the last draw (refOf). #362: an
    open row stays open with the new name, and with the old name after Discard (typeOpen keeps both) */
 $("#f-dt").addEventListener("change",e=>{const m=/^device_types\.(\d+)\.name$/.exec(e.target.dataset.p||"");if(!m)return;const j=+m[1],old=String(refOf(`device_types.${j}.name`)??"");
- readForms();const nv=String(get(cfg,`device_types.${j}.name`)??"");if(nv===old)return;
+ const nv=String(get(cfg,`device_types.${j}.name`)??"");if(nv===old)return;
  (cfg.devices||[]).forEach(d=>{if(d&&old!==""&&d.type===old)d.type=nv});if(typeOpen.has(old)){typeOpen.add(nv);typeSave()}
  const a=document.activeElement&&document.activeElement.id;renderForms();const f=a&&document.getElementById(a);if(f)f.focus()});
 /* #276: + parameter and x (a parameter). The removal asks first (#193) when a device of the type has its
    own value for the parameter: these values go away. If no device has one, the button removes the
    parameter immediately, as it removes a tag (approved prototype of #276). */
-$("#f-dt").addEventListener("click",async e=>{const t=e.target.dataset||{};if(t.addPar===undefined&&t.delPar===undefined)return;readForms();
+$("#f-dt").addEventListener("click",async e=>{const t=e.target.dataset||{};if(t.addPar===undefined&&t.delPar===undefined)return;
  if(t.addPar!==undefined){const ty=cfg.device_types[+t.addPar],a=ty.params=Array.isArray(ty.params)?ty.params:[];if(a.length>=PMAX)return;
   const ns=a.map(q=>String(q&&q.name)),k0=a.length;let k=k0+1;while(ns.includes("Param"+k))k++;a.push({name:"Param"+k,type:"string"});renderForms();
   const f=document.getElementById(`i-device_types.${t.addPar}.params.${k0}.name`);if(f){f.focus();f.select()}return}
@@ -95,7 +95,7 @@ $("#f-dt").addEventListener("click",async e=>{const t=e.target.dataset||{};if(t.
  a.splice(k,1);if(!a.length)delete ty.params;own.forEach(u=>{delete u.d.params[n];if(!Object.keys(u.d.params).length)delete u.d.params});renderForms()});
 $("#f-dt").addEventListener("change",e=>{const m=/^device_types\.(\d+)\.params\.(\d+)\.(name|type)$/.exec(e.target.dataset.p||"");if(parBusy||!m)return;
  /* #332: the field writes the name at each input, so the old name is the name of the document of the last draw (refOf) */
- const j=+m[1],k=+m[2],old=String(refOf(`device_types.${j}.params.${k}.name`)??"");readForms();const ty=cfg.device_types[j],q=ty&&Array.isArray(ty.params)?ty.params[k]:null;if(!q)return;
+ const j=+m[1],k=+m[2],old=String(refOf(`device_types.${j}.params.${k}.name`)??"");const ty=cfg.device_types[j],q=ty&&Array.isArray(ty.params)?ty.params[k]:null;if(!q)return;
  if(m[3]==="name"){const nv=String(q.name??""),tn=String(ty.name??"");if(nv===old||nv==="")return;
   (cfg.devices||[]).forEach(d=>{const o=d&&tn!==""&&d.type===tn&&d.params&&typeof d.params==="object"?d.params:null;
    if(o&&Object.prototype.hasOwnProperty.call(o,old)&&!Object.prototype.hasOwnProperty.call(o,nv)){o[nv]=o[old];delete o[old]}})}
@@ -104,7 +104,7 @@ $("#f-dt").addEventListener("change",e=>{const m=/^device_types\.(\d+)\.params\.
    else{const x=typeof d==="boolean"||String(d).trim()===""?NaN:Number(d);if(Number.isFinite(x))q.default=x;else delete q.default}}}
  const a=document.activeElement&&document.activeElement.id;parBusy=true;try{renderForms()}finally{parBusy=false}const f=a&&document.getElementById(a);if(f)f.focus()});
 $("#tab-config").addEventListener("click",e=>{
- const t=e.target.closest&&e.target.closest("[data-ladd],[data-ldel]");if(!t)return;readForms();
+ const t=e.target.closest&&e.target.closest("[data-ladd],[data-ldel]");if(!t)return;
  const add=t.dataset.ladd!==undefined,[k,i]=(add?t.dataset.ladd:t.dataset.ldel).split("."),L=LISTS[k];let a=get(cfg,L.p);
  if(add){if(!Array.isArray(a)){a=L.def?[L.def]:[];set(cfg,L.p,a)}if(a.length<L.max)a.push(k==="bk"?{host:""}:"")}
  else if(Array.isArray(a)){a.splice(+i,1);if(!a.length)unset(L.p)}

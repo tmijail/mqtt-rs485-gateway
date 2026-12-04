@@ -30,12 +30,12 @@ export const INV = "\u0000inv";
 /**
  * The rules of the form for each kind of control (#310: the form never adds or changes a value
  * alone): "keep" (the reference value stays), "drop" (no key) or "put" and the value.
- * readForms() (form.js) and input() below use them. @p raw: the checked state of a "bool", the
+ * input() below uses them. @p raw: the checked state of a "bool", the
  * text of a "str", "pw", "int" or "num", the value of a "sel" (INV for "(invalid value)").
  * @p ref: the reference value of the key. @p def: the default of the parser (a bool, or the
  * default option of a sel): the form adds no key while the default stays.
  */
-export function rule(kind, raw, ref, def) {
+function rule(kind, raw, ref, def) {
     if (kind === "int" || kind === "num") return raw.trim() === "" ? ["drop"] : ["put", Number(raw)];
     if (kind === "bool") return ref === undefined && raw === !!def ? ["keep"] : ["put", raw];
     if (kind === "sel") {
@@ -75,6 +75,11 @@ export function shownOf(path, kind, opts, def) {
     const v = keyOf(path).value;
     if (kind === "bool") return v == null ? !!def : !!v;
     return v == null ? (def ?? opts[0]) : String(v);
+}
+/** #333: the text of @p path as textOf() gives it, without a new signal (the summaries of the cards). */
+export function textNow(p) {
+    const t = typed.get(p)?.value, v = get(cfg, p);
+    return t != null ? t : v == null ? "" : String(v);
 }
 /** The signal of the notes of @p path: [{text, cls ("err" or "wrn"), id}], the last one first. */
 export const notesOf = (p) => sig(notes, p, () => []);

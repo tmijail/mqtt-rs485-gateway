@@ -5,7 +5,7 @@
 // (#214).
 // + device, + tag, x, Remove device, the field Device type, Make a type from these tags and Go to
 // the type go to the handlers of actions.js (#add-dev, data-add-tag, data-del-tag, data-del-dev,
-// the change of the field Device type, data-mk-type, data-goto-dt): readForms(), the change,
+// the change of the field Device type, data-mk-type, data-goto-dt): the change,
 // renderForms(). The header of a device row and its summary follow the signals (RowHead of ui.jsx).
 import { batch } from "@preact/signals";
 import { $ } from "./core.js";

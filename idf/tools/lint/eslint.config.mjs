@@ -29,6 +29,12 @@ const rules = {
     "no-useless-assignment": "off",
 };
 
+// #333: no HTML text in a component (the Configuration tab)
+const NO_HTML_JSX = {
+    selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
+    message: "the Configuration tab makes no HTML text (#333): JSX escapes each value",
+};
+
 // #311: a statement at the top level of a module, other than a declaration, an import or an export
 const MODULE_RULES = [{
     selector: "Program > :not(ImportDeclaration, ExportNamedDeclaration, ExportDefaultDeclaration, " +
@@ -75,27 +81,22 @@ export default [
         rules: { "no-restricted-syntax": ["error", ...MODULE_RULES] },
     },
     {
-        // #333: the modules of the Configuration tab make no HTML text: a Preact component draws
-        // a control (JSX escapes each value), and other code makes its elements with the DOM API.
-        // Not here: dialog.js (ask() takes an HTML text from its callers, each value through esc()
-        // of fields.js) and the modules of the tabs Status and Maintenance (#334)
-        files: ["idf/components/gw_web/www/js/*.jsx", ...["actions", "cards", "core", "fields", "form", "help", "ip4",
-            "network", "save", "store", "tags", "types"].map((m) => `idf/components/gw_web/www/js/${m}.js`)],
+        // #333: the modules of the web UI make no HTML text: a Preact component draws a control
+        // (JSX escapes each value), and other code makes its elements with the DOM API. Not yet:
+        // dialog.js (ask() takes an HTML text from its callers, each value through esc() of
+        // fields.js) and the modules of the tabs Status and Maintenance (#334)
+        files: ["idf/components/gw_web/www/js/*.js", "idf/components/gw_web/www/js/*.jsx"],
+        ignores: ["dialog", "status", "maintenance", "log", "firmware"].map((m) => `idf/components/gw_web/www/js/${m}.js`),
         rules: {
             "no-restricted-properties": ["error", ...["innerHTML", "outerHTML", "insertAdjacentHTML"].map((property) => ({
-                property, message: "the Configuration tab makes no HTML text (#333): use a component or the DOM API",
+                property, message: "the web UI makes no HTML text (#333): use a component or the DOM API",
             }))],
         },
     },
     {
         // #333: and no HTML text in a component
         files: ["idf/components/gw_web/www/js/*.jsx"],
-        rules: {
-            "no-restricted-syntax": ["error", ...MODULE_RULES, {
-                selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
-                message: "the Configuration tab makes no HTML text (#333): JSX escapes each value",
-            }],
-        },
+        rules: { "no-restricted-syntax": ["error", ...MODULE_RULES, NO_HTML_JSX] },
     },
     {
         // #312: store.js is the bottom of the import graph of the components: it imports only

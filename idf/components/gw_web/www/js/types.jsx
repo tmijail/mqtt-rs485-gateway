@@ -4,7 +4,7 @@
 // validation also refuses a device with a type that does not exist.
 // + tag, x, Remove type, + parameter, x of a parameter, a new name of a type or a parameter and
 // another type of a parameter go to the handlers of actions.js (data-add-tag, data-del-tag,
-// data-del-dt, data-add-par, data-del-par, and the change of a field): readForms(), the change,
+// data-del-dt, data-add-par, data-del-par, and the change of a field): the change,
 // renderForms(). The header of a type row and its summary follow the signals (RowHead of ui.jsx).
 import { useComputed } from "@preact/signals";
 import { $ } from "./core.js";

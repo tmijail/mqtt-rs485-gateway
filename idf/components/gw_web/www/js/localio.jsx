@@ -144,10 +144,10 @@ const setCh = (t, i, k, v) => { const s = st.value; lioWrite({ ...s, [t]: s[t].m
 /* #191: the paths of the list items of Local I/O at the controls of their channel: a rule, a fast
    counter and an item of run_hours (q4 of #310; the last item of a channel wins). The fifth fast
    counter is an error of the list */
-/* the lists of the last draw or read of the form: a note of a check keeps its control until the
-   next check or draw, also when the form adds or removes an item (as the old readLio()) */
+/* the lists of the last draw of the form or the last check: a note of a check keeps its control
+   until the next check or draw, also when the form adds or removes an item (as the old readLio()) */
 const lists = signal({});
-/** renderLio() and readForms() (form.js): the paths of the errors from the lists of the document. */
+/** renderLio() and a check (save290() of save.js): the paths of the errors from the lists of the document. */
 export function lioMarks() { lists.value = { ru: get(cfg, "local_io.rules"), fc: get(cfg, "local_io.fast_counters"), rl: get(cfg, "local_io.run_hours") }; }
 const marks = computed(() => {
     const { ru, fc, rl } = lists.value, m = { di: [], dout: [] };

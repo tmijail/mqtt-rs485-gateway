@@ -2,7 +2,7 @@
 // (ntp.servers, #312) and the allowed clients of Modbus TCP (one list of strings), the backup
 // brokers of MQTT, the device prefix of Sparkplug (#172) and store & forward (#221).
 // + and x of the three lists go to the list handler of actions.js (data-ladd, data-ldel and
-// LISTS below): readForms(), the change, renderForms(). The device prefix and store & forward
+// LISTS below): the change, renderForms(). The device prefix and store & forward
 // write their key at each change.
 import { Fragment } from "preact";
 import { signal } from "@preact/signals";

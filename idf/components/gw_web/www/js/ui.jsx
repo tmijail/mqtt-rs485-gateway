@@ -84,17 +84,23 @@ export const Field = ({ label, help, hint, hid, wide, cls, children, ...p }) => 
     </div>
 );
 
+/* the parts of a header: the button @p attr = @p i with the title @p title, which opens and closes
+   the body @p body, the summary @p sum and the error count */
+const Head = ({ attr, i, body, title, open, sum }) => <>
+    <button type="button" class="coll" {...{ [attr]: i }} aria-expanded={String(open)} aria-controls={body}><span class="car" aria-hidden="true">{open ? "▾" : "▸"}</span><span class="ct">{title}</span></button>
+    <span class="tsum">{sum}</span><span class="ebadge hidden" />
+</>;
+/** #332: the header of a device row (@p attr "data-dcc") or of a type row ("data-tcc"). */
+export const RowHead = (p) => <div class="dhd"><Head {...p} /></div>;
 /**
- * #332: the header of a device row (@p attr "data-dcc") or of a type row ("data-tcc"), the markup of
- * the header of a card (ccHead() of cards.js): the button of the row @p i with the title @p title, which opens and closes
- * the body @p body, and the summary @p sum of the row.
+ * #222 #333: draw the header of the card @p c (data-cc, data-t, data-x: its (?) button) into its
+ * h2 @p h, closed; @p body is the id of the body. ccApply() of cards.js then opens or closes it:
+ * the button stays the same element (a keyboard user keeps the focus).
  */
-export const RowHead = ({ attr, i, body, title, open, sum }) => (
-    <div class="dhd">
-        <button type="button" class="coll" {...{ [attr]: i }} aria-expanded={String(open)} aria-controls={body}><span class="car" aria-hidden="true">{open ? "▾" : "▸"}</span><span class="ct">{title}</span></button>
-        <span class="tsum">{sum}</span><span class="ebadge hidden" />
-    </div>
-);
+export function cardHead(c, h, body) {
+    const { cc, t, x } = c.dataset;
+    render(<><Head attr="data-cc" i={cc} body={body} title={t} open={false} />{x && <Qi k={x} t={t} />}</>, h);
+}
 /**
  * #332: the signal of the open state of the row @p i of a card in the map @p m. The module of the
  * card makes the map again at each draw of the form; @p first(i) gives the state at the draw.

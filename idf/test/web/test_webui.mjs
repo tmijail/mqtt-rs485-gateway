@@ -1560,7 +1560,7 @@ test("two warnings of one field of Remote syslog show at the field (#191, #290, 
 
 // #332: the card Devices was the last card that readForms() read. The test "a stored value of a
 // wrong type in a device stays when the form only shows it (A1, #332)" examines its fields now,
-// and #333 removes the loop of readForms()
+// and #333 removes readForms()
 
 /* Issue #312: the tests of the coverage review of the moved code (decision of the product owner,
  * 2026-12-03). They pass on main (1082f87), except the test of decision A1 (see its comment). */
@@ -1743,7 +1743,7 @@ test("the explainer formats its text: paragraphs, the last line in grey, code (#
 // Decision A1 of the product owner (2026-12-03): a moved component does not convert a stored value
 // of a wrong type when the form only shows it; the validation marks it at its field. This test did
 // NOT pass on main before #312 (1082f87): there readForms() converted the values ("514" -> 514, 5 ->
-// "5") and the bar counted 3 changes without an edit. Since #333 readForms() converts nothing.
+// "5") and the bar counted 3 changes without an edit. #333 removes readForms().
 test("a moved card keeps a stored value of a wrong type when the form only shows it (A1, #312)", async () => {
     const doc = JSON.parse(readFileSync(FULL_CONFIG, "utf8"));
     doc.syslog.port = "514";
