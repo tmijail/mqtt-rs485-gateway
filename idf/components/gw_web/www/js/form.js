@@ -1,39 +1,30 @@
 // Issue #311: the Configuration form: renderForms, the device prefix (#172), readForms, the
 // agreement of the form and the JSON tab (sync), and the tabs (show).
-import { $, cfg, msg, NAMING, PAR, pfx, PROTO, setCfg, setPfx, setTab, tab } from "./core.js";
-import { ctl, esc, field, get, inv191, set } from "./fields.js";
-import { qi } from "./help.js";
+import { $, cfg, msg, pfx, setCfg, setPfx, setTab, tab } from "./core.js";
+import { esc, field, get, inv191, set } from "./fields.js";
 import { ccHead, ccSum, devClosed } from "./cards.js";
 import { devMore, tagsInit, tagTable } from "./tags.js";
 import { updTopics } from "./umh.js";
 import { readLio, renderLio } from "./localio.js";
 import { devParams, devTinfo, dtSel, readParams, renderTypes } from "./types.js";
-import { loadFiles, otaCaFld, readSf, renderBk, renderNet, renderServices, renderSf, renderTls, tlsInfo, webWarn } from "./network.js";
-import { pw194, PW2, upd191 } from "./save.js";
+import { loadFiles, otaCaFld, readSf, renderBk, renderNet, renderServices, renderSf, renderTls, tlsInfo } from "./network.js";
+import { upd191 } from "./save.js";
+import { renderFieldCards } from "./fieldcards.jsx";
 import { loadCert, renderCerts, renderFiles } from "./certs.js";
 import { drawn, INV, rule } from "./store.js";
 
 export function renderForms(){
  /* #312: the reference of the rules of the components (store.js), and no note stays at a component */
  drawn();
- $("#f-gw").innerHTML=field("gateway.name","Name","str",0,0,{ml:63,help:"gname",ph:"Pump panel 2"})+field("gateway.location","Location","str",0,0,{ml:63,help:"gloc",ph:"Plant 2, hall B"})+
-  field("gateway.comment","Comment","str",0,0,{ml:255,help:"gcom"}).replace('<div class="fld">','<div class="fld" style="grid-column:1/-1">');
- $("#f-net").innerHTML=field("network.dhcp","DHCP","bool",true)+field("network.ip","IP","str")+field("network.netmask","Netmask","str")+field("network.gateway","Gateway","str")+field("network.dns","DNS","str")+field("network.hostname","Hostname","str",0,0,{help:"host"})+field("network.mdns","mDNS (.local)","bool",true,0,{help:"mdns"});
+ /* #328: the cards with fields only (fieldcards.jsx) */
+ renderFieldCards();
  renderNet();
- $("#f-mqtt").innerHTML=field("mqtt.host","Broker","str",0,0,{help:"broker"})+field("mqtt.port","Port","int")+field("mqtt.client_id","Client ID","str",0,0,{help:"cid"})+field("mqtt.username","User","str")+field("mqtt.password","Password","pw")+field("mqtt.keepalive_s","Keepalive (s)","int",0,0,{help:"keep"})+field("mqtt.protocol","Protocol","sel",PROTO,"3.1.1",{help:"proto"});
  renderBk();
- $("#f-bk2").innerHTML=field("mqtt.failover_after","Failover after (attempts)","int",0,0,{help:"fo",ph:"3"})+field("mqtt.primary_return_s","Back to the primary after (s)","int",0,0,{help:"ret",ph:"0",hint:"0 = stay on the backup until it fails"});
  renderTls();
- $("#f-spb").innerHTML=field("sparkplug.group_id","Group ID","str",0,0,{ml:32,help:"group"})+field("sparkplug.edge_node_id","Edge node ID","str",0,0,{ml:32,help:"edge"})+field("sparkplug.primary_host_id","Primary host ID","str",0,0,{ml:32,help:"phost"})+field("sparkplug.naming","Naming","sel",NAMING,"sparkplug",{help:"naming"})+
-  field("sparkplug.diagnostics_s","Diagnostics period (s)","int",0,0,{help:"diag",ph:"60",hint:"0 = only in the NBIRTH"});
  renderSf();
- $("#f-rs485").innerHTML=field("rs485.baud","Baud rate","int",0,0,{help:"baud"})+field("rs485.parity","Parity","sel",PAR,"none")+field("rs485.stop_bits","Stop bits","int")+field("rs485.response_timeout_ms","Timeout (ms)","int",0,0,{help:"tmo"})+field("rs485.retries","Retries","int",0,0,{help:"retry"})+field("rs485.inter_frame_delay_ms","Inter-frame delay (ms)","int",0,0,{help:"ifd"});
- /* #223: ota.mqtt, the only control of the card (an update from the Status tab is always possible) */
- /* #221: ota.ca_file, a file field as the TLS files of the MQTT card */
- $("#f-ota").innerHTML=`<div class="fld"><span class="lbl"><label for="i-ota.mqtt">Update from MQTT</label>${qi("otamqtt","Update from MQTT")}</span>${ctl("ota.mqtt","bool",false)}<span class="hint" id="h-otamqtt"></span></div>`+otaCaFld();
- document.getElementById("i-ota.mqtt").setAttribute("aria-describedby","h-otamqtt");tlsInfo();
+ /* #221: ota.ca_file, a file field as the TLS files of the MQTT card, after the component of ota.mqtt */
+ $("#f-otaca").innerHTML=otaCaFld();tlsInfo();
  renderLio();
- $("#f-web").innerHTML=field("web.enabled","Enabled","bool",true,0,{help:"webon"})+field("web.https","HTTPS","bool",true,0,{help:"https"})+field("web.https_port","HTTPS port","int",0,0,{ph:"443"})+field("web.port","HTTP port","int",0,0,{help:"http",ph:"80"})+field("web.username","User","str")+field("web.password","Password (8 to 63)","pw",0,0,{ml:63,help:"webpw"})+PW2;pw194();webWarn();
  renderServices();
  renderPrefix();
  renderTypes();

@@ -1,8 +1,9 @@
-// Issue #311: the cards Wi-Fi, IPv6, Time, Modbus TCP, Remote syslog and MQTT (the backup
-// brokers, the TLS files), the Wi-Fi scan, the web warnings and store & forward.
-import { $, api, cfg, ROLE } from "./core.js";
+// Issue #311: the lists of the cards Modbus TCP and MQTT (the allowed clients, the backup brokers),
+// the TLS files, the confirmation before the web interface goes off and store & forward. The
+// cards Time and Remote syslog (#312) and the cards with fields only (#328) are components.
+import { $, api, cfg } from "./core.js";
 import { ctl, esc, field, get, set } from "./fields.js";
-import { narrow, qi } from "./help.js";
+import { qi } from "./help.js";
 import { ask } from "./dialog.js";
 import { ccBool } from "./cards.js";
 import { val } from "./umh.js";
@@ -10,21 +11,14 @@ import { base191 } from "./save.js";
 import { grp } from "./status.js";
 import { renderTime } from "./time.jsx";
 import { renderSyslog } from "./syslog.jsx";
+import { WEBOFF } from "./fieldcards.jsx";
 
-/* #201 #208 #221: the cards Wi-Fi, IPv6 and Time (#312: time.jsx) */
-export function renderNet(){
- $("#f-wifi").innerHTML=field("network.wifi.enabled","Enabled","bool",false)+field("network.wifi.role","Role","sel",ROLE,"backup",{help:"role"})+field("network.wifi.failback_s","Failback (s)","int",0,0,{help:"fb",ph:"30"});
- $("#f-wifi2").innerHTML=`<div class="fld span2"><span class="lbl"><label for="i-network.wifi.ssid">SSID</label>${qi("ssid","SSID")}</span><div class="srow">${ctl("network.wifi.ssid","str",0,0,{ml:32})}<button type="button" id="w-find" aria-expanded="${!$("#w-nets").classList.contains("hidden")}" aria-controls="w-nets">Find networks</button></div></div>`+field("network.wifi.password","Password","pw",0,0,{ml:64,help:"wpw"});
- $("#f-wifi-ip").innerHTML=field("network.wifi.dhcp","DHCP","bool",true)+field("network.wifi.ip","IP","str")+field("network.wifi.netmask","Netmask","str")+field("network.wifi.gateway","Gateway","str")+field("network.wifi.dns","DNS","str");
- $("#f-v6").innerHTML=field("network.ipv6.enabled","Enabled","bool",false,0,{help:"v6en"})+field("network.ipv6.slaac","SLAAC","bool",true,0,{help:"slaac"})+field("network.ipv6.address","Static address (Ethernet)","str",0,0,{help:"v6addr"})+field("network.ipv6.dns","DNS (IPv6)","str",0,0,{help:"v6dns"});
- renderTime();
- wifiList();
-}
-/* #216 #221: the cards Modbus TCP and Remote syslog (#312: syslog.jsx) */
+/* #201 #221: the card Time (#312: time.jsx); the cards Wi-Fi and IPv6 are in fieldcards.jsx (#328) */
+export function renderNet(){renderTime()}
+/* #216 #221: the allowed clients of the card Modbus TCP (its fields: fieldcards.jsx, #328) and the
+   card Remote syslog (#312: syslog.jsx) */
 export function renderServices(){
- $("#f-mbtcp").innerHTML=field("modbus_tcp.enabled","Enabled","bool",false,0,{help:"mben",hint:"No authentication. Limit the clients below."})+field("modbus_tcp.port","Port","int",0,0,{ph:"502"})+field("modbus_tcp.idle_timeout_s","Idle timeout (s)","int",0,0,{help:"idle",ph:"60"});
  $("#f-mbc").innerHTML=lstFld("mbc","Allowed clients","mbc");
- $("#f-mbloc").innerHTML=field("modbus_tcp.local_unit_id","Local unit ID","int",0,0,{help:"lunit",ph:"0 = off"})+field("modbus_tcp.local_writes","Local writes (DOs)","bool",false,0,{help:"lwr"});
  renderSyslog();
 }
 /* #216 #221: a list of the document (modbus_tcp.allowed_clients, mqtt.backup_brokers): a row for
@@ -73,27 +67,8 @@ export function tlsInfo(){const sel=p=>{const e=document.getElementById("i-"+p);
  const k=file(sel("mqtt.tls.key_file")),c=sel("mqtt.tls.cert_file");
  put("mqtt.tls.key_file",k&&k.kind==="key"?`Private key, ${esc(k.key_type)}`+(c&&(k.agrees_with||[]).includes(c)?` · agrees with ${esc(c)}`:""):"");
  const o=document.getElementById("i-ota.ca_file");if(o&&o.options[0]&&o.options[0].value==="")o.options[0].textContent=otaNone()}
-/* #208: the Wi-Fi networks near the gateway (GET /api/wifi/scan) */
-let wnets=null,wsim=false;
-function bars(r){const n=r>=-55?4:r>=-67?3:r>=-77?2:1;return `<span class="bars" aria-hidden="true">${[1,2,3,4].map(i=>`<i${i<=n?' class="f"':""}></i>`).join("")}</span>`}
-export function wifiList(){const n=$("#w-nets"),cur=val("network.wifi.ssid");if(!wnets)return;
- n.innerHTML=`<div class="nhd"><b>${wnets.length} network${wnets.length===1?"":"s"} near the gateway</b><span>Strongest first. 2.4 GHz only.${wsim?" Simulated list: QEMU has no radio.":""}</span><span class="grow">${narrow()?"Tap":"Click"} a network to put its SSID into the field.</span></div>`+
-  `<div class="ncol nth" aria-hidden="true"><span>SSID</span><span>Signal</span><span>Security</span><span></span></div>`+
-  wnets.map((w,i)=>`<button type="button" class="net ncol${w.supported?"":" no"}${w.ssid===cur?" on":""}" data-net="${i}" ${w.supported?`aria-pressed="${w.ssid===cur}"`:'aria-disabled="true"'}><span class="ss">${esc(w.ssid)}</span><span class="sg">${bars(w.rssi)}${w.rssi} dBm</span><span class="sec">${esc(w.security)}</span><span class="use">${!w.supported?"Not supported":w.ssid===cur?"In the field":""}</span></button>`).join("")}
-export async function wifiScan(){const b=$("#w-find"),n=$("#w-nets");if(!b||b.disabled)return;
- b.disabled=true;b.textContent="Finding networks…";n.classList.remove("hidden");b.setAttribute("aria-expanded","true");
- n.innerHTML=`<div class="nhd" aria-live="polite"><span>The gateway looks for Wi-Fi networks. This takes approximately 3 s.</span></div>`;
- let r=await api("GET","/api/wifi/scan?new=1");const end=Date.now()+20000;
- while(r.status===202&&Date.now()<end){await new Promise(f=>setTimeout(f,1000));r=await api("GET","/api/wifi/scan")}
- const f=$("#w-find");if(f){f.disabled=false;f.textContent="Find networks"}
- if(r.status!==200||!r.json||r.json.state!=="done"){wnets=null;n.innerHTML=`<div class="nhd" aria-live="polite"><span class="bad">No list of the networks (${r.status}): ${esc((r.json||{}).error||"the search did not end")}</span></div>`;return}
- wnets=r.json.networks||[];wsim=!!r.json.simulated;wifiList()}
-/* #221: the warnings of web.enabled and web.https at their fields while they are off, and the
-   confirmation before a save that turns off the web interface (#193; on a phone a sheet) */
-const WEBOFF="https://mijail.ar/mqtt-rs485-gateway/how-to/recover-the-gateway/#the-web-interface-is-off";
-export function webWarn(){[["web.enabled",`After the restart, the web UI stops. To turn it on again, push the BOOT button for 2 to 10 s (1 beep). <a href="${WEBOFF}" target="_blank" rel="noopener">How to turn it on again</a>`],
-  ["web.https","Plain HTTP: the password and the configuration go over the network as clear text."]].forEach(([p,t])=>{const e=document.getElementById("i-"+p);if(!e)return;
-  let w=document.getElementById("lw-"+p);if(!e.checked&&!w){w=document.createElement("span");w.className="lwarn";w.id="lw-"+p;w.innerHTML=t;e.parentElement.append(w)}else if(e.checked&&w)w.remove()})}
+/* #221: the confirmation before a save that turns off the web interface (#193; on a phone a
+   sheet). The warnings at the fields are in fieldcards.jsx (#328) */
 export function webOff(b){const w=JSON.parse(b).web||{};if(w.enabled!==false||(base191&&base191.web&&base191.web.enabled===false))return Promise.resolve(true);
  return ask({title:"Turn off the web interface?",action:"Save and restart",danger:true,fact:"Web interface · Enabled: off",
   html:`<ul><li>After the restart, this page and the REST API do not answer.</li><li>MQTT, Modbus and the other services continue.</li></ul><p style="margin:0 0 4px"><b>To turn on the web interface again:</b></p><ol style="margin:0 0 10px;padding-left:20px"><li>Push the BOOT button of the gateway for 2 to 10 s, until you hear 1 beep. The web server and the access point start.</li><li>Open the web UI, on the network or on the access point.</li><li>In the card Web interface, turn on Enabled. Then select Save and restart.</li></ol><p style="font-size:13px"><a href="${WEBOFF}" target="_blank" rel="noopener">How to turn on the web interface again</a> <span class="mut">(the documentation site, needs internet)</span></p>`})}
@@ -126,6 +101,4 @@ export function readSf(){const en=$("#sf-en");if(!cfg||!en)return;
 /* the wiring of the elements of this part: main.js calls it once, in the order of the page */
 export function init(){
 BKPH.addEventListener("change",()=>{if($("#bk-h"))bkLive()});
-$("#w-nets").onclick=e=>{const b=e.target.closest&&e.target.closest("button.net");if(!b||b.classList.contains("no")||!wnets)return;
- const i=document.getElementById("i-network.wifi.ssid");if(!i)return;i.value=wnets[+b.dataset.net].ssid;i.dispatchEvent(new Event("input",{bubbles:true}));wifiList()};
 }

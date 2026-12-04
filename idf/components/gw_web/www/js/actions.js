@@ -7,9 +7,9 @@ import { ask } from "./dialog.js";
 import { ccApply, dtApply, plur, typeOpen, typeSave } from "./cards.js";
 import { updTopics } from "./umh.js";
 import { dtNameErr, dtNames, parText, PMAX } from "./types.js";
-import { bkLive, LISTS, sfUpd, tlsInfo, webWarn, wifiList, wifiScan } from "./network.js";
+import { bkLive, LISTS, sfUpd, tlsInfo } from "./network.js";
 import { readForms, readPrefix, renderForms, renderPrefix, show, unset } from "./form.js";
-import { discard290, imp290, pw194, save290, upd191 } from "./save.js";
+import { discard290, imp290, save290, upd191 } from "./save.js";
 
 /* q5 of the decisions of #310: the first free <base><n> from 1, without a difference of case */
 function free191(base,names){const ns=names.map(n=>String(n).toLowerCase());let k=1;while(ns.includes((base+k).toLowerCase()))k++;return base+k}
@@ -94,12 +94,12 @@ $("#f-dt").addEventListener("change",e=>{const s=e.target.dataset||{};if(parBusy
    else if(q.type==="bool"){if(d==="true"||d==="false")q.default=d==="true";else if(typeof d!=="boolean")delete q.default}
    else{const x=typeof d==="boolean"||String(d).trim()===""?NaN:Number(d);if(Number.isFinite(x))q.default=x;else delete q.default}}}
  const a=document.activeElement&&document.activeElement.id;parBusy=true;try{renderForms()}finally{parBusy=false}const f=a&&document.getElementById(a);if(f)f.focus()});
-$("#tab-config").addEventListener("input",e=>{if(e.target.id==="i-web.password")pw194();if(e.target.dataset.lvl!==undefined)pfx[+e.target.dataset.lvl]=e.target.value.trim().replace(/:/g,"");updTopics();
- const id=e.target.id;if(id==="i-network.wifi.ssid")wifiList();if(id==="sf-kb")sfUpd();if(id==="i-mqtt.host"||id==="i-mqtt.port"||id==="i-mqtt.tls.enabled")bkLive()});
+$("#tab-config").addEventListener("input",e=>{if(e.target.dataset.lvl!==undefined)pfx[+e.target.dataset.lvl]=e.target.value.trim().replace(/:/g,"");updTopics();
+ const id=e.target.id;if(id==="sf-kb")sfUpd();if(id==="i-mqtt.host"||id==="i-mqtt.port"||id==="i-mqtt.tls.enabled")bkLive()});
 /* #201 #208 #216 #221 */
-$("#tab-config").addEventListener("change",e=>{const id=e.target.id||"";if(id==="i-web.enabled"||id==="i-web.https")webWarn();if(id.startsWith("i-mqtt.tls.")||id==="i-ota.ca_file")tlsInfo();
+$("#tab-config").addEventListener("change",e=>{const id=e.target.id||"";if(id.startsWith("i-mqtt.tls.")||id==="i-ota.ca_file")tlsInfo();
  if(id==="sf-en"&&!e.target.checked)$("#sf-sd").checked=false;if(id.startsWith("sf-"))sfUpd()});
-$("#tab-config").addEventListener("click",e=>{if(e.target.id==="w-find"){wifiScan();return}
+$("#tab-config").addEventListener("click",e=>{
  const t=e.target.closest&&e.target.closest("[data-ladd],[data-ldel]");if(!t)return;readForms();
  const add=t.dataset.ladd!==undefined,[k,i]=(add?t.dataset.ladd:t.dataset.ldel).split("."),L=LISTS[k];let a=get(cfg,L.p);
  if(add){if(!Array.isArray(a)){a=L.def?[L.def]:[];set(cfg,L.p,a)}if(a.length<L.max)a.push(k==="bk"?{host:""}:"")}

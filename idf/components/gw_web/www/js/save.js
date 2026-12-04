@@ -8,16 +8,17 @@ import { val } from "./umh.js";
 import { webOff } from "./network.js";
 import { readForms, renderForms, show, sync } from "./form.js";
 import { st0 } from "./status.js";
-import { addNote, clearNotes, owned } from "./store.js";
+import { addNote, clearNotes, get, owned } from "./store.js";
 import { who } from "./maintenance.js";
 
 /* #194: a new web password needs the same value in a second field (a typing error locks the
    operator out: the recovery needs the USB console or a factory reset), and a save that removes
    the web password asks first (after it, a push of BOOT opens the claim window again). */
-export const PWMASK="********",PW2=`<div class="fld hidden" id="pw2-f"><span class="lbl"><label for="i-pw2">Confirm the password</label></span><input id="i-pw2" type="password" autocomplete="new-password" maxlength="63"><span class="hint">After the restart, the browser asks for the new password. The Wi-Fi password of the access point changes to the new password.</span></div>`;
-/* the new web password of the form (the second field shows), or null */
-export function pw194(){const p=document.getElementById("i-web.password"),f=$("#pw2-f");if(!p||!f)return null;
- const on=p.value!==""&&p.value!==PWMASK;f.classList.toggle("hidden",!on);if(!on)$("#i-pw2").value="";return on?p.value:null}
+export const PWMASK="********";
+/* #194: the new web password of the value @p v of web.password (not empty and not the mask), or null.
+   The second field of the password (fieldcards.jsx) shows while it is not null */
+export function newPw(v){const s=v==null?"":String(v);return s!==""&&s!==PWMASK?s:null}
+export const pw194=()=>newPw(get(cfg,"web.password"));
 /* false (and the error below the second field) when the two values are not the same */
 function same194(){if(tab!=="config")return true;const v=pw194(),e=$("#i-pw2");if(v===null||e.value===v)return true;
  clear191();note191(e,"The two passwords are not the same. Type the new password again in the two fields.","err");
@@ -54,7 +55,7 @@ function bare191(m,path){m=String(m||"");if(path&&m.startsWith(path+": "))m=m.sl
 /* #312: a note of a component goes into the store (store.js), and the component shows it */
 function clear191(){document.querySelectorAll(".ferr,.fwarn").forEach(e=>{if(!owned(e))e.remove()});
  document.querySelectorAll(".err,.wrn").forEach(e=>{if(owned(e))return;e.classList.remove("err","wrn");e.removeAttribute("aria-invalid");e.removeAttribute("aria-describedby")});clearNotes();ccBadge()}
-function note191(el,text,cls){if(owned(el)){addNote(el.dataset.p||el.dataset.perr,text,cls);ccReveal(el);ccBadge();return}
+function note191(el,text,cls){if(owned(el)){addNote(el.dataset.p||el.dataset.perr||el.id,text,cls);ccReveal(el);ccBadge();return}
  const s=document.createElement("span");s.className=cls==="err"?"ferr":"fwarn";s.id="fm"+(++fn191);s.textContent=text;
  el.classList.add(cls);el.insertAdjacentElement("afterend",s);if(cls==="err")el.setAttribute("aria-invalid","true");el.setAttribute("aria-describedby",s.id);ccReveal(el);ccBadge()}
 /* the device, the tag and the label of a field, for example "Pump1 · Unit ID" */

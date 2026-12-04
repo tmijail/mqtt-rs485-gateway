@@ -33,14 +33,15 @@ const sameNum = (t, v) => (t.trim() === "" ? v == null : Number(t) === v || (Num
  * The control of the key @p path, with the rules of the form (rule() of store.js): kind "str",
  * "pw", "int", "bool" or "sel". @p def: the default of the parser (a bool, or the default option
  * of a sel). @p opts: the options of a sel. @p ml: the byte limit, @p ph: the placeholder,
- * @p aria: the accessible name of a control without a label. The IPv4 normalization (#226) is
- * ip4Blur() of ip4.js: it sets the value and sends an input event.
+ * @p aria: the accessible name of a control without a label, @p desc: the id of its description
+ * (a note replaces it). The IPv4 normalization (#226) is ip4Blur() of ip4.js: it sets the value
+ * and sends an input event.
  */
-export function Control({ path, kind, opts, def, ml, ph, aria }) {
+export function Control({ path, kind, opts, def, ml, ph, aria, desc }) {
     const v = keyOf(path).value, ns = notesOf(path).value;
     /* the value at the mount (a sel shows a refused value as "(invalid value)") and the typed text of an int */
     const first = useRef(v).current, draft = useRef(null);
-    const a = { id: `i-${path}`, "data-p": path, "data-k": kind, "aria-label": aria, ...noteAttrs(ns) };
+    const a = { id: `i-${path}`, "data-p": path, "data-k": kind, "aria-label": aria, "aria-describedby": desc, ...noteAttrs(ns) };
     let c;
     if (kind === "bool") {
         c = <input type="checkbox" {...a} data-def={def ? 1 : 0} checked={v == null ? !!def : !!v}
@@ -65,12 +66,17 @@ export function Control({ path, kind, opts, def, ml, ph, aria }) {
     return <>{c}<Notes ns={ns} /></>;
 }
 
-/** The field() of fields.js: the label, the (?) button of @p help, the control and the @p hint. */
-export const Field = ({ label, help, hint, ...p }) => (
-    <div class="fld">
+/**
+ * The field() of fields.js: the label, the (?) button of @p help, the control, the @p hint (@p hid:
+ * its id, the description of the control) and the @p children (a warning at the field). @p wide:
+ * the field takes the full width of the grid.
+ */
+export const Field = ({ label, help, hint, hid, wide, children, ...p }) => (
+    <div class="fld" style={wide ? "grid-column:1/-1" : undefined}>
         <span class="lbl"><label for={`i-${p.path}`}>{label}</label>{help && <Qi k={help} t={label} />}</span>
-        <Control {...p} />
-        {hint && <span class="hint">{hint}</span>}
+        <Control {...p} desc={hid} />
+        {hint && <span class="hint" id={hid}>{hint}</span>}
+        {children}
     </div>
 );
 
