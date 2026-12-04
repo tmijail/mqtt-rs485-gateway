@@ -2821,10 +2821,10 @@ const FILE_SELS = ["#f-tls", "#f-ota", "#wc", "#pf"];
 const FILES0 = () => fixture("GET /api/files"), WCERT0 = () => fixture("GET /api/web/certificate");
 /** Open the Configuration tab after the files and the certificate are drawn; @p files and @p wcert
  *  replace the answers of GET /api/files and GET /api/web/certificate (null: status 500); @p now
- *  fixes the clock of the page (the days until an expiry). */
-async function openFiles({ config, files, wcert, now } = {}) {
+ *  is the fixed clock of the page (the days until an expiry do not change with the date of a run). */
+async function openFiles({ config, files, wcert, now = "2026-12-04T12:00:00Z" } = {}) {
     await open({ config }, async (p) => {
-        if (now) await p.clock.setFixedTime(new Date(now));
+        await p.clock.setFixedTime(new Date(now));
         if (files !== undefined) mock.answer("GET /api/files", files ?? { error: "no" }, files === null ? 500 : 200);
         if (wcert !== undefined) mock.answer("GET /api/web/certificate", wcert ?? { error: "no" }, wcert === null ? 500 : 200);
     });
