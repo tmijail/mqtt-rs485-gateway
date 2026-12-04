@@ -36,7 +36,7 @@ const sameNum = (t, v) => (t.trim() === "" ? v == null : Number(t) === v || (Num
 
 /**
  * The control of the key @p path, with the rules of the form (rule() of store.js): kind "str",
- * "pw", "int", "bool" or "sel". @p def: the default of the parser (a bool, or the default option
+ * "pw", "int", "num", "bool" or "sel". An int or num field keeps its typed text (typedOf). @p def: the default of the parser (a bool, or the default option
  * of a sel). @p opts: the options of a sel. @p ml: the byte limit, @p ph: the placeholder,
  * @p aria: the accessible name of a control without a label, @p desc: the id of its description
  * (a note replaces it). The IPv4 normalization (#226) is ip4Blur() of ip4.js: it sets the value

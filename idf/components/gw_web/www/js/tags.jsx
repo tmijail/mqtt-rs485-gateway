@@ -106,13 +106,13 @@ function bitHint(p) {
 
 /** The shade and the note of a table that scrolls in its box (all the tables without @p tw). */
 export function tblUpd(tw) {
-    /* all the reads first, then all the writes: one layout for all the tables */
-    const m = [...(tw ? [tw] : document.querySelectorAll(".tw"))].map((w) => { const b = w.firstElementChild; return [w, b.scrollWidth, b.clientWidth, b.scrollLeft]; });
-    m.forEach(([w, sw, cw, sl]) => {
-        const s = sw > cw + 1;
-        w.classList.toggle("scr", s && sl + cw < sw - 1);
-        w.previousElementSibling.classList.toggle("hidden", !s);
-        w.style.setProperty("--bw", cw + "px");
+    /* the reads of all the tables first, then the writes. Two passes: a note that shows can add a
+       scrollbar to the page, and the widths of the second pass see it */
+    const ws = [...(tw ? [tw] : document.querySelectorAll(".tw"))], box = (w) => w.firstElementChild;
+    ws.map((w) => box(w).scrollWidth > box(w).clientWidth + 1).forEach((s, i) => ws[i].previousElementSibling.classList.toggle("hidden", !s));
+    ws.map((w) => { const b = box(w); return [b.scrollWidth, b.clientWidth, b.scrollLeft]; }).forEach(([sw, cw, sl], i) => {
+        ws[i].classList.toggle("scr", sw > cw + 1 && sl + cw < sw - 1);
+        ws[i].style.setProperty("--bw", cw + "px");
     });
 }
 

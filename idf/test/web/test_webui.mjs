@@ -3982,8 +3982,8 @@ test("the form writes new alarms in the order of the checkboxes (#331)", async (
 });
 
 /* Issue #332, part 1: the tag table (#189, #196, #202, #213) moves to a Preact component. These
- * tests examine the behaviour on main (5fe6641): the move must keep it, except the test of
- * decision A1 (see its comment). */
+ * tests examine the behaviour on main (5fe6641): the move must keep it, except the two tests of
+ * decision A1 (see their comments). */
 const TAG_SELS = ["#dbody-0", "#tbody-0"];
 const TAG_DOM = join(ROOT, "idf/test/web/fixtures/tag-tables.json");
 /** The control of the field @p f of the tag @p k of the owner @p b ("devices.0", "device_types.0"). */
