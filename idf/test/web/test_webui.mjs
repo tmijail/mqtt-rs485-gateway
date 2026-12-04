@@ -5477,6 +5477,48 @@ test("the Modbus test read sends the type and the word order, and shows the valu
     assert.equal(await page.inputValue("#mb-unit"), "5");
 });
 
+/* Issue #362: these parts of the cards Device types and Devices changed only at the next draw of
+ * the form. The components of part 3 of #332 read the signals of the store. */
+test("after a new name of a type and then Discard, the type row stays open (#362, #332)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-open");
+    await commit(dtName(0), "Pumps");
+    await waitText(dtHead(0), /^Pumps$/, "attached");
+    assert.equal(await page.isVisible("#tbody-0"), true, "open with the new name");
+    await waitText("#b-chg", /^2 changes, not saved$/);
+    await discard();
+    await waitText(dtHead(0), /^PumpType$/, "attached");
+    assert.equal(await page.isVisible("#tbody-0"), true, "open with the old name after Discard");
+    assert.equal(await page.getAttribute('[data-tcc="0"]', "aria-expanded"), "true");
+});
+
+test("the placeholder of a parameter of a device follows a new default of the type at once (#362, #332)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-open");
+    assert.deepEqual([await page.getAttribute(dpar(1, "Model"), "placeholder"), await page.getAttribute(dpar(1, "Rated kW"), "placeholder")], ["P-100", "7.5"]);
+    await page.fill('[data-p="device_types.0.params.0.default"]', "P-200");
+    await page.fill('[data-p="device_types.0.params.1.default"]', "9.5");
+    assert.deepEqual([await page.getAttribute(dpar(1, "Model"), "placeholder"), await page.getAttribute(dpar(1, "Rated kW"), "placeholder")], ["P-200", "9.5"]);
+    await page.fill('[data-p="device_types.0.params.1.default"]', "");
+    assert.equal(await page.getAttribute(dpar(1, "Rated kW"), "placeholder"), "0", "no default: 0");
+});
+
+test("Used by and Remove type of a type row follow the typed names of its devices (#362, #332)", async () => {
+    await open({ config: TYPE_DOCS.two() });
+    await tab("config");
+    await page.click("#cc-open");
+    await page.fill(dv(1, "name"), "Pump9");
+    await page.fill(dv(2, "name"), "");
+    assert.equal(await page.textContent("#tbody-0 .used"), "Used by 2 devices: Pump9, Device 3");
+    assert.equal(await page.textContent('#f-dt > [data-dt="0"] .dhd .tsum'), "4 tags · used by Pump9, Device 3");
+    assert.equal(await page.isDisabled('[data-del-dt="0"]'), true);
+    assert.equal(await page.textContent("#dtu-0"), "Used by 2 devices. Give them another type first.");
+    assert.equal(await page.textContent("#tbody-1 .used"), "Used by no device");
+    assert.equal(await page.isDisabled('[data-del-dt="1"]'), false);
+});
+
 describe("web UI", { concurrency: JOBS }, () => {
     before(async () => {
         browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});

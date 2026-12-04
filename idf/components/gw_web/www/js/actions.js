@@ -69,10 +69,11 @@ $("#f-dev").addEventListener("click",async e=>{const b=e.target.closest&&e.targe
  (cfg.device_types=Array.isArray(cfg.device_types)?cfg.device_types:[]).push({name,tags:JSON.parse(JSON.stringify(tags))});
  d.type=name;delete d.tags;typeOpen.add(name);typeSave();renderForms()});
 /* #213: a new name of a type: the devices of the type get it too. #332: the field writes the name
-   at each input, so the old name is the name of the document of the last draw (refOf) */
+   at each input, so the old name is the name of the document of the last draw (refOf). #362: an
+   open row stays open with the new name, and with the old name after Discard (typeOpen keeps both) */
 $("#f-dt").addEventListener("change",e=>{const m=/^device_types\.(\d+)\.name$/.exec(e.target.dataset.p||"");if(!m)return;const j=+m[1],old=String(refOf(`device_types.${j}.name`)??"");
  readForms();const nv=String(get(cfg,`device_types.${j}.name`)??"");if(nv===old)return;
- (cfg.devices||[]).forEach(d=>{if(d&&old!==""&&d.type===old)d.type=nv});if(typeOpen.delete(old)){typeOpen.add(nv);typeSave()}
+ (cfg.devices||[]).forEach(d=>{if(d&&old!==""&&d.type===old)d.type=nv});if(typeOpen.has(old)){typeOpen.add(nv);typeSave()}
  const a=document.activeElement&&document.activeElement.id;renderForms();const f=a&&document.getElementById(a);if(f)f.focus()});
 /* #276: + parameter and x (a parameter). The removal asks first (#193) when a device of the type has its
    own value for the parameter: these values go away. If no device has one, the button removes the

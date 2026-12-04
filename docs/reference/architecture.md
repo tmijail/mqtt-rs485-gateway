@@ -116,13 +116,13 @@ The web UI page is one HTML file with ES modules, in [`idf/components/gw_web/www
 | `tags.jsx` | The tag table of a device and of a device type as a Preact component (#189, #332): the details row, the fields that apply to the type of the tag, the placeholders of **Write min** and **Write max**, the bits of **Bit width**, and the shade of a table that scrolls |
 | `umh.js` | `val()`: the value of a key as its field shows it |
 | `localio.jsx` | The card **Local I/O** as Preact components (#331): the digital inputs, the digital outputs with their local rules, and the buzzer. At each change, it writes the keys of the tables from the document of the last draw of the form and the controls |
-| `types.js` | The helpers of the device types (#213) and of the template parameters (#276): the names of the types, the devices of a type and the checks of a new name |
+| `types.js` | The helpers of the device types (#213) and of the template parameters (#276): the names of the types and the checks of a new name |
 | `devices.jsx` | The card **Devices and tags** as Preact components (#332): the fields of a device, the field **Device type** (#213), the panel **More device settings** (#197), the topics of a device (#170), the parameters of a device (#276) and its tag table |
 | `mbread.jsx` | The card **Modbus test read** (#182) as a Preact component |
 | `types.jsx` | The card **Device types** (#213) with the template parameters (#276) as Preact components (#332), and the open state of each type row (`dtApply()`) |
 | `network.js` | The confirmation before the web interface goes off |
 | `store.js` | The store of the Preact components (#312), with `@preact/signals`. It has a signal for each key that a component shows, the notes of the last check (#191, #290) and the open explainer (#190). `rule()` holds the rules of the form for each kind of control; `readForms()` uses it too. It also has the path access `get()` and `set()` |
-| `ui.jsx` | The Preact components `Control` and `Field` (the `field()` of `fields.js`), `Qi` (the (?) button) and `Explainer` (the one popup of the explainers) |
+| `ui.jsx` | The Preact components `Control` and `Field` (the `field()` of `fields.js`), `Qi` (the (?) button) and `Explainer` (the one popup of the explainers). It also has `RowHead`, the header of a device row and of a type row, and the open state of these rows (#332) |
 | `lists.jsx` | The lists and groups as Preact components (#329). The card **Time** and the allowed clients of **Modbus TCP** use one list of strings. The module also has the backup brokers of **MQTT**, the device prefix of **Sparkplug** and store & forward |
 | `syslog.jsx` | The card **Remote syslog** as Preact components |
 | `fieldcards.jsx` | The cards with fields only as Preact components (#328). These are **Gateway**, **Network (Ethernet)**, **Wi-Fi** with the list of the near networks (#208), **IPv6**, **Sparkplug** and **Firmware updates**. **Web interface**, **RS485** and the fields of **MQTT** and **Modbus TCP** are also there. The lists of these cards are in `lists.jsx`, and the file fields are in `files.jsx` |
@@ -170,7 +170,9 @@ The rules of the modules:
 - The field **Device type** of a device writes nothing. The handler of `actions.js` asks first when the device has own tags. Then it writes the key and draws the form again.
 - The topics of a device (#170) read the signals of the group ID, the edge node ID, the device prefix, the name of the device and the name of its first tag. Thus they follow each typed value.
 - The handlers of the card **Device types** stay in `actions.js`: a new name of a type or a parameter, another type of a parameter, + parameter and x. The fields write their key at each input. Thus a handler takes the old name from the document of the last draw (`refOf()`).
-- The header of a type row or of a device row is a part of the component. `ccSum()` of `cards.js` writes only the summary (`.tsum`), and the component leaves it empty.
+- The header of a type row or of a device row and its summary (`.tsum`) are parts of the component (`RowHead` of `ui.jsx`). The component calculates the summary from the signals of the store.
+- The text **Used by** of a type row and the state of **Remove type** follow the typed names of the devices (#362). The placeholder of a parameter of a device follows the default of the parameter in its type.
+- A new name of a type adds the new name to the open rows (`typeOpen`) and keeps the old name. Thus a row stays open after **Discard** (#362).
 - The field **Device type** of a device keeps the old name of a type until the change of the name field. Thus the summaries find the type of a device with the names of the last draw (`dtNamesDrawn()` of `types.js`).
 - A component that reads no changed signal and gets the same props does not draw again (`@preact/signals`). Thus `dtApply()` updates the shade of the tag tables of a type row when the row opens.
 - Each details row of a tag has its own signal. Thus **More** draws only its row, also with 256 tags.

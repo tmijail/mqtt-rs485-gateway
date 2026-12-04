@@ -4,16 +4,14 @@ import { signal } from "@preact/signals";
 import { $, api, AREA, TYPE, WO } from "./core.js";
 import { mount } from "./ui.jsx";
 
-/* the result of the last read: {text, cls} ("Reading…" while the read runs) */
-const res = signal({ text: "", cls: "mut" }), busy = signal(false);
+/* the result of the last read: {text, cls, busy} ("Reading…" and busy while the read runs) */
+const res = signal({ text: "", cls: "mut" });
 async function read() {
     const v = (id) => $(`#${id}`).value, q = { unit: Number(v("mb-unit")), area: v("mb-area"), address: Number(v("mb-addr")) }, c = v("mb-count").trim();
     if (c !== "") q.count = Number(c);
     if (v("mb-type")) { q.type = v("mb-type"); q.word_order = v("mb-wo"); }
-    res.value = { text: "Reading…", cls: "mut" };
-    busy.value = true;
+    res.value = { text: "Reading…", cls: "mut", busy: true };
     const r = await api("POST", "/api/modbus/read", JSON.stringify(q)), j = r.json || {};
-    busy.value = false;
     res.value = r.status === 200 && j.ok
         ? { text: `Unit ${j.unit}, ${j.area} ${j.address}: ${j.values.join(" ")}` + ("value" in j ? ` = ${"value_text" in j ? j.value_text : JSON.stringify(j.value)} (${j.type}, ${j.word_order})` : ""), cls: "ok" }
         : { text: `Error ${r.status}: ${j.error || "no answer"}`, cls: "bad" };
@@ -32,7 +30,7 @@ function MbRead() {
             {/* #250: no separate "(default)" option: big is selected and has the text "(default)" */}
             <label>Word order<select id="mb-wo">{WO.map((x) => <option value={x} selected={x === "big"}>{x === "big" ? "big (default)" : x}</option>)}</select></label>
         </div>
-        <div class="row"><button id="mb-read" disabled={busy.value} onClick={read}>Read</button></div>
+        <div class="row"><button id="mb-read" disabled={!!r.busy} onClick={read}>Read</button></div>
         <div id="mb-msg" class={r.cls}>{r.text}</div>
     </>;
 }
