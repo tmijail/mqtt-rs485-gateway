@@ -3981,6 +3981,201 @@ test("the form writes new alarms in the order of the checkboxes (#331)", async (
     assert.deepEqual((await rawJson()).local_io.buzzer.alarms, ["mqtt_down", "device_offline"]);
 });
 
+/* Issue #332, part 1: the tag table (#189, #196, #202, #213) moves to a Preact component. These
+ * tests examine the behaviour on main (5fe6641): the move must keep it, except the test of
+ * decision A1 (see its comment). */
+const TAG_SELS = ["#dbody-0", "#tbody-0"];
+const TAG_DOM = join(ROOT, "idf/test/web/fixtures/tag-tables.json");
+/** The control of the field @p f of the tag @p k of the owner @p b ("devices.0", "device_types.0"). */
+const tg = (b, k, f) => `[data-p="${b}.tags.${k}.${f}"]`;
+const more = (b, k) => `[data-more="${b}|${k}"]`;
+const TAG_DOCS = {
+    full: () => undefined,
+    odd: () => fullWith((d) => {
+        d.devices[0].tags = [
+            { name: 7, area: 5, address: "1", type: "x", word_order: "BADC", scale: "x", units: "V", writable: "yes", length: 4 },
+            { name: "B", area: "coil", address: 0, type: "bool", bit_offset: 20, bit_width: 0, scan: "x" },
+            { name: "C", area: "input", address: 0, type: "uint16", bit_offset: 2, bit_width: 3, write_min: 1 },
+            "x",
+        ];
+        d.device_types[0].tags = [];
+    }),
+    none: () => fullWith((d) => { delete d.devices[0].tags; delete d.device_types[0].tags; }),
+};
+for (const [name, doc] of Object.entries(TAG_DOCS)) {
+    test(`the tag tables keep the DOM of main (${name}, #332)`, async () => {
+        await open({ config: doc() });
+        await tab("config");
+        const got = await fieldDom(TAG_SELS, true);
+        // the document odd has values of a wrong type: decision A1 has its own test below
+        if (name !== "odd") await noChanges();
+        await sameDom(TAG_DOM, name, got, TAG_SELS);
+    });
+}
+
+test("each control of a tag writes its key, in a device and in a device type (#189, #332)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-open");
+    const b = "devices.0", t = "device_types.0";
+    await page.fill(tg(b, 0, "name"), "Volts");
+    await page.selectOption(tg(b, 0, "area"), "holding");
+    await page.fill(tg(b, 0, "address"), "5");
+    await page.selectOption(tg(b, 0, "type"), "int32");
+    await page.selectOption(tg(b, 0, "word_order"), "big");
+    await page.fill(tg(b, 0, "scale"), "2.5");
+    await page.fill(tg(b, 0, "units"), "kV");
+    await page.check(tg(b, 0, "writable"));
+    await page.click(more(b, 0));
+    await page.fill(tg(b, 0, "deadband"), "");
+    await page.fill(tg(b, 0, "write_max"), "9");
+    await page.selectOption(tg(b, 0, "scan"), "slow");
+    await page.fill(tg(t, 0, "name"), "Rpm");
+    await page.uncheck(tg(t, 0, "writable"));
+    await tab("json");
+    const j = await rawJson(), want = exported();
+    Object.assign(want.devices[0].tags[0], { name: "Volts", area: "holding", address: 5, type: "int32", word_order: "big", scale: 2.5, units: "kV", writable: true, write_max: 9, scan: "slow" });
+    delete want.devices[0].tags[0].deadband;
+    Object.assign(want.device_types[0].tags[0], { name: "Rpm", writable: false });
+    assert.deepEqual(j.devices[0].tags, want.devices[0].tags);
+    assert.deepEqual(j.device_types[0].tags, want.device_types[0].tags);
+});
+
+test("a change of a tag and its undo give no change; an absent word order stays absent (#250, #332)", async () => {
+    await open();
+    await tab("config");
+    const b = "devices.0";
+    assert.equal(await page.$eval(tg(b, 1, "word_order"), (e) => e.selectedOptions[0].textContent), "big (default)");
+    await page.selectOption(tg(b, 1, "word_order"), "little");
+    await page.selectOption(tg(b, 1, "word_order"), "big");
+    await page.fill(tg(b, 1, "address"), "11");
+    await page.fill(tg(b, 1, "address"), "10");
+    await page.uncheck(tg(b, 1, "writable"));
+    await page.check(tg(b, 1, "writable"));
+    await page.fill(tg(b, 0, "units"), "");
+    await page.fill(tg(b, 0, "units"), "V");
+    await noChanges();
+    await tab("json");
+    assert.deepEqual(await rawJson(), exported());
+});
+
+test("More opens the details row of a tag and counts the fields with a value (#189, #332)", async () => {
+    await open();
+    await tab("config");
+    const b = "devices.0", m = more(b, 0), det = "#det-devices-0-0";
+    assert.equal(await page.textContent(m), "▸ More (5)");
+    assert.equal(await page.getAttribute(m, "aria-expanded"), "false");
+    assert.equal(await page.isVisible(det), false);
+    await page.click(m);
+    assert.equal(await page.textContent(m), "▾ More (5)");
+    assert.equal(await page.getAttribute(m, "aria-expanded"), "true");
+    assert.equal(await page.isVisible(det), true);
+    await page.fill(tg(b, 0, "deadband"), "");
+    await waitText(m, /^▾ More \(4\)$/, "attached");
+    // the row stays open when the form draws again (+ tag), and x of a tag closes all the rows
+    await page.click('[data-add-tag="devices.0"]');
+    assert.equal(await page.isVisible(det), true, "open after + tag");
+    assert.equal(await page.textContent(more(b, 4)), "▸ More (1)", "a new tag: the Scan select counts with its default");
+    await page.click('[data-del-tag="devices.0|4"]');
+    assert.equal(await page.isVisible(det), false, "x closes the rows");
+    await page.click(m);
+    await page.click(m);
+    assert.equal(await page.isVisible(det), false);
+});
+
+test("the details row shows the fields of the type of the tag, and a field with a value (#202, #332)", async () => {
+    await open();
+    await tab("config");
+    const b = "devices.0", vis = (k) => page.$$eval(`#det-devices-0-${k} .fld`, (fs) => fs.filter((f) => !f.classList.contains("hidden")).map((f) => f.querySelector("label").textContent + (f.classList.contains("nl") ? "|nl" : "")));
+    await page.click(more(b, 3));
+    assert.deepEqual(await vis(3), ["Length (registers)|nl", "Scan"], "a string tag");
+    await page.selectOption(tg(b, 3, "type"), "uint16");
+    assert.deepEqual(await vis(3), ["Offset", "Deadband", "Eng. low", "Eng. high", "Write min", "Write max", "Bit offset|nl", "Bit width", "Length (registers)", "Scan"],
+        "a uint16 tag in holding; the length keeps its value");
+    await page.fill(tg(b, 3, "length"), "");
+    await page.selectOption(tg(b, 3, "area"), "coil");
+    assert.deepEqual(await vis(3), ["Offset", "Deadband", "Eng. low", "Eng. high", "Write min", "Write max", "Scan|nl"], "no bit fields in a coil");
+});
+
+test("Write min and Write max say if the tag is writable; Bit width gives the bits (#196, #202, #332)", async () => {
+    await open();
+    await tab("config");
+    const b = "devices.0";
+    await page.click(more(b, 2));
+    assert.equal(await page.getAttribute(tg(b, 2, "write_min"), "placeholder"), "writable only");
+    await page.check(tg(b, 2, "writable"));
+    assert.equal(await page.getAttribute(tg(b, 2, "write_min"), "placeholder"), "no limit");
+    assert.equal(await page.getAttribute(tg(b, 2, "write_max"), "placeholder"), "no limit");
+    const h = "#h-i-devices\\.0\\.tags\\.2\\.bit_width";
+    assert.equal(await page.textContent(h), "Bits 4 to 7: values 0 to 15");
+    await page.fill(tg(b, 2, "bit_width"), "2");
+    await waitText(h, /^Bits 4 to 5: values 0 to 3$/);
+    await page.fill(tg(b, 2, "bit_offset"), "15");
+    assert.equal(await page.isVisible(h), false, "no hint beyond bit 15");
+});
+
+test("an error in a details field opens the details row and shows at the field (#191, #332)", async () => {
+    await open();
+    await validateWith((j) => { j.device_types[0].tags[2].deadband = -1; });
+    const f = tg("device_types.0", 2, "deadband");
+    await page.locator(`${f} + .ferr`).waitFor();
+    assert.equal(await page.isVisible(f), true, "the card, the type row and the details row open");
+    assert.equal(await page.getAttribute(more("device_types.0", 2), "aria-expanded"), "true");
+});
+
+test("an error of the tag list shows after the table; a tag that is not an object shows at its name (#191, #332)", async () => {
+    await open();
+    await validateWith((j) => { j.devices[0].tags[1] = "x"; });
+    await page.locator(`${tg("devices.0", 1, "name")} + .ferr`).waitFor();
+    await validateWith((j) => {
+        j.devices[0].tags = [...Array(65)].map((_, k) => ({ name: `T${k}`, area: "holding", address: k, type: "uint16" }));
+    });
+    await page.locator('[data-perr="devices.0.tags"] + .ferr').waitFor();
+    assert.match(await page.textContent("#msg"), /^1 error: /);
+});
+
+test("a value that the parser refuses stays in a tag select until a selection (#167, #332)", async () => {
+    await open();
+    await editJson((j) => { j.devices[0].tags[0].area = 5; j.devices[0].tags[0].type = "x"; });
+    const a = tg("devices.0", 0, "area");
+    assert.equal(await page.$eval(a, (e) => e.selectedOptions[0].textContent), "(invalid value)");
+    await page.fill(tg("devices.0", 0, "units"), "kV");
+    await tab("json");
+    let t = (await rawJson()).devices[0].tags[0];
+    assert.deepEqual([t.area, t.type], [5, "x"]);
+    await tab("config");
+    await page.selectOption(a, "coil");
+    await tab("json");
+    t = (await rawJson()).devices[0].tags[0];
+    assert.deepEqual([t.area, t.type], ["coil", "x"]);
+});
+
+// decision A1 of the product owner (2026-12-03): a component does not convert a stored value of a
+// wrong type when the form only shows it. This test fails on main: readForms() converts "1" to 1.
+test("a stored value of a wrong type in a tag stays when the form only shows it (A1, #332)", async () => {
+    await open();
+    await editJson((j) => { j.devices[0].tags[0].address = "1"; j.devices[0].tags[0].scale = "2"; });
+    await page.fill(tg("devices.0", 1, "units"), "x");
+    await tab("json");
+    const t = (await rawJson()).devices[0].tags[0];
+    assert.deepEqual([t.address, t.scale], ["1", "2"]);
+});
+
+test("at a phone width the tag table scrolls in its box, with the note and the shade (#189, #332)", async () => {
+    await open();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await tab("config");
+    const tw = '#dbody-0 .tw';
+    await page.locator(tw).scrollIntoViewIfNeeded();
+    assert.equal(await page.isVisible("#dbody-0 .tnote"), true, "the note");
+    assert.equal(await page.$eval(tw, (e) => e.classList.contains("scr")), true, "the shade");
+    assert.ok(await pageWidth() <= 390, "the page does not scroll to the side");
+    await page.$eval(`${tw} .tbox`, (b) => { b.scrollLeft = b.scrollWidth; });
+    await page.waitForFunction((s) => !document.querySelector(s).classList.contains("scr"), tw);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.waitForFunction(() => document.querySelector("#dbody-0 .tnote").classList.contains("hidden"));
+});
+
 describe("web UI", { concurrency: JOBS }, () => {
     before(async () => {
         browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});
