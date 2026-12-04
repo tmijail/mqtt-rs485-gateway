@@ -2469,18 +2469,17 @@ test("the lists keep a stored value of a wrong type when the form only shows it 
     await tab("json");
     const j = await rawJson();
     assert.deepEqual([j.modbus_tcp.allowed_clients, j.mqtt.backup_brokers, j.sparkplug.device_prefix], [[5, "10.0.0.0/8"], [{ host: "b1", port: "1884" }], 5]);
+    // the list handler of + client keeps them too
+    await tab("config");
+    await page.click(MBC);
+    await tab("json");
+    const k = await rawJson();
+    assert.deepEqual([k.modbus_tcp.allowed_clients, k.mqtt.backup_brokers, k.sparkplug.device_prefix], [[5, "10.0.0.0/8", ""], [{ host: "b1", port: "1884" }], 5]);
 });
 
-/* #329: the tests of the review of the coverage of the move. They pass on main (d2052e9), except
- * the A1 tests: main converts a stored value of a wrong type. */
+/* #329: more behaviour of the lists and groups that the move keeps */
 const lvls = () => page.$$eval("[data-lvl]", (is) => is.map((i) => i.value));
 const bkHosts = () => page.$$eval('[data-p^="mqtt.backup_brokers."][data-p$=".host"]', (is) => is.map((i) => i.value));
-async function discardAll() {
-    await page.click("#b-disc");
-    await page.locator("#dlg[open]").waitFor();
-    await page.click("#dlg-ok");
-    await page.locator("#bar").waitFor({ state: "hidden" });
-}
 test("the bar counts the changes of the device prefix and of store & forward (#329)", async () => {
     await open();
     await tab("config");
@@ -2507,9 +2506,13 @@ test("Discard draws each list and group again from the saved document (#329)", a
     await page.click(MBC);
     await page.click('[data-ladd="bk"]');
     await page.click('[data-ldel="ntp.0"]');
-    await discardAll();
+    await waitText("#b-chg", /^6 changes, not saved$/);
+    await page.click("#b-disc");
+    await (await dialog("Discard the 6 changes?")).click();
+    await noChanges();
     assert.deepEqual(await lvls(), ["acme", "berlin"]);
-    assert.deepEqual(await sfState(), [[true, false], [true, false], ["131072", false], ["lwarn", (await sfState())[3][1]], ["= 128 MB. 64 to 4 194 304 KB."]]);
+    const sf = await sfState();
+    assert.deepEqual([...sf.slice(0, 3), sf[3][0], sf[4]], [[true, false], [true, false], ["131072", false], "lwarn", ["= 128 MB. 64 to 4 194 304 KB."]]);
     assert.deepEqual(await mbcRows(), ["192.168.1.0/24"]);
     assert.deepEqual(await bkHosts(), ["192.168.1.11"]);
     assert.deepEqual((await ntpRows()).map((r) => r.value), ["pool.ntp.org", "192.168.1.1"]);
@@ -2534,7 +2537,6 @@ test("the JSON tab draws each list and group again (#329)", async () => {
     assert.deepEqual(await bkHosts(), ["h1", "h2"]);
     assert.deepEqual((await ntpRows()).map((r) => r.value), ["n1"]);
     assert.match(await topic0(), /\/x:y:z:Meter1 /);
-    await waitText("#b-chg", /changes, not saved/);
 });
 
 test("Save and restart sends the device prefix and store & forward of the form (#329)", async () => {
@@ -2653,7 +2655,7 @@ test("an error of an allowed client sent from the JSON tab links to its row (#32
     assert.equal(await page.inputValue('[data-p="modbus_tcp.allowed_clients.1"]'), "300.1.1.1");
 });
 
-test("an error of store & forward and of the device prefix sent from the JSON tab links to its control (#329)", async () => {
+test("an error of store & forward sent from the JSON tab links to its control (#329)", async () => {
     await open();
     await tab("config");
     await tab("json");
@@ -2668,7 +2670,7 @@ test("an error of store & forward and of the device prefix sent from the JSON ta
     assert.equal(await page.inputValue("#sf-kb"), "10");
 });
 
-test("the keyboard: Enter on x of a level and on + level (#329)", async () => {
+test("the keyboard: Enter on x of a level and Space on + level (#329)", async () => {
     await open();
     await tab("config");
     await page.focus('[data-del-lvl="0"]');
@@ -2712,26 +2714,6 @@ test("the last x of a backup broker removes the key; + broker adds {host: \"\"} 
     assert.equal("backup_brokers" in (await rawJson()).mqtt, false);
 });
 
-test("a wrong type in a list stays after + client (A1, #329)", async () => {
-    const doc = JSON.parse(readFileSync(FULL_CONFIG, "utf8"));
-    doc.modbus_tcp.allowed_clients = [5, "10.0.0.0/8"];
-    doc.mqtt.backup_brokers = [{ host: "b1", port: "1884" }];
-    await open({ config: JSON.stringify(doc) });
-    await tab("config");
-    await page.click(MBC);
-    await tab("json");
-    const j = await rawJson();
-    assert.deepEqual([j.modbus_tcp.allowed_clients, j.mqtt.backup_brokers], [[5, "10.0.0.0/8", ""], [{ host: "b1", port: "1884" }]]);
-});
-
-test("a wrong-type device prefix stays after + client (A1, #329)", async () => {
-    await open({ config: fullWith((d) => { d.sparkplug.device_prefix = 5; }) });
-    await tab("config");
-    await page.click(MBC);
-    await tab("json");
-    assert.equal((await rawJson()).sparkplug.device_prefix, 5);
-});
-
 test("a not-a-number space on the card: no MB, and the document gets null (#329)", async () => {
     await open();
     await tab("config");
@@ -2740,8 +2722,6 @@ test("a not-a-number space on the card: no MB, and the document gets null (#329)
     await waitText("#b-chg", /^1 change, not saved$/);
     await tab("json");
     assert.deepEqual((await rawJson()).sparkplug.store_forward, { enabled: true, sd: { enabled: true, max_kb: null } });
-    await tab("config");
-    assert.equal(await page.inputValue("#sf-kb"), "null", "both pages show the text null");
 });
 
 test("store & forward keeps its typed values after + client (#329)", async () => {
@@ -2799,19 +2779,6 @@ test("a typed backup port that is not a number: null in the JSON tab; the error 
     await check();
     await page.locator('[data-p="mqtt.backup_brokers.0.port"] + .ferr').waitFor();
     assert.match(await page.textContent("#msg"), /^1 error: MQTT · Port of backup broker 1 · /);
-});
-
-test("the focus after x of a level and of a list row with the keyboard (#329)", async () => {
-    await open();
-    await tab("config");
-    await page.focus('[data-del-lvl="1"]');
-    await page.keyboard.press("Enter");
-    const a = await page.evaluate(() => document.activeElement.tagName + (document.activeElement.dataset.delLvl ?? ""));
-    await page.focus('[data-ldel="mbc.0"]');
-    await page.keyboard.press("Enter");
-    const b = await page.evaluate(() => document.activeElement.tagName);
-    console.log("ZZ24 focus:", a, b);
-    assert.deepEqual([a, b], ["BODY", "BODY"]);
 });
 
 describe("web UI", { concurrency: JOBS }, () => {

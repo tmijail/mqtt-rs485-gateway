@@ -58,11 +58,11 @@ const sig = (m, p, init) => { let s = m.get(p); if (!s) m.set(p, (s = signal(ini
 const shown = (v) => (Array.isArray(v) ? v.slice() : v && typeof v === "object" ? { ...v } : v);
 /** The signal of the value of the key @p path in the document. */
 export const keyOf = (p) => sig(keys, p, () => shown(get(cfg, p)));
-/** The signal of the text that the user typed in the field of @p path since the last draw of
- *  the form, or null (Control sets it). */
+/** The signal of the text that the user typed in the int field of @p path since the last draw of
+ *  the form, or null (Control sets it; the text of another field is the value of the document). */
 export const typedOf = (p) => sig(typed, p, () => null);
-/** The text of the key @p path as its field shows it: the typed text (an int field can hold
- *  "18x" or "0514"), else the value of the document ("" without the key). */
+/** The text of the key @p path as its field shows it: the typed text of an int field ("18x" or
+ *  "0514"), else the value of the document ("" without the key). */
 export function textOf(p) {
     const t = typedOf(p).value, v = keyOf(p).value;
     return t !== null ? t : v == null ? "" : String(v);

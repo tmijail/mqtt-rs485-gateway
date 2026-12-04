@@ -3,6 +3,7 @@
 // Explainer (the one popup of the explainers, #190). A component reads the signals of store.js:
 // it draws again only when one of them changes. JSX escapes each value.
 import { Fragment, render } from "preact";
+import { batch } from "@preact/signals";
 import { useRef } from "preact/hooks";
 import { input, INV, keyOf, notesOf, owned, typedOf, xpl } from "./store.js";
 import { inv191 } from "./fields.js";
@@ -39,8 +40,8 @@ const sameNum = (t, v) => (t.trim() === "" ? v == null : Number(t) === v || (Num
  */
 export function Control({ path, kind, opts, def, ml, ph, aria, desc }) {
     const v = keyOf(path).value, ns = notesOf(path).value;
-    /* the value at the mount (a sel shows a refused value as "(invalid value)") and the typed text of an int */
-    const first = useRef(v).current, draft = useRef(null);
+    /* the value at the mount: a sel shows a refused value as "(invalid value)" */
+    const first = useRef(v).current;
     const a = { id: `i-${path}`, "data-p": path, "data-k": kind, "aria-label": aria, "aria-describedby": desc, ...noteAttrs(ns) };
     let c;
     if (kind === "bool") {
@@ -55,14 +56,14 @@ export function Control({ path, kind, opts, def, ml, ph, aria, desc }) {
             {opts.map((x) => <option value={x} selected={!bad && x === s}>{def != null && x === def ? `${x} (default)` : x}</option>)}
         </select>;
     } else {
-        const t = draft.current, typed = kind === "int" && t !== null && sameNum(t, v);
+        /* the typed text of an int (typedOf of store.js) stays while it gives the value of the document */
+        const t = kind === "int" ? typedOf(path).value : null, typed = t !== null && sameNum(t, v);
         c = <input {...a} type={kind === "pw" ? "password" : undefined} autocomplete={kind === "pw" ? "new-password" : undefined}
             maxLength={ml} placeholder={ph} value={typed ? t : v == null ? "" : String(v)}
-            onInput={(ev) => {
-                if (kind === "int") draft.current = ev.target.value;
-                typedOf(path).value = ev.target.value;
+            onInput={(ev) => batch(() => {
+                if (kind === "int") typedOf(path).value = ev.target.value;
                 input(path, kind, ev.target.value, def);
-            }} />;
+            })} />;
     }
     return <>{c}<Notes ns={ns} /></>;
 }
