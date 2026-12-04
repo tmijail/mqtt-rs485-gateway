@@ -54,7 +54,7 @@ export function ccReveal(el){if(!el||!el.closest)return;const d=el.closest(".dbo
 export function ccBadge(){document.querySelectorAll("#tab-config .card.cc").forEach(c=>{const n=c.querySelectorAll(".ferr").length,e=c.querySelector(":scope>h2.ch>.ebadge");
  if(e){e.textContent=n?`${n} error${n>1?"s":""}`:"";e.classList.toggle("hidden",!n)}})}
 /* the summaries of the values, from the form (not the live status) */
-export function ccBool(p,d){const e=document.querySelector(`[data-p="${p}"]`);if(e&&e.type==="checkbox")return e.checked;const v=get(cfg,p);return v==null?d:!!v}
+function ccBool(p,d){const e=document.querySelector(`[data-p="${p}"]`);if(e&&e.type==="checkbox")return e.checked;const v=get(cfg,p);return v==null?d:!!v}
 function ccList(p){return [...document.querySelectorAll(`[data-p^="${p}."]`)].map(e=>e.value.trim()).filter(x=>x)}
 export const plur=(n,w)=>`${n} ${w}${n===1?"":"s"}`,jn=a=>a.filter(x=>x).join(" · ");
 const CCSUM={

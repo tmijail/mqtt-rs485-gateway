@@ -2906,11 +2906,7 @@ test("Load a file… of a file field loads the PEM file and selects it (#221, #3
         files = { ...files, files: [...files.files, { ...newCa, name: q.get("name") }], count: 4 };
         return { status: 201, body: { file: { ...newCa, name: q.get("name"), kind: q.get("name").endsWith(".key") ? "key" : "certificates" } } };
     });
-    const load = async (sel, name, text = PEM) => {
-        const fc = page.waitForEvent("filechooser");
-        await page.click(sel);
-        await (await fc).setFiles({ name, mimeType: "application/x-pem-file", buffer: Buffer.from(text) });
-    };
+    const load = (sel, name, text) => choose(sel, name, text);
     const btn = '[data-load="mqtt.tls.ca_file"]';
     assert.deepEqual(await page.$eval(btn, (b) => [b.textContent, b.dataset.kind, b.getAttribute("aria-label")]), ["Load a file…", "certificates", "Load a file for CA file"]);
     await load(btn, "new-ca.pem");
@@ -2963,12 +2959,14 @@ test("the card Certificates lists the PEM files; Remove asks first and removes a
     assert.ok(!(await opts(CA)).some(([v]) => v === "spare.pem"), "the file fields show the new list at once");
 });
 
-/** Choose @p name with the text @p text in the file picker @p id of the open dialog. */
-async function pick(id, name, text = PEM) {
+/** Click @p sel and choose the file @p name with the text @p text in the file chooser. */
+async function choose(sel, name, text = PEM) {
     const fc = page.waitForEvent("filechooser");
-    await page.click(`#dlg [data-pick="${id}"]`);
+    await page.click(sel);
     await (await fc).setFiles({ name, mimeType: "application/x-pem-file", buffer: Buffer.from(text) });
 }
+/** Choose @p name in the file picker @p id of the open dialog. */
+const pick = (id, name, text) => choose(`#dlg [data-pick="${id}"]`, name, text);
 
 test("Load a file… of the card Certificates examines the file first, then loads it (#221, #330)", async () => {
     await openFiles();
@@ -3001,8 +2999,9 @@ test("Load a file… of the card Certificates examines the file first, then load
     assert.equal(await page.textContent("#dlg-ok"), "Load the file");
     // a certificate with its key: the name field of the key shows
     await pick("k", "bad.key", "-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----\n");
+    // the browser reads the chosen file before the dialog uses it
+    await page.waitForFunction(() => document.getElementById("pf-kn").value === "bad.key");
     assert.equal(await page.isVisible("#pf-kf"), true);
-    assert.equal(await page.inputValue("#pf-kn"), "bad.key");
     await waitText("#pf-ex", /^Not loaded: the key does not agree with the certificate\.The key is EC P-256$/);
     await page.fill("#pf-kn", "plant.key");
     await waitText("#pf-ex", /^The gateway examined the files\./);

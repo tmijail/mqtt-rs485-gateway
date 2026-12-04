@@ -9,7 +9,7 @@ import { $, api, NAMING, PAR, PROTO, ROLE, WEBOFF } from "./core.js";
 import { keyOf, newPw, notesOf, textOf } from "./store.js";
 import { Control, Field, mount, Notes, noteAttrs, Qi } from "./ui.jsx";
 import { narrow } from "./help.js";
-import { OtaCa } from "./files.jsx";
+import { OtaCa, Tls } from "./files.jsx";
 
 
 const Gateway = () => <>
@@ -203,7 +203,7 @@ const Rs485 = () => <>
 </>;
 
 const CARDS = [["#f-gw", Gateway], ["#f-net", Net], ["#f-wifi", WifiA], ["#f-wifi2", WifiB], ["#f-wnets", WifiNets],
-    ["#f-wifi-ip", () => <Ip4 p="network.wifi" />], ["#f-v6", V6], ["#f-mqtt", Mqtt], ["#f-bk2", Failover], ["#f-spb", Spb],
+    ["#f-wifi-ip", () => <Ip4 p="network.wifi" />], ["#f-v6", V6], ["#f-mqtt", Mqtt], ["#f-tls", Tls], ["#f-bk2", Failover], ["#f-spb", Spb],
     ["#f-ota", Ota], ["#f-web", Web], ["#f-mbtcp", MbTcp], ["#f-mbloc", MbLocal], ["#f-rs485", Rs485]];
 /** renderForms() (form.js): draw the cards with fields only again. */
 export function renderFieldCards() { CARDS.forEach(([sel, C]) => mount($(sel), <C />)); }

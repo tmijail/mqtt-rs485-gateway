@@ -11,7 +11,7 @@ import { upd191 } from "./save.js";
 import { renderFieldCards } from "./fieldcards.jsx";
 import { renderLists, resetPrefix } from "./lists.jsx";
 import { renderSyslog } from "./syslog.jsx";
-import { loadCert, loadFiles, renderTls } from "./files.jsx";
+import { loadCert, loadFiles } from "./files.jsx";
 import { drawn, INV, rule } from "./store.js";
 
 export function renderForms(){
@@ -20,7 +20,6 @@ export function renderForms(){
  /* #328: the cards with fields only (fieldcards.jsx) */
  renderFieldCards();
  renderLists();
- renderTls();
  renderLio();
  renderSyslog();
  renderTypes();
@@ -57,7 +56,7 @@ export function show(t){
  document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("sel",b.dataset.tab===t));
  ["status","config","json"].forEach(n=>$("#tab-"+n).classList.toggle("hidden",n!==t));
  $("#actions").classList.toggle("hidden",t==="status");
- if(cfg&&t==="config"){resetPrefix();renderForms();loadFiles().then(ccSum);loadCert().then(ccSum)}
+ if(cfg&&t==="config"){resetPrefix();renderForms();loadFiles();loadCert()}
  if(cfg&&t==="json")$("#raw").value=JSON.stringify(cfg,null,2);
  upd191();
 }

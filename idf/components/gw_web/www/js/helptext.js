@@ -1,5 +1,5 @@
 // Issue #312: the texts of the explainers of the (?) buttons (#190), in a module of their own:
-// help.js (the behaviour), certs.js (more texts) and the component Explainer (ui.jsx) read them.
+// help.js (the behaviour) and the component Explainer (ui.jsx) read them.
 // This module imports nothing.
 
 // #189 #190

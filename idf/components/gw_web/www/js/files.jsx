@@ -12,23 +12,22 @@ import { ask, RST } from "./dialog.js";
 import { ccSum, plur } from "./cards.js";
 import { upd191 } from "./save.js";
 
-/** GET /api/files (the list in .files) or null (not known); GET /api/web/certificate or null. */
-export const pf = signal(null), wc = signal(null);
-/* false until the first answer: the cards say "Reading…" */
-const pfRead = signal(false), wcRead = signal(false);
+/** GET /api/files (the list in .files) and GET /api/web/certificate: null when the gateway did not
+ *  send it, undefined before the first answer (the cards say "Reading…"). */
+export const pf = signal(undefined), wc = signal(undefined);
 /* the message below each part of the card Certificates: {t: text, c: class} or null */
 const pfMsg = signal(null), wcMsg = signal(null);
 export async function loadFiles() {
     const r = await api("GET", "/api/files");
     pf.value = r.status === 200 && r.json ? r.json : null;
-    pfRead.value = true;
     pfMsg.value = null;
+    ccSum();
 }
 export async function loadCert() {
     const r = await api("GET", "/api/web/certificate");
     wc.value = r.status === 200 && r.json ? r.json : null;
-    wcRead.value = true;
     wcMsg.value = null;
+    ccSum();
 }
 const filesOf = () => (pf.value ? pf.value.files : null);
 
@@ -65,14 +64,12 @@ function otaNone() {
     const t = keyOf("mqtt.tls.enabled").value, ca = textOf("mqtt.tls.ca_file");
     return t != null && !!t && ca ? `(empty: the MQTT CA file, ${ca})` : "(empty: the public root CAs)";
 }
-/* #221: "Load a file…" of a file field (the input #tls-file of the page); tlsTo: the field */
-let tlsTo = null;
 /**
  * A key that names a PEM file of the gateway: a select of the files of @p kind ("certificates"
  * or "key"), the facts of the selected file and "Load a file…". @p none: the text of the empty
  * option. A stored name that is not in the gateway stays as an option of its own.
  */
-export function FileField({ path, label, help, kind, none }) {
+function FileField({ path, label, help, kind, none }) {
     const v = keyOf(path).value, ns = notesOf(path).value, fs = filesOf();
     const names = (fs || []).filter((f) => f.kind === kind).map((f) => f.name), o = [["", none]].concat(names.map((n) => [n, n]));
     if (v && !names.includes(v)) o.push([v, fs ? `${v} (not in the gateway)` : v]);
@@ -84,20 +81,18 @@ export function FileField({ path, label, help, kind, none }) {
         <Notes ns={ns} />
         <span class="info" id={`fi-${path}`}><Info path={path} kind={kind} /></span>
         <button type="button" class="fload" data-load={path} data-kind={kind} data-lbl={label} aria-label={`Load a file for ${label}`}
-            onClick={() => { tlsTo = { p: path, kind, lbl: label }; $("#tls-file").click(); }}>Load a file…</button>
+            onClick={() => { const i = $("#tls-file"); i.onchange = (e) => fieldLoad(e, { p: path, kind, lbl: label }); i.click(); }}>Load a file…</button>
     </div>;
 }
 export const OtaCa = () => <FileField path="ota.ca_file" label="CA file of the image server" help="otaca" kind="certificates" none={otaNone()} />;
 /* #221: the TLS keys of mqtt */
-const Tls = () => <>
+export const Tls = () => <>
     <Field path="mqtt.tls.enabled" label="Encrypt (TLS)" kind="bool" def={false} help="tlsen" />
     <FileField path="mqtt.tls.ca_file" label="CA file" help="ca" kind="certificates" none="(none: public root CAs)" />
     <Field path="mqtt.tls.server_name" label="Server name" kind="str" ml={127} ph="the host of each broker" help="sn" />
     <FileField path="mqtt.tls.cert_file" label="Client certificate" help="crt" kind="certificates" none="(none)" />
     <FileField path="mqtt.tls.key_file" label="Client key" help="key" kind="key" none="(none)" />
 </>;
-/** renderForms() (form.js): draw the TLS keys of mqtt again. */
-export const renderTls = () => mount($("#f-tls"), <Tls />);
 
 /* ---- the card Certificates ---- */
 const USEDBY = { "mqtt.tls.ca_file": "MQTT · CA file", "mqtt.tls.cert_file": "MQTT · Client certificate", "mqtt.tls.key_file": "MQTT · Client key", "ota.ca_file": "Firmware updates · CA file" };
@@ -118,10 +113,11 @@ function wcNamesPage(c) {
     const h = pageHost();
     return wcNames(c).some((n) => n === h || (n.startsWith("*.") && h.endsWith(n.slice(1)) && h.split(".").length === n.split(".").length));
 }
-const Msg = ({ id, m }) => <div id={id} class={m ? m.c : "mut"} aria-live="polite">{m ? m.t : ""}</div>;
+/* the message of a part of the card: only this element draws again when it changes */
+function Msg({ id, m }) { const v = m.value; return <div id={id} class={v ? v.c : "mut"} aria-live="polite">{v ? v.t : ""}</div>; }
 
 function Cert() {
-    if (!wcRead.value) return <p class="mut">Reading…</p>;
+    if (wc.value === undefined) return <p class="mut">Reading…</p>;
     const w = wc.value, c = w && w.current, p = w && w.pending, h = w ? w.hostname : "", ph = pageHost();
     const same = ph === h.toLowerCase() || ph === `${h}.local`.toLowerCase();
     return <>
@@ -138,28 +134,29 @@ function Cert() {
                 : <p class="mut">No certificate yet. The gateway makes one at the next boot with HTTPS on.</p>}
         </>}
         <div class="row"><button type="button" id="wc-load" onClick={wcLoad}>Load a certificate…</button><button type="button" id="wc-new" onClick={wcNew}>Make a new self-signed certificate</button></div>
-        <Msg id="wc-msg" m={wcMsg.value} />
+        <Msg id="wc-msg" m={wcMsg} />
     </>;
 }
-const ok200 = (r, s) => r.status === s;
+/* the message after a request: @p okT with the status @p s, else the error of the gateway after @p badT */
+const outcome = (r, s, okT, badT) => (r.status === s ? { t: okT, c: "ok" } : { t: `${badT} (${r.status}): ${(r.json || {}).error || ""}`, c: "bad" });
 async function wcNew() {
     const w = wc.value, c = w && w.current, h = w ? w.hostname : "gateway";
     if (!await askWith({ title: "Make a new self-signed certificate?", action: "Make a new certificate", danger: true },
         c ? `Now: ${cn(c.subject)} · ${wcShort(c)} · until ${c.not_after}` : "",
         <ul><li>{`The gateway makes a new key (EC P-256) and a certificate for ${h}.local and ${h}, valid until 2099-12-31.`}</li><li>{c && c.source === "loaded" ? "It deletes the certificate of the plant and its key. To use them again, load them again." : "It replaces the current certificate and its key."}</li><li><b>The new certificate applies after a restart.</b></li><li>Then the browser gives a warning, because no CA signs the new certificate. Compare its SHA-256 fingerprint with the console of the gateway.</li></ul>)) return;
     const r = await api("POST", "/api/web/certificate/new");
-    await loadCert(); ccSum();
-    wcMsg.value = ok200(r, 201) ? { t: "A new self-signed certificate waits for the restart.", c: "ok" } : { t: `No new certificate (${r.status}): ${(r.json || {}).error || ""}`, c: "bad" };
+    await loadCert();
+    wcMsg.value = outcome(r, 201, "A new self-signed certificate waits for the restart.", "No new certificate");
 }
 async function wcDiscard() {
     const r = await api("DELETE", "/api/web/certificate/pending");
-    await loadCert(); ccSum();
-    wcMsg.value = ok200(r, 200) ? { t: "The new certificate is discarded. The gateway keeps the current certificate.", c: "ok" } : { t: `Not discarded (${r.status}): ${(r.json || {}).error || ""}`, c: "bad" };
+    await loadCert();
+    wcMsg.value = outcome(r, 200, "The new certificate is discarded. The gateway keeps the current certificate.", "Not discarded");
 }
 async function wcRestart() {
     if (!await ask(RST)) return;
     const r = await api("POST", "/api/restart");
-    wcMsg.value = ok200(r, 202) ? { t: "Restarting… Open this page again after the restart. With a new self-signed certificate, the browser asks you to accept it again.", c: "ok" } : { t: `Not restarted (${r.status}): ${(r.json || {}).error || ""}`, c: "bad" };
+    wcMsg.value = outcome(r, 202, "Restarting… Open this page again after the restart. With a new self-signed certificate, the browser asks you to accept it again.", "Not restarted");
 }
 
 /* the kind of a file, the key that agrees with it, a date with its warning, the keys that use it */
@@ -181,10 +178,10 @@ const used = (f) => (f.used_by || []).map((k) => USEDBY[k] || k);
 const lines = (a) => a.map((x, i) => <Fragment key={i}>{i > 0 && <br />}{x}</Fragment>);
 
 function Files() {
-    if (!pfRead.value) return <p class="mut">Reading…</p>;
-    const i = pf.value || {}, fs = pf.value ? pf.value.files : null, known = i.config_known !== false;
-    const Rp = ({ f }) => <button type="button" data-pfrep={f.name} onClick={() => pfDialog(f)}>Replace</button>;
-    const Rm = ({ f }) => { const off = (f.used_by || []).length > 0 || !known;
+    if (pf.value === undefined) return <p class="mut">Reading…</p>;
+    const i = pf.value || {}, fs = filesOf(), known = i.config_known !== false;
+    const rp = (f) => <button type="button" data-pfrep={f.name} onClick={() => pfDialog(f)}>Replace</button>;
+    const rm = (f) => { const off = (f.used_by || []).length > 0 || !known;
         return <button type="button" class="danger" data-pfrm={f.name} disabled={off} aria-describedby={off ? "pf-note" : undefined} onClick={() => pfRemove(f.name)}>Remove</button>; };
     return <>
         {!fs ? <p class="mut">The gateway did not send the list of the files.</p> : !fs.length ? <p class="mut">There are no PEM files in the gateway.</p> : <>
@@ -195,7 +192,7 @@ function Files() {
                     <td class="mono">{f.kind === "key" ? <span class="mut">{agrees(f)}</span> : lines((f.certs || []).map((c) => c.subject))}</td>
                     <td>{f.kind === "certificates" ? lines((f.certs || []).map((c) => pfDate(c.not_after))) : <span class="mut">—</span>}</td>
                     <td>{used(f).length ? lines(used(f)) : <span class="mut">Not used</span>}</td>
-                    <td class="act"><Rp f={f} />{" "}<Rm f={f} /></td>
+                    <td class="act">{rp(f)}{" "}{rm(f)}</td>
                 </tr>)}
             </tbody></table></div>
             <div class="pf-l">{fs.map((f) => <div class="fi">
@@ -203,14 +200,14 @@ function Files() {
                 <div><Kind f={f} /></div>
                 {f.kind === "certificates" ? (f.certs || []).map((c) => { const x = pfDate(c.not_after);
                     return <div class="mut">{typeof x === "string" ? `${c.subject} · until ${x}` : <>{`${c.subject} · until `}{x}</>}</div>; }) : f.kind === "key" && <div class="mut">{agrees(f)}</div>}
-                <div class="two"><Rp f={f} /><Rm f={f} /></div>
+                <div class="two">{rp(f)}{rm(f)}</div>
             </div>)}</div>
         </>}
         <p class="hint" id="pf-note" style="margin:6px 0 10px">{`You cannot remove a file that the saved configuration uses. Select another file in the card MQTT or Firmware updates, save, and then remove it. The gateway never sends a private key back to the browser.${known ? "" : " The gateway cannot read the saved configuration, so it removes no file."}`}</p>
         <div class="row"><button type="button" id="pf-load" disabled={!!(fs && i.max_files && i.count >= i.max_files)} onClick={() => pfDialog(null)}>Load a file…</button>
             <span class="mut">{fs ? `${plur(i.count || fs.length, "file")} · ${kib(i.total_bytes || 0)}` : ""}</span>
             {i.max_files ? <span class="hint">{`Up to ${i.max_files} files, ${Math.round(i.max_file_bytes / 1024)} KB each.`}</span> : null}</div>
-        <Msg id="pf-msg" m={pfMsg.value} />
+        <Msg id="pf-msg" m={pfMsg} />
     </>;
 }
 
@@ -229,23 +226,10 @@ function askWith(o, fact, body) {
     return p.finally(() => render(null, h));
 }
 /* the dialog of a load: @p Body gets ctl, and sets ctl.go (does the load, gives true to close the
-   dialog) and ctl.ready() (the OK button) */
+   dialog); ctl.ready() sets the OK button */
 function certDlg(title, action, fact, Body) {
-    const d = $("#dlg"), ok = $("#dlg-ok"), no = $("#dlg-no");
-    $("#dlg-t").textContent = title;
-    $("#dlg-b").textContent = "";
-    $("#dlg-w").classList.add("hidden");
-    ok.textContent = action; ok.className = "pri"; ok.disabled = true;
-    const h = host(), ctl = { go: async () => false, ready: (on) => { ok.disabled = !on; } };
-    return new Promise((res) => {
-        const end = (v) => { d.onclose = null; if (d.open) d.close(); render(null, h); res(v); };
-        ok.onclick = async () => { ok.disabled = true; if (await ctl.go()) end(true); else ok.disabled = false; };
-        no.onclick = () => end(false);
-        d.onclose = () => { if (!d.open) end(false); };
-        d.showModal();
-        render(<>{fact && <p class="fact">{fact}</p>}<Body ctl={ctl} /></>, h);
-        no.focus();
-    });
+    const ctl = { go: async () => false, ready: (on) => { $("#dlg-ok").disabled = !on; } };
+    return askWith({ title, action, locked: true, go: () => ctl.go() }, fact, <Body ctl={ctl} />);
 }
 /* a file picker of a dialog: the button, the name and the size of the chosen file; @p onFile gets
    {name, size, text} (the text of a file up to 64 KB) */
@@ -276,9 +260,9 @@ function pfLine(f) {
     const c = (f.certs || [])[0] || {};
     return `${kindText(f) ?? "Not PEM"} · ${cn(c.subject)} · until ${c.not_after || "?"}${f.count > 1 ? ` (and ${f.count - 1} more)` : ""}`;
 }
+/* a certificate and its key in one PEM text */
+const pemJoin = (a, b) => a.text + (a.text.endsWith("\n") ? "" : "\n") + b.text;
 const nameOk = (n) => /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,31}$/.test(n) && !/\.(json|tmp)$/.test(n) && !n.startsWith("config.json");
-/* after a change of the files: the list again (the file fields and the card follow) */
-async function filesChanged() { await loadFiles(); ccSum(); }
 
 /* Load (f null) or Replace (f: the file of the list) of the PEM files */
 function pfDialog(f) {
@@ -303,7 +287,7 @@ function pfDialog(f) {
             const name = f ? f.name : n.trim(), kname = kk ? (f ? pkey : kn.trim()) : "";
             if (!nameOk(name) || (kk && !nameOk(kname))) { setEx(<ExamBad t="the name is not correct." p="Use 1 to 32 characters: A-Z a-z 0-9 . _ -. The name cannot start with a dot or end with .json." />); return; }
             const q = `/api/files?name=${encodeURIComponent(name)}${kk ? `&key_name=${encodeURIComponent(kname)}` : ""}${f ? "&replace=1" : ""}`;
-            const text = kk ? ff.text + (ff.text.endsWith("\n") ? "" : "\n") + kk.text : ff.text;
+            const text = kk ? pemJoin(ff, kk) : ff.text;
             setEx(<Busy n={kk ? 2 : 1} />);
             pemPut(`${q}&dry_run=1`, text).then((r) => {
                 const j = r.json || {};
@@ -323,7 +307,7 @@ function pfDialog(f) {
             if (!q) return false;
             const r = await pemPut(q.q, q.text), j = r.json || {};
             if (r.status !== 201) { setEx(<ExamBad t={j.error || `no answer (${r.status})`} />); return false; }
-            await filesChanged();
+            await loadFiles();
             const inUse = (j.files || []).some((x) => (x.used_by || []).length), names = [q.n, q.kn].filter((x) => x).join(" and ");
             pfMsg.value = { t: f ? `${names} replaced.${inUse ? " MQTT uses the new file after the next restart (Save and restart, or Restart)." : ""}` : `${names} loaded. Select it in the card MQTT or Firmware updates, and save.`, c: "ok" };
             return true;
@@ -351,8 +335,8 @@ async function pfRemove(n) {
         `${kindText(f) ?? "Not PEM"}${c ? ` · ${cn(c.subject)} · ${days(c.not_after) < 0 ? "expired" : "until"} ${c.not_after}` : ""} · not used`,
         <p>The gateway deletes the file from its flash. You cannot get it back from the gateway.</p>)) return;
     const r = await api("DELETE", `/api/files/${encodeURIComponent(n)}`);
-    await filesChanged();
-    pfMsg.value = r.status === 200 ? { t: `${n} removed.`, c: "ok" } : { t: `${n} is not removed (${r.status}): ${(r.json || {}).error || ""}`, c: "bad" };
+    await loadFiles();
+    pfMsg.value = outcome(r, 200, `${n} removed.`, `${n} is not removed`);
 }
 /* the load of the certificate of the plant: the certificate (with its chain) and its key, examined first */
 function wcLoad() {
@@ -367,7 +351,7 @@ function wcLoad() {
             const wmax = (w && w.max_cert_bytes) || 3999;
             const bad = badFile([cc, kk], wmax, `The gateway keeps ${wmax} bytes at most for the certificate with its chain, and for the key.`);
             if (bad) { setEx(bad); return; }
-            const text = cc.text + (cc.text.endsWith("\n") ? "" : "\n") + kk.text;
+            const text = pemJoin(cc, kk);
             setEx(<Busy n={2} />);
             pemPut("/api/web/certificate?dry_run=1", text).then((r) => {
                 const j = r.json || {}, e = j.certificate;
@@ -387,7 +371,7 @@ function wcLoad() {
         ctl.go = async () => {
             const r = await pemPut("/api/web/certificate", st.req), j = r.json || {};
             if (r.status !== 201) { setEx(<ExamBad t={j.error || `no answer (${r.status})`} />); return false; }
-            await loadCert(); ccSum();
+            await loadCert();
             wcMsg.value = { t: "The certificate of the plant waits for the restart.", c: "ok" };
             return true;
         };
@@ -407,8 +391,8 @@ function wcLoad() {
    the other kind (a key for a certificate field) is loaded, but the field does not select it.
    The JSON tab keeps its text: only the key of the field changes in it. A file with the same
    name is refused here (409): the card Certificates replaces it. */
-async function fieldLoad(e) {
-    const f = e.target.files[0], to = tlsTo;
+async function fieldLoad(e, to) {
+    const f = e.target.files[0];
     e.target.value = "";
     if (!f || !to) return;
     const m = $(to.p.startsWith("ota.") ? "#ota-msg" : "#tls-msg"), say = (t, c) => { m.textContent = t; m.className = c; };
@@ -444,7 +428,6 @@ async function fieldLoad(e) {
      replace dialog; the dialog says that MQTT uses the new file after the next restart.
    The wiring of this part: main.js calls init() once */
 export function init() {
-    $("#tls-file").onchange = fieldLoad;
     mount($("#wc"), <Cert />);
     mount($("#pf"), <Files />);
 }

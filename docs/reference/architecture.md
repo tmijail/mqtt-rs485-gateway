@@ -158,7 +158,7 @@ The rules of the modules:
 - The state of the Wi-Fi scan (#208) is a signal of `fieldcards.jsx`. Thus the list stays when the form draws again. A click on a network puts its SSID into the field and sends an input event, as a typed value.
 - The second field of the web password has no `data-p`. `note191()` puts its note into the store under its id, `i-pw2`.
 - The list of the PEM files and the HTTPS certificate are signals of `files.jsx`. A load or a removal of a file changes each file field and the card **Certificates** at once.
-- The dialogs of the card **Certificates** use the one `<dialog>` of `dialog.js`. A component draws their content in a container in `#dlg-b`, and the container goes when the dialog closes.
+- The dialogs of the card **Certificates** use `ask()` of `dialog.js`. A component draws their content in a container in `#dlg-b`, and the container goes when the dialog closes. With `go`, the OK button runs the load, and the dialog stays open after an error.
 - A static container with `data-perr` keeps the error of its key, for example `#f-bk`, `#f-pfx` and `#f-sf`. The component is in a container with `display:contents` in it (`#f-bkm`, `#f-pfxm`, `#f-sfm`). Thus the error stays a note of the old code after the static container.
 - A component does not convert a stored value of a wrong type when the form only shows it (decision of the product owner, 2026-12-03). For example, `"port": "514"` stays a text, and the bar shows no change. The validation marks the value at its field. The old cards convert such a value in `readForms()` until they move. This difference is temporary: it goes away when the last card moves.
 
