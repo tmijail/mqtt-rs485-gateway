@@ -6320,6 +6320,45 @@ test("no poll of GET /api/status runs during a firmware upload; the poll starts 
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
+/* The code review of part 1 of #334 */
+test("an open explainer closes when a poll removes its (?) button, and follows its button when a poll moves it (#190, #334)", async () => {
+    await open();
+    const sel = '#st-mb button.qi[data-x="wref"]';
+    await page.locator(sel).waitFor();
+    await page.click(sel);
+    await page.locator(XPL).waitFor();
+    const gap = () => page.evaluate((q) => document.getElementById("xpl").getBoundingClientRect().top - document.querySelector(q).getBoundingClientRect().bottom, sel);
+    const g0 = await gap();   // 6 px below its button, or above it when the space below is too small
+    // a poll moves the button down: a second IPv6 address in the card Network and MQTT above
+    const s = fixture("GET /api/status");
+    s.network.interfaces[0].ipv6 = ["fe80::1", "2001:db8::50", "2001:db8::51"];
+    await nextStatus(s);
+    assert.equal(await gap(), g0, "the popup follows its button");
+    // a poll removes the button: the writes refused go to 0
+    s.devices[0].write_refused = 0;
+    await nextStatus(s);
+    assert.equal(await page.locator(sel).count(), 0);
+    await page.locator(XPL).waitFor({ state: "hidden" });
+});
+
+test("two DO requests at the same time keep their two buttons disabled until each answer (#334)", async () => {
+    await openIo();
+    const holds = { 4: deferred(), 2: deferred() }, sent = [];
+    await page.route("**/api/do", async (r) => { const n = JSON.parse(r.request().postData()).do; sent.push(n); await holds[n].p; await r.continue(); });
+    await confirmDo(4, "Turn on DO 4?");
+    await page.click(doBtn(2));
+    await until(() => sent.length === 2, "the two requests");
+    assert.deepEqual([await page.isDisabled(doBtn(4)), await page.isDisabled(doBtn(2))], [true, true]);
+    holds[4].release();
+    await page.locator("#st-io").getByText("DO 4 is on.").waitFor();
+    await page.waitForFunction((b) => !document.querySelector(b).disabled, doBtn(4));
+    assert.equal(await page.isDisabled(doBtn(2)), true, "the request of DO 2 still runs");
+    holds[2].release();
+    await page.locator("#st-io").getByText("DO 2 is off.").waitFor();
+    await page.waitForFunction((b) => !document.querySelector(b).disabled, doBtn(2));
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 describe("web UI", { concurrency: JOBS }, () => {
     before(async () => {
         browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});

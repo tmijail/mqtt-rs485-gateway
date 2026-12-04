@@ -174,7 +174,6 @@ function pfDate(d) {
     return n < 0 ? <span class="bad">{`${d} (expired)`}</span> : n < 90 ? <span class="warn">{`${d} (in ${n} days)`}</span> : d;
 }
 const used = (f) => (f.used_by || []).map((k) => USEDBY[k] || k);
-/* parts joined with <br> */
 
 function Files() {
     if (pf.value === undefined) return <p class="mut">Reading…</p>;

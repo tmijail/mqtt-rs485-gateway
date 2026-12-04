@@ -8,6 +8,7 @@ import { ask } from "./dialog.js";
 import { plur } from "./cards.js";
 import { rec290, upd191 } from "./save.js";
 import { lines, mount, Qi } from "./ui.jsx";
+import { xSync } from "./help.js";
 import { fwRender, fwUp, setFwCfgErr, setFwMode, setFwW } from "./firmware.js";
 import { ap, idShow, sd } from "./maintenance.js";
 import { lgChg } from "./log.js";
@@ -70,7 +71,8 @@ function Mb() {
    normal mode, with the expander that answers); the first change of the page session asks first
    (#193). The run hours show in hours with one decimal. */
 let doAsked = false;
-const doBusy = signal(0);
+/* the DOs whose request runs: their buttons are disabled */
+const doBusy = signal(new Set());
 const Rh = ({ v }) => (v == null ? <td class="mut">—</td> : <td class="num">{`${grp((v / 3600).toFixed(1))} h`}</td>);
 const St = ({ b, u }) => (u ? <td class="bad">unknown</td> : <td class={b ? "ok" : "mut"}>{b ? "on" : "off"}</td>);
 function Io({ s }) {
@@ -85,7 +87,7 @@ function Io({ s }) {
                 const on = io.do != null && !!(io.do >> i & 1), r = (io.rules || []).find((x) => x.do === i + 1), p = pl[i] || 0, n = i + 1, want = p > 0 || !on;
                 /* data-on and data-pulse: the attributes of the button before #334 */
                 const c = r ? <span class="mut">{`Local rule: DI ${r.di}, ${r.mode}`}</span> : !ctl ? <span class="mut">—</span>
-                    : <button data-do={n} data-on={want ? 1 : 0} data-pulse={p} disabled={doBusy.value === n} onClick={() => doClick(n, want, p, on)}>{p ? `Pulse ${grp(p)} ms` : on ? "Turn off" : "Turn on"}</button>;
+                    : <button data-do={n} data-on={want ? 1 : 0} data-pulse={p} disabled={doBusy.value.has(n)} onClick={() => doClick(n, want, p, on)}>{p ? `Pulse ${grp(p)} ms` : on ? "Turn off" : "Turn on"}</button>;
                 return <tr><td class="ch">{`DO ${n}`}</td><St b={on} u={io.do == null} /><td class="ctl">{c}</td><Rh v={(rh.do || [])[i]} /></tr>;
             })}
         </tbody></table>
@@ -103,13 +105,13 @@ async function doClick(n, on, p, now) {
                 `<ul>${p ? `<li>The DO is on for ${grp(p)} ms, and then off.</li>` : ""}<li>The new state goes to the Sparkplug host in the next NDATA, as for an NCMD.</li><li>An NCMD from a host, or the safe state (failsafe), can change the DO again.</li><li>This page does not ask again for the next changes. It asks again after you load the page again.</li></ul>` })) return;
         doAsked = true;
     }
-    doBusy.value = n;
+    doBusy.value = new Set(doBusy.value).add(n);
     try {
         const r = await api("POST", "/api/do", JSON.stringify({ do: n, on }));
         doMsg.value = r.status === 200 ? { text: p ? `DO ${n} is on for ${grp(p)} ms, then off. The host gets the two states in the next NDATA messages.` : `DO ${n} is ${on ? "on" : "off"}. The host gets the new state in the next NDATA.` }
             : { text: `DO ${n} did not change (${r.status}): ${(r.json || {}).error || "no answer"}`, bad: true };
         await poll(true);
-    } finally { doBusy.value = 0; }
+    } finally { const b = new Set(doBusy.value); b.delete(n); doBusy.value = b; }
 }
 const AL = { none: "silent", device_offline: "device offline", mqtt_down: "no MQTT session", config_error: "configuration rejected" };
 function Io2({ s }) {
@@ -124,18 +126,19 @@ function Io2({ s }) {
 
 /* q2 of the decisions of #310: a poll starts only when the one before it has its answer (a slow
    gateway gets no queue of requests). The poll of an action (@again) then runs after it: the answer
-   in progress can be from before the action */
-let pollBusy=false,pollAgain=false;
-export async function poll(again){
- if(fwUp)return;   /* #215: during an upload the gateway does not answer the other requests */
- if(pollBusy){pollAgain=pollAgain||again===true;return}
- pollBusy=true;try{await poll1()}finally{pollBusy=false}
- if(pollAgain){pollAgain=false;poll()}
+   in progress can be from before the action. #334: the promise ends after the poll of the action */
+let pollBusy=false,pollAgain=false,pollEnd=Promise.resolve();
+export function poll(again){
+ if(fwUp)return Promise.resolve();   /* #215: during an upload the gateway does not answer the other requests */
+ if(pollBusy){pollAgain=pollAgain||again===true;return pollEnd}
+ pollBusy=true;
+ pollEnd=(async()=>{try{await poll1()}finally{pollBusy=false}if(pollAgain){pollAgain=false;await poll()}})();
+ return pollEnd;
 }
 async function poll1(){
  const r=await api("GET","/api/status");if(r.status!==200||!r.json)return;
  const s=r.json,ban=$("#banner");const rec0=rec290();st0=s;const sm=sm0=s.safe_mode||{};if(rec0!==rec290())upd191();
- stat.value=s;
+ stat.value=s;xSync();
  const tm=s.time||{rtc:{}},bat=tm.rtc&&tm.rtc.lost?" The RTC lost the time while the power was off. Examine the RTC battery: use a rechargeable 3 V cell (for example ML1220). Do not use a CR1220.":"";
  if(s.mode!=="normal"){ban.classList.remove("hidden");ban.textContent=(s.mode==="fault"?`Hardware fault: ${s.fault}. The gateway does not start: no polling and no MQTT. Only the network, this page and the console operate.`:s.mode==="commissioning"?"Commissioning: there is no configuration. Load a configuration and save it to start the gateway.":sm.active?`Safe mode ${sm.cause==="request"?"on request":"after repeated crashes"}: no polling and no MQTT. It ends in ${mins(sm.left_s)}, or with a restart.`:`Configuration rejected (${s.config.source}): ${s.config.error}. No polling and no MQTT. Correct the configuration and save it.`)+bat}
  else{const w=tm.waiting?"Waiting for a valid clock. The gateway does not connect to the MQTT broker and sends no NBIRTH until the clock is valid. Make sure that the gateway can reach the SNTP server, or push \"Set the time from the browser\" (card \"Local I/O\").":"";ban.classList.toggle("hidden",!(w||bat));ban.textContent=(w+bat).trim()}
