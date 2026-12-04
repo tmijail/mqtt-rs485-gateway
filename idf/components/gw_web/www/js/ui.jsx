@@ -6,7 +6,7 @@
 import { cloneElement, Fragment, render } from "preact";
 import { batch } from "@preact/signals";
 import { useRef } from "preact/hooks";
-import { addMount, input, INV, inv191, keyOf, notesOf, shownOf, sig, typedOf, xpl } from "./store.js";
+import { addMount, input, INV, inv191, keyOf, notesOf, shownOf, sig, typedOf, typeNote, xpl } from "./store.js";
 import { HELP } from "./helptext.js";
 
 let mounts = 0;
@@ -26,6 +26,10 @@ export function noteAttrs(ns, cls) {
     const c = [...new Set(ns.map((n) => n.cls))];
     return { class: [cls, ...c].filter(Boolean).join(" "), "aria-invalid": c.includes("err") ? "true" : undefined, "aria-describedby": ns[0].id };
 }
+/** #373: the notes @p ns of a key with the text @p t of a stored value of a wrong type (typeNote() of
+ *  store.js): it replaces the text of the error of a check, or shows as a warning before a check.
+ *  @p id: the id of the warning. */
+export const withType = (ns, t, id) => (!t ? ns : ns.some((n) => n.cls === "err") ? ns.map((n) => (n.cls === "err" ? { ...n, text: t } : n)) : [{ text: t, cls: "wrn", id }, ...ns]);
 /** #353: the control @p children with the notes @p ns (noteAttrs(), @p cls its classes) and the
  *  notes after it; @p p: more props of the control (for example data-perr). */
 export const Noted = ({ ns, cls, children: c, ...p }) => <>{cloneElement(c, { ...p, ...noteAttrs(ns, cls) })}<Notes ns={ns} /></>;
@@ -51,13 +55,16 @@ export const sameNum = (t, v) => (t.trim() === "" ? v == null : Number(t) === v 
  * and sends an input event.
  */
 export function Control({ path, kind, opts, def, ml, ph, aria, desc }) {
-    const v = keyOf(path).value, ns = notesOf(path).value;
+    const v = keyOf(path).value;
     /* the value at the mount: a sel shows a refused value as "(invalid value)" */
     const first = useRef(v).current;
+    /* #373: a stored value of a wrong type (not a value that the user types) */
+    const tn = v === first ? typeNote(v, kind) : null, ns = withType(notesOf(path).value, tn, `tn-${path}`);
     const a = { id: `i-${path}`, "data-p": path, "data-k": kind, "aria-label": aria, "aria-describedby": desc };
     let c;
     if (kind === "bool") {
-        c = <input type="checkbox" {...a} data-def={def ? 1 : 0} checked={shownOf(path, kind, opts, def)}
+        /* #373: a stored value that is not true or false shows as neither (indeterminate) */
+        c = <input type="checkbox" {...a} data-def={def ? 1 : 0} checked={!tn && shownOf(path, kind, opts, def)} indeterminate={!!tn}
             onChange={(ev) => input(path, kind, ev.target.checked, def)} />;
     } else if (kind === "sel") {
         /* q8 of #310: a value that the parser refuses shows as "(invalid value)" until the form

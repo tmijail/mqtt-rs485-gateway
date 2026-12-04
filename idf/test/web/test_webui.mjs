@@ -1791,7 +1791,59 @@ test("a moved card keeps a stored value of a wrong type when the form only shows
     await page.fill('[data-p="mqtt.keepalive_s"]', "31");
     await check();
     await page.locator('[data-p="ntp.servers.0"] + .ferr').waitFor();
-    assert.match(await page.textContent('[data-p="ntp.servers.0"] + .ferr'), /^Expected a string/);
+    // #373: the error tells the stored type and the action
+    assert.equal(await page.textContent('[data-p="ntp.servers.0"] + .ferr'), "The stored value is the number 5, not a text. Type the value again.");
+});
+
+/* #373: a stored value of a wrong type shows a note at its field already at the draw: the stored type
+   and the action. A checkbox shows neither on nor off (indeterminate). After a check, the note is the
+   text of the error of the field. A1: the form converts nothing. This test fails before #373. */
+test("a stored value of a wrong type tells its type and the action at its field; a checkbox shows neither (#373)", async () => {
+    const doc = JSON.parse(readFileSync(FULL_CONFIG, "utf8"));
+    doc.syslog.port = "514";
+    doc.syslog.host = 5;
+    doc.ntp.servers = [5];
+    doc.network.dhcp = "no";
+    doc.web.https = "false";
+    doc.mqtt.backup_brokers[0].port = "1884";
+    doc.local_io.di[0].debounce_ms = "30";
+    doc.local_io.di[1].invert = "no";
+    doc.devices[0].enabled = "no";
+    doc.devices[0].unit_id = "1";
+    await open({ config: JSON.stringify(doc) });
+    await tab("config");
+    const NUM = (v) => `The stored value is the text "${v}", not a number. Type the value again.`, BOOL = (v) => `The stored value is the text "${v}", not true or false. Set the checkbox again.`;
+    const want = {
+        "syslog.port": NUM("514"), "syslog.host": "The stored value is the number 5, not a text. Type the value again.", "ntp.servers.0": "The stored value is the number 5, not a text. Type the value again.",
+        "network.dhcp": BOOL("no"), "web.https": BOOL("false"), "mqtt.backup_brokers.0.port": NUM("1884"),
+        "local_io.di.0.debounce_ms": NUM("30"), "local_io.di.1.invert": BOOL("no"), "devices.0.enabled": BOOL("no"), "devices.0.unit_id": NUM("1"),
+    };
+    const notes = () => page.evaluate((ps) => Object.fromEntries(ps.map((p) => {
+        const n = document.getElementById(`tn-${p}`);
+        return [p, n && [n.className, n.textContent]];
+    })), Object.keys(want));
+    assert.deepEqual(await notes(), Object.fromEntries(Object.entries(want).map(([p, t]) => [p, ["fwarn", t]])), "every wrong value shows its note at the draw, as a warning");
+    const box = (sel) => page.$eval(sel, (e) => [e.checked, e.indeterminate, e.getAttribute("aria-describedby")]);
+    assert.deepEqual(await box('[data-p="network.dhcp"]'), [false, true, "tn-network.dhcp"]);
+    assert.deepEqual(await box('[data-p="devices.0.enabled"]'), [false, true, "tn-devices.0.enabled"]);
+    assert.deepEqual(await box(lio("di", 1, "inv")), [false, true, "tn-local_io.di.1.invert"]);
+    await noChanges();
+    // a check: the error of the field is the note, not "Expected ..."
+    await page.fill('[data-p="mqtt.keepalive_s"]', "31");
+    await check();
+    const err = page.locator(".ferr");
+    await err.first().waitFor({ state: "attached" });
+    assert.deepEqual([await err.count(), await page.textContent("#msg")], [1, "1 error: Network (Ethernet) · DHCP · Go to the field"], "the validation gives one error");
+    assert.equal(await page.textContent('[data-p="network.dhcp"] ~ .ferr'), BOOL("no"), "the error tells the stored type and the action");
+    assert.equal(await page.locator(".ferr").filter({ hasText: /^Expected / }).count(), 0);
+    // a typed value and a click on the checkbox remove the note, and write the value
+    await page.fill('[data-p="syslog.port"]', "514");
+    await page.click('[data-p="network.dhcp"]');
+    assert.deepEqual((await box('[data-p="network.dhcp"]')).slice(0, 2), [true, false], "a click sets the checkbox on");
+    assert.equal(await page.locator("#tn-syslog\\.port, #tn-network\\.dhcp").count(), 0);
+    await tab("json");
+    const j = await rawJson();
+    assert.deepEqual([j.syslog.port, j.network.dhcp, j.syslog.host, j.web.https], [514, true, 5, "false"], "only the changed controls write; the other values stay");
 });
 
 /* Issue #328: the cards with fields only (Gateway, Network, Wi-Fi, IPv6, MQTT, Sparkplug,
@@ -3887,6 +3939,9 @@ test("a value that the parser refuses stays when another control of its channel 
     assert.deepEqual(l.di[1], { invert: "yes", debounce_ms: 35 });
     assert.deepEqual([l.do_failsafe[1], l.do_pulse_ms[1]], [5, 8]);
     await tab("config");
+    // #373: the checkbox of the text "yes" shows neither (indeterminate): a click sets it on, a second click off
+    assert.deepEqual(await page.$eval(lio("di", 1, "inv"), (e) => [e.checked, e.indeterminate]), [false, true]);
+    await page.check(lio("di", 1, "inv"));
     await page.uncheck(lio("di", 1, "inv"));
     await tab("json");
     assert.deepEqual((await rawJson()).local_io.di[1], { invert: false, debounce_ms: 35 });

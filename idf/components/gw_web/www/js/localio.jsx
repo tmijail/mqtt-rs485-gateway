@@ -6,8 +6,8 @@
 // gives no change (#310, decision A1).
 import { batch, computed, signal } from "@preact/signals";
 import { $, cfg } from "./core.js";
-import { get, INV, inv191, notesOf, refOf, write } from "./store.js";
-import { Field, mount, Noted, Qi, Select } from "./ui.jsx";
+import { get, INV, inv191, notesOf, refOf, typeNote, write } from "./store.js";
+import { Field, mount, Noted, Qi, Select, withType } from "./ui.jsx";
 
 const SAFE = ["off", "on", "hold"], MODE = ["follow", "invert", "toggle"];
 const ALARMS = [["config_error", "Configuration rejected"], ["mqtt_down", "No MQTT session"], ["device_offline", "Device offline"]];
@@ -47,7 +47,8 @@ let base = lioEff({});
 function stateOf(m) {
     const sel = (k, v) => (selOk(k, v) ? String(v) : INV);
     return {
-        di: m.di.map((d) => ({ inv: !!d.invert, deb: String(d.deb), cnt: d.fast ? "fast" : "deb", gl: String(d.glitch), rh: d.rh })),
+        /* #373: an invert that is not true or false is null (the checkbox shows neither); A1: it stays */
+        di: m.di.map((d) => ({ inv: typeof d.invert === "boolean" ? d.invert : null, deb: String(d.deb), cnt: d.fast ? "fast" : "deb", gl: String(d.glitch), rh: d.rh })),
         dout: m.dout.map((d) => ({ safe: sel("safe", d.safe), pulse: String(d.pulse), rule: sel("rule", d.rule), mode: sel("mode", d.mode), rh: d.rh })),
         al: ALARMS.map(([k]) => k).filter((k) => m.alarms.includes(k)),
     };
@@ -84,7 +85,7 @@ function lioWrite(s) { batch(() => {
     const u = {
         di: s.di.map((d, i) => {
             const x = e.di[i];
-            return { invert: d.inv === !!x.invert ? x.invert : d.inv, deb: nv(d.deb, x.deb, hasDeb(i) ? undefined : DEF.deb), fast: d.cnt === "fast", glitch: nv(d.gl, x.glitch, undefined), rh: d.rh };
+            return { invert: d.inv === null ? x.invert : d.inv, deb: nv(d.deb, x.deb, hasDeb(i) ? undefined : DEF.deb), fast: d.cnt === "fast", glitch: nv(d.gl, x.glitch, undefined), rh: d.rh };
         }),
         dout: s.dout.map((d, i) => {
             const x = e.dout[i], sv = (k, f = (v) => v) => (d[k] === INV ? x[k] : f(d[k]));
@@ -157,10 +158,14 @@ const marks = computed(() => {
     return m;
 });
 
-/* a control of a table: @p perr the path of its errors (undefined: none), with the notes after it */
-function Cell({ perr, children: c, cls }) {
-    return <Noted ns={perr ? notesOf(perr).value : []} cls={cls} data-perr={perr}>{c}</Noted>;
+/* a control of a table: @p perr the path of its errors (undefined: none), with the notes after it;
+   @p tn: the text of a stored value of a wrong type (#373) */
+function Cell({ perr, children: c, cls, tn }) {
+    return <Noted ns={withType(perr ? notesOf(perr).value : [], tn, `tn-${perr}`)} cls={cls} data-perr={perr}>{c}</Noted>;
 }
+/* #373: the stored value of the control @p k of channel @p i of table @p t (lioEff), when the control still shows it */
+const BASE = { inv: "invert", deb: "deb", gl: "glitch", pulse: "pulse" };
+const storedType = (t, i, k, kind) => { const b = base[t][i][BASE[k]], v = st.value[t][i][k]; return (kind === "bool" ? v === null : v === String(b)) ? typeNote(b, kind) : null; };
 function Sel({ t, i, k, perr, aria, cls }) {
     const v = st.value[t][i][k], b = base[t][i][k], bad = !selOk(k, b);
     return <Cell perr={perr} cls={cls}>
@@ -169,10 +174,10 @@ function Sel({ t, i, k, perr, aria, cls }) {
     </Cell>;
 }
 const Txt = ({ t, i, k, perr, aria, cls }) => (
-    <Cell perr={perr} cls={cls}><input data-lio={k} aria-label={aria} value={st.value[t][i][k]} onInput={(ev) => setCh(t, i, k, ev.target.value)} /></Cell>
+    <Cell perr={perr} cls={cls} tn={BASE[k] && storedType(t, i, k, "int")}><input data-lio={k} aria-label={aria} value={st.value[t][i][k]} onInput={(ev) => setCh(t, i, k, ev.target.value)} /></Cell>
 );
 const Chk = ({ t, i, k, perr, aria }) => (
-    <Cell perr={perr}><input type="checkbox" data-lio={k} aria-label={aria} checked={st.value[t][i][k]} onChange={(ev) => setCh(t, i, k, ev.target.checked)} /></Cell>
+    <Cell perr={perr} tn={BASE[k] && storedType(t, i, k, "bool")}><input type="checkbox" data-lio={k} aria-label={aria} checked={st.value[t][i][k] === true} indeterminate={st.value[t][i][k] === null} onChange={(ev) => setCh(t, i, k, ev.target.checked)} /></Cell>
 );
 const Th = ({ l, h, c }) => <th class={c ? "chk" : undefined}><span class="lbl">{l}<Qi k={h} t={l} /></span></th>;
 const Cols = ({ w }) => <colgroup>{w.map((x) => <col style={`width:${x}px`} />)}<col /></colgroup>;

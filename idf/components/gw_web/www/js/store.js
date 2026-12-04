@@ -81,6 +81,19 @@ export function textNow(p) {
     const t = typed.get(p)?.value, v = get(cfg, p);
     return t != null ? t : v == null ? "" : String(v);
 }
+/**
+ * #373: the text for a stored value @p v that is not of the type of a control of @p kind ("str",
+ * "pw", "int", "num" or "bool"), or null. Decision A1: the form does not convert the value when it
+ * only shows it. The text tells the stored type and the action.
+ */
+export function typeNote(v, kind) {
+    const want = kind === "bool" ? "boolean" : kind === "int" || kind === "num" ? "number" : kind === "str" || kind === "pw" ? "string" : null;
+    if (v == null || !want || typeof v === want) return null;
+    const what = typeof v === "string" ? `the text ${JSON.stringify(v)}` : typeof v === "number" ? `the number ${v}`
+        : typeof v === "boolean" ? `the value ${v}` : Array.isArray(v) ? "a list" : "an object";
+    const not = { boolean: "true or false", number: "a number", string: "a text" }[want];
+    return `The stored value is ${what}, not ${not}. ${want === "boolean" ? "Set the checkbox again." : "Type the value again."}`;
+}
 /** The signal of the notes of @p path: [{text, cls ("err" or "wrn"), id}], the last one first. */
 export const notesOf = (p) => sig(notes, p, () => []);
 /** The signal of the open explainer: {b (the button), pin, sheet, left, top} or null (help.js). */
