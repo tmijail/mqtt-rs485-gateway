@@ -18,10 +18,6 @@ export function mount(el, vnode) {
     render(<Fragment key={++mounts}>{vnode}</Fragment>, el);
 }
 
-/** Unmount the components in @p root before an innerHTML of the old code replaces it (the tag
- *  tables of the device card): else their signals keep the old trees alive. */
-export function unmountIn(root) { root.querySelectorAll("[data-c]").forEach((el) => render(null, el)); }
-
 /* #191: the notes of a key after its control, the last one first (as note191 of save.js) */
 export const Notes = ({ ns }) => ns.map((n) => <span key={n.id} class={n.cls === "err" ? "ferr" : "fwarn"} id={n.id}>{n.text}</span>);
 /* the attributes of an element with notes (as note191 of save.js) */

@@ -1558,25 +1558,9 @@ test("two warnings of one field of Remote syslog show at the field (#191, #290, 
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("readForms() keeps the rules of main for a card that did not move (#310, #312)", async () => {
-    // #328: the device rows did not move; the cards with fields only are components (decision A1)
-    await openWithout("ntp");
-    await editJson((j) => {
-        j.devices[0].unit_id = "1";           // a number as a text: the form gives the number
-        delete j.devices[0].tags[0].scan;     // an absent sel stays absent (its default)
-        delete j.devices[0].enabled;          // an absent bool stays absent (its default)
-    });
-    await page.fill('[data-p="devices.0.poll_ms"]', "");   // an empty int removes its key
-    await page.fill('[data-p="devices.0.name"]', "x");
-    await page.fill('[data-p="devices.0.name"]', "Meter1");
-    await tab("json");
-    const d = (await rawJson()).devices[0];
-    assert.equal(d.unit_id, 1);
-    assert.equal("scan" in d.tags[0], false);
-    assert.equal("enabled" in d, false);
-    assert.equal("poll_ms" in d, false);
-    assert.equal(d.name, "Meter1");
-});
+// #332: the card Devices was the last card that readForms() read. The test "a stored value of a
+// wrong type in a device stays when the form only shows it (A1, #332)" examines its fields now,
+// and #333 removes the loop of readForms()
 
 /* Issue #312: the tests of the coverage review of the moved code (decision of the product owner,
  * 2026-12-03). They pass on main (1082f87), except the test of decision A1 (see its comment). */
@@ -4298,7 +4282,7 @@ test("Make a type from these tags and the device type select copy the tags; the 
     assert.equal(await page.inputValue(tg("device_types.1", 0, "word_order")), "CDAB");
     await page.fill(tg("device_types.1", 0, "units"), "kV");
     // (none) after a type gives the device a copy of the tags of the type
-    await page.selectOption('[data-dtype="0"]', "");
+    await page.selectOption('[data-p="devices.0.type"]', "");
     await page.locator(tg("devices.0", 3, "name")).waitFor();
     assert.equal(await page.inputValue(tg("devices.0", 0, "units")), "kV");
     await page.fill(tg("devices.0", 1, "name"), "SP");
@@ -5443,8 +5427,7 @@ test("at 390 px the device card with its panels and parameters does not scroll t
 
 // decision A1 of the product owner (2026-12-03): a component does not convert a stored value of a
 // wrong type when the form only shows it. This test fails on main: readForms() converts "2" to 2.
-// The test "readForms() keeps the rules of main for a card that did not move" asserts the old rule
-// for devices[0].unit_id: the move changes it.
+// The move of the card removed the test of the old rule ("readForms() keeps the rules of main").
 test("a stored value of a wrong type in a device stays when the form only shows it (A1, #332)", async () => {
     await open();
     await editJson((j) => { j.devices[1].unit_id = "2"; j.devices[1].offline_after = "3"; });

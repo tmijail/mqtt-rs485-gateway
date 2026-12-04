@@ -2,11 +2,10 @@
 // list handler (+ and x of the lists of lists.jsx), + device, + type, the tag operations, the device type of a device
 // (#213), the parameters (#276) and the listeners of the cards (#201 #208 #216 #221).
 import { $, cfg, msg, setCfg, setTab } from "./core.js";
-import { esc, get, set } from "./fields.js";
+import { esc, get, inv191, set } from "./fields.js";
 import { ask } from "./dialog.js";
 import { ccApply, plur, typeOpen, typeSave } from "./cards.js";
 import { dtApply } from "./types.jsx";
-import { updTopics } from "./umh.js";
 import { dtNameErr, dtNames, parText, PMAX } from "./types.js";
 import { LISTS } from "./lists.jsx";
 import { readForms, renderForms, show, unset } from "./form.js";
@@ -44,12 +43,17 @@ $("#add-dt").onclick=()=>{readForms();const a=cfg.device_types=Array.isArray(cfg
  a.push({name:n,tags:[{name:"Tag1",area:"holding",address:0,type:"uint16"}]});typeOpen.add(n);typeSave();renderForms()};
 $("#f-dev").onclick=tagOps;$("#f-dt").onclick=tagOps;
 /* #213: the field Device type. A device with own tags asks first (#193): its own tags go away.
-   (none) after a type gives the device a copy of the tags of the type, as its own tags. */
-$("#f-dev").addEventListener("change",async e=>{const s=e.target;if(s.dataset.dtype===undefined)return;const i=+s.dataset.dtype,prev=s.dataset.prev,nv=s.value;
+   (none) after a type gives the device a copy of the tags of the type, as its own tags.
+   #332: the field writes nothing (devices.jsx): the handler writes the key after the question. The old
+   type is the type of the document of the last draw (refOf) */
+$("#f-dev").addEventListener("change",async e=>{const s=e.target,m=/^devices\.(\d+)\.type$/.exec(s.dataset.p||"");if(!m)return;const i=+m[1],r=refOf(`devices.${i}.type`),prev=r==null?"":String(r),nv=s.value;
  readForms();const d=cfg.devices[i],own=Array.isArray(d.tags)?d.tags.length:0;
+ /* "(invalid value)" keeps the stored value (q8 of #310) */
+ if(inv191(s))return;
  if(nv&&!prev&&own){const j=dtNames().indexOf(nv),n=j>=0&&Array.isArray(cfg.device_types[j].tags)?cfg.device_types[j].tags.length:0,nm=esc(d.name||`Device ${i+1}`);
   if(!await ask({title:`Use the tags of the type ${nv}?`,action:`Use the type ${nv}`,fact:`${nm} · ${plur(own,"own tag")}`,
-   html:`<ul><li>${nm} then uses the ${plur(n,"tag")} of the device type <b>${esc(nv)}</b>.</li><li>The ${plur(own,"own tag")} of ${nm} ${own===1?"goes":"go"} away when you save.</li><li>To keep them, select Cancel, then use <b>Make a type from these tags</b>.</li></ul>`})){s.value="";delete d.type;updTopics();upd191();return}}
+   html:`<ul><li>${nm} then uses the ${plur(n,"tag")} of the device type <b>${esc(nv)}</b>.</li><li>The ${plur(own,"own tag")} of ${nm} ${own===1?"goes":"go"} away when you save.</li><li>To keep them, select Cancel, then use <b>Make a type from these tags</b>.</li></ul>`})){s.value="";return}}
+ if(nv)d.type=nv;else delete d.type;
  delete d.params;   /* #276: the values are for the parameters of the type that the device had */
  if(nv)delete d.tags;else if(prev){const j=dtNames().indexOf(prev);d.tags=j>=0?JSON.parse(JSON.stringify(cfg.device_types[j].tags||[])):[]}
  renderForms();const f=document.getElementById(s.id);if(f)f.focus()});
@@ -95,7 +99,6 @@ $("#f-dt").addEventListener("change",e=>{const m=/^device_types\.(\d+)\.params\.
    else if(q.type==="bool"){if(d==="true"||d==="false")q.default=d==="true";else if(typeof d!=="boolean")delete q.default}
    else{const x=typeof d==="boolean"||String(d).trim()===""?NaN:Number(d);if(Number.isFinite(x))q.default=x;else delete q.default}}}
  const a=document.activeElement&&document.activeElement.id;parBusy=true;try{renderForms()}finally{parBusy=false}const f=a&&document.getElementById(a);if(f)f.focus()});
-$("#tab-config").addEventListener("input",()=>updTopics());
 $("#tab-config").addEventListener("click",e=>{
  const t=e.target.closest&&e.target.closest("[data-ladd],[data-ldel]");if(!t)return;readForms();
  const add=t.dataset.ladd!==undefined,[k,i]=(add?t.dataset.ladd:t.dataset.ldel).split("."),L=LISTS[k];let a=get(cfg,L.p);

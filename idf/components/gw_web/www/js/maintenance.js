@@ -1,7 +1,7 @@
-// Issue #311: the microSD card, the access point (#187), the Modbus test read (#182), the
+// Issue #311: the microSD card, the access point (#187), the
 // buttons of the Status tab, Identify (#207) and the card Restart and reset (#209 #203).
-import { $, api, AREA, TYPE, WO } from "./core.js";
-import { esc, selOpts } from "./fields.js";
+import { $, api } from "./core.js";
+import { esc } from "./fields.js";
 import { ask, RST } from "./dialog.js";
 import { poll, st0 } from "./status.js";
 
@@ -54,17 +54,6 @@ $("#sd-fmt").onclick=async()=>{const c=sdc,n=c.other_entries||0;
  if(!await ask({title:"Format the microSD card?",action:"Format the card",danger:true,word:"FORMAT",fact:[c.name&&esc(c.name),c.size_mb&&mb(c.size_mb),esc(CS[c.state]||c.state||"")].filter(x=>x).join(" · "),
   html:`<ul><li>The format erases <b>all</b> the contents of the card, also the samples that wait for the send.</li>${n>0?`<li>The card has <b>${n} ${n>1?"files or folders":"file or folder"}</b> that ${n>1?"are":"is"} not from the gateway. The format also erases ${n>1?"them":"it"}.</li>`:""}<li>The card is only for the gateway. Restart the gateway after the format.</li></ul>`}))return;
  const r=await api("POST","/api/card/format?confirm=1");sdmsg(r.status===202?"Format started: the card state above shows the progress.":`Not formatted (${r.status}): ${(r.json||{}).error||""}`,r.status===202?"ok":"bad")};
-/* #182: a Modbus test read through the bus owner (POST /api/modbus/read) */
-$("#mb-area").innerHTML=AREA.map(a=>`<option ${a==="holding"?"selected":""}>${a}</option>`).join("");
-$("#mb-type").innerHTML=`<option value="">(none: raw values only)</option>`+TYPE.map(t=>`<option>${t}</option>`).join("");
-/* #250: no separate "(default)" option: big is selected and has the text "(default)" */
-$("#mb-wo").innerHTML=selOpts(null,WO,"big");
-$("#mb-read").onclick=async()=>{const q={unit:Number($("#mb-unit").value),area:$("#mb-area").value,address:Number($("#mb-addr").value)},c=$("#mb-count").value.trim(),m=$("#mb-msg");
- if(c!=="")q.count=Number(c);if($("#mb-type").value){q.type=$("#mb-type").value;q.word_order=$("#mb-wo").value}
- m.textContent="Reading…";m.className="mut";$("#mb-read").disabled=true;
- const r=await api("POST","/api/modbus/read",JSON.stringify(q)),j=r.json||{};$("#mb-read").disabled=false;
- if(r.status===200&&j.ok){m.textContent=`Unit ${j.unit}, ${j.area} ${j.address}: ${j.values.join(" ")}`+("value" in j?` = ${"value_text" in j?j.value_text:JSON.stringify(j.value)} (${j.type}, ${j.word_order})`:"");m.className="ok"}
- else{m.textContent=`Error ${r.status}: ${j.error||"no answer"}`;m.className="bad"}};
 $("#cd-del").onclick=async()=>{if(!await ask({title:"Erase the core dump?",action:"Erase the core dump",danger:true,html:"<p>The gateway erases the dump from the flash. You cannot download it again. Download it first.</p>"}))return;const r=await api("DELETE","/api/coredump"),m=$("#cd-msg");m.textContent=r.status===200?"Erased.":`Not erased (${r.status}): ${(r.json||{}).error||""}`;m.className=r.status===200?"ok":"bad"};
 $("#settime").onclick=async()=>{const r=await api("POST","/api/time",JSON.stringify({utc_ms:Date.now()})),m=$("#tm-msg");m.textContent=r.status===200?"Time set.":`Time not set (${r.status}): ${(r.json||{}).error||""}`;m.className=r.status===200?"ok":"bad";poll(true)};
 $("#rebirth").onclick=async()=>{const r=await api("POST","/api/rebirth"),m=$("#rb-msg");m.textContent=r.status===202?"NBIRTH and every DBIRTH requested.":`No rebirth (${r.status}): ${(r.json||{}).error||""}`;m.className=r.status===202?"ok":"bad"};

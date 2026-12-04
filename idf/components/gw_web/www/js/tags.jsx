@@ -10,7 +10,7 @@ import { batch, useComputed } from "@preact/signals";
 import { useLayoutEffect, useRef } from "preact/hooks";
 import { AREA, TYPE, WO } from "./core.js";
 import { keyOf, notesOf, shownOf, sig, textOf } from "./store.js";
-import { Control, Field, mount, Notes, noteAttrs, Qi } from "./ui.jsx";
+import { Control, Field, Notes, noteAttrs, Qi } from "./ui.jsx";
 
 const TCOL = [["name", "Tag", "tag"], ["area", "Area", "area"], ["address", "Address", "addr"], ["type", "Type", "type_t"], ["word_order", "Word order", "wo"], ["scale", "Scale", "scale"], ["units", "Units", "units"], ["writable", "Writable", "wr"]];
 const TDET = [["offset", "Offset", "offs"], ["deadband", "Deadband", "db"], ["eng_low", "Eng. low", "englo"], ["eng_high", "Eng. high", "enghi"], ["write_min", "Write min", "wmin"], ["write_max", "Write max", "wmax"], ["bit_offset", "Bit offset", "bit"], ["bit_width", "Bit width", "bitw"], ["length", "Length (registers)", "len"], ["scan", "Scan", "scan"]];
@@ -45,7 +45,7 @@ export function openDet(key) { if (!detOf(key).value) setDet(key, true); }
 const shown = (p, f) => { const c = TK[f]; return c.kind === "sel" || c.kind === "bool" ? shownOf(p, c.kind, c.opts, c.def) : textOf(p); };
 
 /** #191: the notes of the tag list (data-perr) after the table. A new draw of the table (a note
- *  changes its classes) updates its shade; after the mount, tagsInit() of tags.js updates all the
+ *  changes its classes) updates its shade; after the mount, renderForms() updates all the
  *  tables at one time. */
 export function TagTable({ base }) {
     /* the table draws again only when the number of tags changes, not at each change of a tag */
@@ -116,7 +116,5 @@ export function tblUpd(tw) {
     });
 }
 
-/** renderForms() (form.js): the tag table in each container data-tags (the device card). */
-export function mountTags() { document.querySelectorAll("[data-tags]").forEach((el) => mount(el, <TagTable base={el.dataset.tags} />)); }
 /** A removal of a tag, a device or a type closes the details rows (tagOps() of actions.js). */
 export function closeDets() { batch(() => detOpen.forEach((s) => { s.value = false; })); }

@@ -112,11 +112,13 @@ The web UI page is one HTML file with ES modules, in [`idf/components/gw_web/www
 | `helptext.js` | The texts of the explainers (`HELP`). It imports nothing |
 | `dialog.js` | The one `<dialog>` of the confirmations (#192, #193) |
 | `cards.js` | The cards of the Configuration tab that open and close (#222), the error count of a card and the summaries |
-| `tags.js` | The panel **More device settings** (#197), the container of a tag table in the device and type cards (`tagBox()`), and the listeners of these cards |
+| `tags.js` | The listeners of the device and type cards, and `revealField()`: it opens the details row of a tag or the panel **More device settings** of a field with an error (#191) |
 | `tags.jsx` | The tag table of a device and of a device type as a Preact component (#189, #332): the details row, the fields that apply to the type of the tag, the placeholders of **Write min** and **Write max**, the bits of **Bit width**, and the shade of a table that scrolls |
-| `umh.js` | The UMH topics of the metrics (#170) |
+| `umh.js` | `val()`: the value of a key as its field shows it |
 | `localio.jsx` | The card **Local I/O** as Preact components (#331): the digital inputs, the digital outputs with their local rules, and the buzzer. At each change, it writes the keys of the tables from the document of the last draw of the form and the controls |
-| `types.js` | The device side of the device types (#213) and of the template parameters (#276): the field **Device type** of a device, its link to the type and the parameters of a device |
+| `types.js` | The helpers of the device types (#213) and of the template parameters (#276): the names of the types, the devices of a type and the checks of a new name |
+| `devices.jsx` | The card **Devices and tags** as Preact components (#332): the fields of a device, the field **Device type** (#213), the panel **More device settings** (#197), the topics of a device (#170), the parameters of a device (#276) and its tag table |
+| `mbread.jsx` | The card **Modbus test read** (#182) as a Preact component |
 | `types.jsx` | The card **Device types** (#213) with the template parameters (#276) as Preact components (#332), and the open state of each type row (`dtApply()`) |
 | `network.js` | The confirmation before the web interface goes off |
 | `store.js` | The store of the Preact components (#312), with `@preact/signals`. It has a signal for each key that a component shows, the notes of the last check (#191, #290) and the open explainer (#190). `rule()` holds the rules of the form for each kind of control; `readForms()` uses it too. It also has the path access `get()` and `set()` |
@@ -128,7 +130,7 @@ The web UI page is one HTML file with ES modules, in [`idf/components/gw_web/www
 | `save.js` | The web password (#194), the errors and warnings at their fields (#191, #290), **Save and restart**, **Discard** and the load of the configuration |
 | `status.js` | The Status tab and the poll of `GET /api/status` |
 | `firmware.js` | The card **Firmware** (#215) |
-| `maintenance.js` | The microSD card, the access point, the Modbus test read, **Identify** and the card **Restart and reset** |
+| `maintenance.js` | The microSD card, the access point, **Identify** and the card **Restart and reset** |
 | `log.js` | The card **Log** (#199, #200) |
 | `actions.js` | The buttons and the listeners of the Configuration tab: the bar, Export and Import, the devices, the types and the tags |
 | `ip4.js` | The IPv4 normalization of the fields (#226) |
@@ -152,7 +154,7 @@ The rules of the modules:
 - `help.js` keeps the state of the open explainer in one object, in a signal of the store, and it is the only writer of that signal. The component `Explainer` draws it. `help.js` also sets the state of each (?) button, also of a `Qi`.
 - `store.js` imports no module of `www/js/` other than `core.js`, which imports nothing (an ESLint rule). Thus no cycle of imports goes through a component.
 - x and + of the card Time, of the allowed clients and of the backup brokers go to the list handler of `actions.js`. The handler uses `data-ladd`, `data-ldel` and `LISTS` of `lists.jsx`. It reads the form, changes the list and draws the form again.
-- The device prefix and store & forward write their key at each change (`write()` of `store.js`). The topics of the devices (`umh.js`) read the key. A level keeps its typed text until the levels draw again. + level and x change the key only when the levels with text change.
+- The device prefix and store & forward write their key at each change (`write()` of `store.js`). The topics of the devices (`devices.jsx`) read the key. A level keeps its typed text until the levels draw again. + level and x change the key only when the levels with text change.
 - The row of the primary broker shows the typed text of an int field (`typedOf()` of `store.js`), as `val()` of `umh.js`.
 - Store & forward compares its controls with the document of the last draw of the form (`refOf()` of `store.js`). When the controls agree with it, the key gets its stored value again. Thus the form alone gives no change.
 - `renderForms()` removes the notes of the components, as it removes the error marks of the other cards.
@@ -163,15 +165,18 @@ The rules of the modules:
 - The dialogs of the card **Certificates** use `ask()` of `dialog.js`. A component draws their content in a container in `#dlg-b`, and the container goes when the dialog closes. With `go`, the OK button runs the load, and the dialog stays open after an error.
 - The tables of **Local I/O** keep the state of their controls in a signal of `localio.jsx`: the text of a field, the value of a select and the state of a checkbox. At each change, the card writes the keys of the tables again. It starts from the document of the last draw of the form (`refOf()` of `store.js`), and changes a key only where a control differs from that document. Thus the form alone gives no change.
 - The path of the error of a rule, of a fast counter and of a run hours item follows the lists of the document at the last draw or read of the form (`lioMarks()`, which `readForms()` calls). Thus the error of an item shows at the control of its channel, also for an item that the form added. A note of a check stays at its control until the next check or draw.
-- The card **Devices** still draws with `innerHTML` (#332). Each tag table of a device is a component in a container with `display:contents` (`tagBox()`), and `renderForms()` mounts the tables with `mountTags()`. Before the card draws again, `renderForms()` unmounts the tables (`unmountIn()` of `ui.jsx`): else the signals keep the old trees alive. The card **Device types** puts its tag tables directly in its rows. + tag, x and the removal of a device or a type go to `tagOps()` of `actions.js`.
+- The cards **Device types** and **Devices** put their tag tables directly in their rows (#332). + tag, x and the removal of a device or a type go to `tagOps()` of `actions.js`.
+- A list of types or of devices changes only with `renderForms()`, which mounts the card again. The rows take the document of the draw (`renderTypes()`, `renderDevices()`), not a signal of the list. `drawn()` gives the signals new values before the new mount, while the old rows still exist.
+- The field **Device type** of a device writes nothing. The handler of `actions.js` asks first when the device has own tags. Then it writes the key and draws the form again.
+- The topics of a device (#170) read the signals of the group ID, the edge node ID, the device prefix, the name of the device and the name of its first tag. Thus they follow each typed value.
 - The handlers of the card **Device types** stay in `actions.js`: a new name of a type or a parameter, another type of a parameter, + parameter and x. The fields write their key at each input. Thus a handler takes the old name from the document of the last draw (`refOf()`).
-- The header of a type row is a part of the component. `ccSum()` of `cards.js` writes only the summary (`.tsum`), and the component leaves it empty. The summary reads the device names of the device card, which still draws with `innerHTML`.
-- The field **Device type** of a device keeps the old name of a type until the change of the name field. Thus the readers of the device card find the type with the names of the last draw (`dtNamesDrawn()` of `types.js`).
+- The header of a type row or of a device row is a part of the component. `ccSum()` of `cards.js` writes only the summary (`.tsum`), and the component leaves it empty.
+- The field **Device type** of a device keeps the old name of a type until the change of the name field. Thus the summaries find the type of a device with the names of the last draw (`dtNamesDrawn()` of `types.js`).
 - A component that reads no changed signal and gets the same props does not draw again (`@preact/signals`). Thus `dtApply()` updates the shade of the tag tables of a type row when the row opens.
 - Each details row of a tag has its own signal. Thus **More** draws only its row, also with 256 tags.
 - A `num` field keeps its typed text as an `int` field (`typedOf()` of `store.js`), for example `1.` while the user types a decimal.
 - A static container with `data-perr` keeps the error of its key as a note of the old code, after the container. The mount of a component is static too: only the elements in it are parts of the component (`owned()` of `store.js`). Thus the `data-perr` can be on the mount (`#f-dt`). It can also be on a static container around a mount with `display:contents`: `#f-bk` and `#f-bkm`, `#f-pfx` and `#f-pfxm`, `#f-sf` and `#f-sfm`.
-- A component does not convert a stored value of a wrong type when the form only shows it (decision of the product owner, 2026-12-03). For example, `"port": "514"` stays a text, and the bar shows no change. The validation marks the value at its field. The old cards convert such a value in `readForms()` until they move. This difference is temporary: it goes away when the last card moves.
+- A component does not convert a stored value of a wrong type when the form only shows it (decision of the product owner, 2026-12-03). For example, `"port": "514"` stays a text, and the bar shows no change. The validation marks the value at its field. Since #332 each card of the form is a component, so `readForms()` reads no control. #333 removes this part of `readForms()`.
 
 ## Tasks, queues and ownership
 
