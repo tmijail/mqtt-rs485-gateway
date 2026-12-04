@@ -121,7 +121,7 @@ The web UI page is one HTML file with ES modules, in [`idf/components/gw_web/www
 | `ui.jsx` | The Preact components `Control` and `Field` (the `field()` of `fields.js`), `Qi` (the (?) button) and `Explainer` (the one popup of the explainers) |
 | `time.jsx` | The card **Time** (`ntp.servers`) as a Preact component |
 | `syslog.jsx` | The card **Remote syslog** as Preact components |
-| `fieldcards.jsx` | The cards with fields only as Preact components (#328): **Gateway**, **Network (Ethernet)**, **Wi-Fi** with the list of the near networks (#208), **IPv6**, **Sparkplug**, **Firmware updates**, **Web interface**, **RS485**, and the fields of **MQTT** and **Modbus TCP**. The lists and the file fields of these cards stay in `network.js` |
+| `fieldcards.jsx` | The cards with fields only as Preact components (#328). These are **Gateway**, **Network (Ethernet)**, **Wi-Fi** with the list of the near networks (#208), **IPv6**, **Sparkplug** and **Firmware updates**. **Web interface**, **RS485** and the fields of **MQTT** and **Modbus TCP** are also there. The lists and the file fields of these cards stay in `network.js` |
 | `form.js` | The Configuration form (`renderForms`, `readForms`), the agreement of the form and the JSON tab, and the tabs |
 | `save.js` | The web password (#194), the errors and warnings at their fields (#191, #290), **Save and restart**, **Discard** and the load of the configuration |
 | `status.js` | The Status tab and the poll of `GET /api/status` |
@@ -154,7 +154,7 @@ The rules of the modules:
 - A part of a card that is not a field reads the signals too (#328). The hint of **Update from MQTT** follows `sparkplug.group_id` and `sparkplug.edge_node_id`. The warnings of `web.enabled` and `web.https` show while their value is off. The second field of a new web password shows while `web.password` has a new value.
 - The state of the Wi-Fi scan (#208) is a signal of `fieldcards.jsx`. Thus the list stays when the form draws again. A click on a network puts its SSID into the field and sends an input event, as a typed value.
 - The second field of the web password has no `data-p`. `note191()` puts its note into the store under its id, `i-pw2`.
-- A card with a component and a part of the old code has two containers with `display:contents` in its grid, for example `#f-otam` and `#f-otaca` of **Firmware updates**. Thus `innerHTML` of the old part does not remove the component.
+- A card with a component and a part of the old code has two containers with `display:contents` in its grid. An example is `#f-otam` and `#f-otaca` of **Firmware updates**. Thus `innerHTML` of the old part does not remove the component.
 - A component does not convert a stored value of a wrong type when the form only shows it (decision of the product owner, 2026-12-03). For example, `"port": "514"` stays a text, and the bar shows no change. The validation marks the value at its field. The old cards convert such a value in `readForms()` until they move. This difference is temporary: it goes away when the last card moves.
 
 ## Tasks, queues and ownership
