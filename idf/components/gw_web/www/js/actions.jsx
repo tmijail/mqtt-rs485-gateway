@@ -87,10 +87,13 @@ $("#f-dt").addEventListener("click",async e=>{const t=e.target.dataset||{};if(t.
  const[j,k]=t.delPar.split("|").map(Number),ty=cfg.device_types[j],a=Array.isArray(ty.params)?ty.params:[],q=a[k]||{},n=String(q.name??""),tn=String(ty.name??""),
   us=(cfg.devices||[]).map((d,i)=>({d,nm:d&&d.name||`Device ${i+1}`})).filter(u=>u.d&&tn!==""&&u.d.type===tn),has=u=>u.d.params&&typeof u.d.params==="object"&&Object.prototype.hasOwnProperty.call(u.d.params,n),
   own=us.filter(has),dfl=us.filter(u=>!has(u));
+ /* the devices with their own value (a value goes away) and the devices with the default of the type */
+ const ownLi=own.length===1?<li>{`${own[0].nm} has its own value for this parameter: `}<b>{parText(own[0].d.params[n])}</b>. The value goes away when you save.</li>:
+   <li>{`${own.length} devices have their own value for this parameter: `}{own.map((u,x)=><>{`${x?", ":""}${u.nm} (`}<b>{parText(u.d.params[n])}</b>)</>)}. The values go away when you save.</li>,
+  dflLi=dfl.length===1?<li>{`${dfl[0].nm} uses the default of the type. It has no value to remove.`}</li>:
+   dfl.length?<li>{`${dfl.length} devices use the default of the type: ${dfl.map(u=>u.nm).join(", ")}. They have no value to remove.`}</li>:null;
  if(own.length&&!await ask({title:`Remove the parameter ${n}?`,action:"Remove the parameter",fact:`Type ${tn} · ${plur(us.length,"device")}`,
-  body:<ul><li>{own.length===1?<>{`${own[0].nm} has its own value for this parameter: `}<b>{parText(own[0].d.params[n])}</b>. The value goes away when you save.</>:
-    <>{`${own.length} devices have their own value for this parameter: `}{own.map((u,x)=><>{`${x?", ":""}${u.nm} (`}<b>{parText(u.d.params[n])}</b>)</>)}. The values go away when you save.</>}</li>{
-   dfl.length===1?<li>{`${dfl[0].nm} uses the default of the type. It has no value to remove.`}</li>:dfl.length?<li>{`${dfl.length} devices use the default of the type: ${dfl.map(u=>u.nm).join(", ")}. They have no value to remove.`}</li>:null}<li>The gateway then does not send <b>{n}</b> in the birth messages.</li></ul>}))return;
+  body:<ul>{ownLi}{dflLi}<li>The gateway then does not send <b>{n}</b> in the birth messages.</li></ul>}))return;
  a.splice(k,1);if(!a.length)delete ty.params;own.forEach(u=>{delete u.d.params[n];if(!Object.keys(u.d.params).length)delete u.d.params});renderForms()});
 $("#f-dt").addEventListener("change",e=>{const m=/^device_types\.(\d+)\.params\.(\d+)\.(name|type)$/.exec(e.target.dataset.p||"");if(parBusy||!m)return;
  /* #332: the field writes the name at each input, so the old name is the name of the document of the last draw (refOf) */

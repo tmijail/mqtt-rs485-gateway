@@ -85,7 +85,7 @@ export default [
     {
         // #333: the modules of the web UI make no HTML text: a Preact component draws a control
         // (JSX escapes each value), and other code makes its elements with the DOM API (#334: all
-        // the cards; #387: the content of the dialogs, also in dialog.jsx). No exception
+        // the cards; #387: the content of the dialogs, also in dialog.jsx)
         files: ["idf/components/gw_web/www/js/*.js", "idf/components/gw_web/www/js/*.jsx"],
         rules: {
             "no-restricted-properties": ["error", ...["innerHTML", "outerHTML", "insertAdjacentHTML", "setHTMLUnsafe",

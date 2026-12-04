@@ -8,6 +8,7 @@ import { $, api } from "./core.js";
 import { mount } from "./ui.jsx";
 import { ask, RST } from "./dialog.jsx";
 import { poll, st0, stat } from "./status.jsx";
+import { jn } from "./cards.js";
 
 const CS={unsupported:"not supported in this build",unchecked:"not checked",absent:"no card",not_mounted:"cannot mount",mounted:"mounted",formatting:"formatting",formatted:"formatted"},SP={off:"off",not_started:"did not start",on:"on",failed:"FAILED",stopped:"stopped"};
 /* the parts of the last answer of the poll */
@@ -55,7 +56,7 @@ export function idShow(left){const b=$("#ident"),m=$("#id-msg");clearTimeout(idT
 /* #209 #203: the card Restart and reset. The first line of a dialog tells which gateway it is. */
 function rrmsg(t,c){const m=$("#rr-msg");m.textContent=t;m.className=c||"mut"}
 export function who(){const s=st0||{},g=s.gateway||{},sp=s.sparkplug,i=((s.network||{}).interfaces||[]).find(x=>x.active);
- return [g.name,sp&&`${sp.group_id} / ${sp.edge_node_id}`,(i&&i.ipv4)||location.hostname,s.firmware&&`firmware ${s.firmware}`].filter(x=>x).join(" · ")}
+ return jn([g.name,sp&&`${sp.group_id} / ${sp.edge_node_id}`,(i&&i.ipv4)||location.hostname,s.firmware&&`firmware ${s.firmware}`])}
 const apOf=()=>{const a=(st0||{}).ap||{};return a.available&&a.ssid?a.ssid:""};
 
 /* the wiring of the elements of this part: main.js calls it once, in the order of the page */
@@ -66,7 +67,7 @@ $("#ap-stop").onclick=async()=>{const a=apl(),n=a.clients||0;if(!await ask({titl
   body:<><p>{`${a.ssid||"The access point"} stops in a few seconds. ${n?`Its ${n} client${n>1?"s lose":" loses"} the connection.`:"It has no client now."}`}</p>{!!a.request_via_ap&&<p class="warnline">This browser uses the access point: this page then stops.</p>}<p class="mut">To start it again, push the BOOT button for 2 to 10 s.</p></>}))return;
  const r=await api("POST","/api/ap/stop"),m=$("#ap-msg");m.textContent=r.status===202?"The access point stops in a few seconds.":`Not closed (${r.status}): ${(r.json||{}).error||""}`;m.className=r.status===202?"ok":"bad"};
 $("#sd-fmt").onclick=async()=>{const c=sdc(),n=c.other_entries||0;
- if(!await ask({title:"Format the microSD card?",action:"Format the card",danger:true,word:"FORMAT",fact:[c.name,c.size_mb&&mb(c.size_mb),CS[c.state]||c.state||""].filter(x=>x).join(" · "),
+ if(!await ask({title:"Format the microSD card?",action:"Format the card",danger:true,word:"FORMAT",fact:jn([c.name,c.size_mb&&mb(c.size_mb),CS[c.state]||c.state||""]),
   body:<ul><li>The format erases <b>all</b> the contents of the card, also the samples that wait for the send.</li>{n>0&&<li>The card has <b>{`${n} ${n>1?"files or folders":"file or folder"}`}</b>{` that ${n>1?"are":"is"} not from the gateway. The format also erases ${n>1?"them":"it"}.`}</li>}<li>The card is only for the gateway. Restart the gateway after the format.</li></ul>}))return;
  const r=await api("POST","/api/card/format?confirm=1");sdmsg(r.status===202?"Format started: the card state above shows the progress.":`Not formatted (${r.status}): ${(r.json||{}).error||""}`,r.status===202?"ok":"bad")};
 $("#cd-del").onclick=async()=>{if(!await ask({title:"Erase the core dump?",action:"Erase the core dump",danger:true,body:<p>The gateway erases the dump from the flash. You cannot download it again. Download it first.</p>}))return;const r=await api("DELETE","/api/coredump"),m=$("#cd-msg");m.textContent=r.status===200?"Erased.":`Not erased (${r.status}): ${(r.json||{}).error||""}`;m.className=r.status===200?"ok":"bad"};
