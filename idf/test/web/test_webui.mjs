@@ -5746,6 +5746,36 @@ test("an error in the panel More device settings of a closed device row opens th
     assert.equal(await page.isVisible(dv(0, "slow_poll_ms")), false, "the panel of the other device stays closed");
 });
 
+/* Issue #333: all the cards are components, thus no card converts a stored value. This test passes
+ * on main (5467314) too: the conversion of readForms() reads no control there. */
+test("no card converts a stored value of a wrong type: the bar counts no change, and Save sends the document with only the edit (A1, #333)", async () => {
+    const doc = JSON.parse(readFileSync(FULL_CONFIG, "utf8"));
+    doc.gateway.name = 5;
+    doc.network.dhcp = "yes";
+    doc.ntp.servers = [5];
+    doc.mqtt.port = "8883";
+    doc.mqtt.backup_brokers[0].port = "8883";
+    doc.sparkplug.diagnostics_s = "60";
+    doc.rs485.baud = "9600";
+    doc.local_io.failsafe_s = "60";
+    doc.local_io.di[0].debounce_ms = "30";
+    doc.device_types[0].params[1].default = "7.5";
+    doc.devices[0].unit_id = "1";
+    doc.devices[0].tags[0].address = "0";
+    doc.syslog.port = "514";
+    doc.ota.mqtt = "on";
+    doc.web.https_port = "443";
+    await open({ config: JSON.stringify(doc) });
+    await tab("config");
+    await page.click("#cc-open");
+    await noChanges();
+    await page.fill('[data-p="mqtt.keepalive_s"]', "31");
+    await check();
+    const put = mock.requests.filter((r) => r.method === "PUT" && r.path.startsWith("/api/config")).at(-1);
+    doc.mqtt.keepalive_s = 31;
+    assert.deepEqual(JSON.parse(put.body), doc);
+});
+
 describe("web UI", { concurrency: JOBS }, () => {
     before(async () => {
         browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});
