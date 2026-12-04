@@ -6,7 +6,7 @@
 // Update from MQTT, the second field of a new web password) read the signals of store.js.
 import { signal } from "@preact/signals";
 import { $, api, NAMING, PAR, PROTO, ROLE, WEBOFF } from "./core.js";
-import { keyOf, newPw, notesOf, textOf } from "./store.js";
+import { keyOf, newPw, notesOf, shownOf, textOf } from "./store.js";
 import { Control, Field, mount, Notes, noteAttrs, Qi } from "./ui.jsx";
 import { narrow } from "./help.js";
 import { OtaCa, Tls } from "./files.jsx";
@@ -153,8 +153,8 @@ const Ota = () => <>
 
 /* #221: the warnings of web.enabled and web.https at their fields while they are off (#193) */
 function WebWarn({ p, children }) {
-    const v = keyOf(p).value;
-    return (v == null || v) ? null : <span class="lwarn" id={`lw-${p}`}>{children}</span>;
+    /* #373: not for a value of a wrong type (shownOf gives null): the note of the field tells it */
+    return shownOf(p, "bool", null, true) === false ? <span class="lwarn" id={`lw-${p}`}>{children}</span> : null;
 }
 /* #194: the second field of a new web password, while the password field has a new value. It
    is empty again when it shows again. save.jsx examines the two values before a save (same194);

@@ -27,9 +27,13 @@ export function noteAttrs(ns, cls) {
     return { class: [cls, ...c].filter(Boolean).join(" "), "aria-invalid": c.includes("err") ? "true" : undefined, "aria-describedby": ns[0].id };
 }
 /** #373: the notes @p ns of a key with the text @p t of a stored value of a wrong type (typeNote() of
- *  store.js): it replaces the text of the error of a check, or shows as a warning before a check.
- *  @p id: the id of the warning. */
-export const withType = (ns, t, id) => (!t ? ns : ns.some((n) => n.cls === "err") ? ns.map((n) => (n.cls === "err" ? { ...n, text: t } : n)) : [{ text: t, cls: "wrn", id }, ...ns]);
+ *  store.js): it replaces the text of the type error of a check ("Expected …"), or shows as a warning
+ *  before the other notes. @p id: the id of the warning. */
+export function withType(ns, t, id) {
+    if (!t) return ns;
+    const i = ns.findIndex((n) => n.cls === "err" && /^Expected /.test(n.text));
+    return i < 0 ? [{ text: t, cls: "wrn", id }, ...ns] : ns.map((n, k) => (k === i ? { ...n, text: t } : n));
+}
 /** #353: the control @p children with the notes @p ns (noteAttrs(), @p cls its classes) and the
  *  notes after it; @p p: more props of the control (for example data-perr). */
 export const Noted = ({ ns, cls, children: c, ...p }) => <>{cloneElement(c, { ...p, ...noteAttrs(ns, cls) })}<Notes ns={ns} /></>;
@@ -54,17 +58,19 @@ export const sameNum = (t, v) => (t.trim() === "" ? v == null : Number(t) === v 
  * (a note replaces it). The IPv4 normalization (#226) is ip4Blur() of ip4.js: it sets the value
  * and sends an input event.
  */
-export function Control({ path, kind, opts, def, ml, ph, aria, desc }) {
+export function Control({ path, kind, opts, def, ml, ph, aria, desc, anyType }) {
     const v = keyOf(path).value;
     /* the value at the mount: a sel shows a refused value as "(invalid value)" */
     const first = useRef(v).current;
-    /* #373: a stored value of a wrong type (not a value that the user types) */
-    const tn = v === first ? typeNote(v, kind) : null, ns = withType(notesOf(path).value, tn, `tn-${path}`);
+    /* #373: a stored value of a wrong type (an input always writes the type of the control);
+       @p anyType: no such note (the type of the key is not known) */
+    const ns = withType(notesOf(path).value, !anyType && typeNote(v, kind), `tn-${path}`);
     const a = { id: `i-${path}`, "data-p": path, "data-k": kind, "aria-label": aria, "aria-describedby": desc };
     let c;
     if (kind === "bool") {
         /* #373: a stored value that is not true or false shows as neither (indeterminate) */
-        c = <input type="checkbox" {...a} data-def={def ? 1 : 0} checked={!tn && shownOf(path, kind, opts, def)} indeterminate={!!tn}
+        const on = shownOf(path, kind, opts, def);
+        c = <input type="checkbox" {...a} data-def={def ? 1 : 0} checked={on === true} indeterminate={on === null}
             onChange={(ev) => input(path, kind, ev.target.checked, def)} />;
     } else if (kind === "sel") {
         /* q8 of #310: a value that the parser refuses shows as "(invalid value)" until the form

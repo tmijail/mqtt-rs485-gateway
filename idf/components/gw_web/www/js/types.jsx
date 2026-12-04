@@ -85,7 +85,7 @@ function Param({ j, k }) {
     return <div class="prow">
         <label><span class="pl">Parameter</span><Control path={p("name")} kind="str" ml={39} aria="Parameter" /></label>
         <label><span class="pl">Type</span><Control path={p("type")} kind="sel" opts={PTYPES} aria="Type" /></label>
-        <label><span class="pl">Default</span><Control path={p("default")} kind={ty === "bool" ? "bool" : ty === "string" ? "str" : "num"} ml={ty === "string" ? 63 : undefined} aria="Default" /></label>
+        <label><span class="pl">Default</span><Control path={p("default")} kind={ty === "bool" ? "bool" : ty === "string" ? "str" : "num"} ml={ty === "string" ? 63 : undefined} aria="Default" anyType={ty !== ty0} /></label>
         <button data-del-par={`${j}|${k}`} aria-label="Remove the parameter">x</button>
     </div>;
 }

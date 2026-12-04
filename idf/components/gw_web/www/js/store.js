@@ -73,7 +73,8 @@ export function textOf(p) {
  *  without one, the first of @p opts for an absent key; a refused value as its text). */
 export function shownOf(path, kind, opts, def) {
     const v = keyOf(path).value;
-    if (kind === "bool") return v == null ? !!def : !!v;
+    /* #373: a bool of a wrong type is neither on nor off (null); A1: the form does not convert it */
+    if (kind === "bool") return v == null ? !!def : typeof v === "boolean" ? v : null;
     return v == null ? (def ?? opts[0]) : String(v);
 }
 /** #333: the text of @p path as textOf() gives it, without a new signal (the summaries of the cards). */
@@ -86,13 +87,13 @@ export function textNow(p) {
  * "pw", "int", "num" or "bool"), or null. Decision A1: the form does not convert the value when it
  * only shows it. The text tells the stored type and the action.
  */
+const TYPES = { bool: ["boolean", "true or false", "Set the checkbox again."], int: ["number", "a number"], num: ["number", "a number"], str: ["string", "a text"], pw: ["string", "a text"] };
 export function typeNote(v, kind) {
-    const want = kind === "bool" ? "boolean" : kind === "int" || kind === "num" ? "number" : kind === "str" || kind === "pw" ? "string" : null;
+    const [want, not, act = "Type the value again."] = TYPES[kind] || [];
     if (v == null || !want || typeof v === want) return null;
     const what = typeof v === "string" ? `the text ${JSON.stringify(v)}` : typeof v === "number" ? `the number ${v}`
         : typeof v === "boolean" ? `the value ${v}` : Array.isArray(v) ? "a list" : "an object";
-    const not = { boolean: "true or false", number: "a number", string: "a text" }[want];
-    return `The stored value is ${what}, not ${not}. ${want === "boolean" ? "Set the checkbox again." : "Type the value again."}`;
+    return `The stored value is ${what}, not ${not}. ${act}`;
 }
 /** The signal of the notes of @p path: [{text, cls ("err" or "wrn"), id}], the last one first. */
 export const notesOf = (p) => sig(notes, p, () => []);

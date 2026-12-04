@@ -81,15 +81,16 @@ function lioWrite(s) { batch(() => {
        The form never changes a value alone: a field that still shows the stored value gives that value
        ("20" as a text, a number that is not valid, "yes" for invert) */
     const di0 = arr(l0, "di"), pu0 = arr(l0, "do_pulse_ms"), hasDeb = (i) => isObj(di0[i]) && "debounce_ms" in di0[i];
-    const nv = (t, stored, empty) => (t === String(stored) ? stored : num(t) ?? empty);
+    /* #373: a field that the user typed in (@p typed) gives a number, also the text of a stored text again */
+    const nv = (t, stored, empty, typed) => (!typed && t === String(stored) ? stored : num(t) ?? empty);
     const u = {
         di: s.di.map((d, i) => {
             const x = e.di[i];
-            return { invert: d.inv === null ? x.invert : d.inv, deb: nv(d.deb, x.deb, hasDeb(i) ? undefined : DEF.deb), fast: d.cnt === "fast", glitch: nv(d.gl, x.glitch, undefined), rh: d.rh };
+            return { invert: d.inv === null ? x.invert : d.inv, deb: nv(d.deb, x.deb, hasDeb(i) ? undefined : DEF.deb, d.tk?.deb), fast: d.cnt === "fast", glitch: nv(d.gl, x.glitch, undefined, d.tk?.gl), rh: d.rh };
         }),
         dout: s.dout.map((d, i) => {
             const x = e.dout[i], sv = (k, f = (v) => v) => (d[k] === INV ? x[k] : f(d[k]));
-            return { safe: sv("safe"), pulse: nv(d.pulse, x.pulse, pu0[i] === undefined ? DEF.pulse : undefined), rule: sv("rule", Number), mode: sv("mode"), rh: d.rh };
+            return { safe: sv("safe"), pulse: nv(d.pulse, x.pulse, pu0[i] === undefined ? DEF.pulse : undefined, d.tk?.pulse), rule: sv("rule", Number), mode: sv("mode"), rh: d.rh };
         }),
     };
     u.di.forEach((d, i) => {
@@ -139,7 +140,8 @@ function lioWrite(s) { batch(() => {
     put("buzzer.alarms", JSON.stringify(ar) === JSON.stringify(ao) ? structuredClone(refOf("local_io.buzzer.alarms")) : ar.length ? ar : undefined);
 }); }
 /* a change of the control @p k of the channel @p i of the table @p t ("di" or "dout") */
-const setCh = (t, i, k, v) => { const s = st.value; lioWrite({ ...s, [t]: s[t].map((c, j) => (j === i ? { ...c, [k]: v } : c)) }); };
+/* tk: the controls of the channel that the user changed (#373) */
+const setCh = (t, i, k, v) => { const s = st.value; lioWrite({ ...s, [t]: s[t].map((c, j) => (j === i ? { ...c, [k]: v, tk: { ...c.tk, [k]: true } } : c)) }); };
 
 /* #191: the paths of the list items of Local I/O at the controls of their channel: a rule, a fast
    counter and an item of run_hours (q4 of #310; the last item of a channel wins). The fifth fast
@@ -163,9 +165,8 @@ const marks = computed(() => {
 function Cell({ perr, children: c, cls, tn }) {
     return <Noted ns={withType(perr ? notesOf(perr).value : [], tn, `tn-${perr}`)} cls={cls} data-perr={perr}>{c}</Noted>;
 }
-/* #373: the stored value of the control @p k of channel @p i of table @p t (lioEff), when the control still shows it */
-const BASE = { inv: "invert", deb: "deb", gl: "glitch", pulse: "pulse" };
-const storedType = (t, i, k, kind) => { const b = base[t][i][BASE[k]], v = st.value[t][i][k]; return (kind === "bool" ? v === null : v === String(b)) ? typeNote(b, kind) : null; };
+/* #373: the note of the stored value @p b of the field @p k of channel @p i of table @p t, while the user did not change the field */
+const fieldNote = (t, i, k, b) => (st.value[t][i].tk?.[k] ? null : typeNote(b, "int"));
 function Sel({ t, i, k, perr, aria, cls }) {
     const v = st.value[t][i][k], b = base[t][i][k], bad = !selOk(k, b);
     return <Cell perr={perr} cls={cls}>
@@ -173,12 +174,14 @@ function Sel({ t, i, k, perr, aria, cls }) {
             inv={bad && { value: String(b), sel: v === INV }} opts={SEL[k].opts.map(([x, txt]) => [x, txt, v === x])} />
     </Cell>;
 }
-const Txt = ({ t, i, k, perr, aria, cls }) => (
-    <Cell perr={perr} cls={cls} tn={BASE[k] && storedType(t, i, k, "int")}><input data-lio={k} aria-label={aria} value={st.value[t][i][k]} onInput={(ev) => setCh(t, i, k, ev.target.value)} /></Cell>
+const Txt = ({ t, i, k, perr, aria, cls, b }) => (
+    <Cell perr={perr} cls={cls} tn={fieldNote(t, i, k, b)}><input data-lio={k} aria-label={aria} value={st.value[t][i][k]} onInput={(ev) => setCh(t, i, k, ev.target.value)} /></Cell>
 );
-const Chk = ({ t, i, k, perr, aria }) => (
-    <Cell perr={perr} tn={BASE[k] && storedType(t, i, k, "bool")}><input type="checkbox" data-lio={k} aria-label={aria} checked={st.value[t][i][k] === true} indeterminate={st.value[t][i][k] === null} onChange={(ev) => setCh(t, i, k, ev.target.checked)} /></Cell>
-);
+/* a checkbox; null: a stored invert of a wrong type (stateOf), neither on nor off (#373) */
+function Chk({ t, i, k, perr, aria }) {
+    const v = st.value[t][i][k];
+    return <Cell perr={perr} tn={v === null && typeNote(base[t][i].invert, "bool")}><input type="checkbox" data-lio={k} aria-label={aria} checked={v === true} indeterminate={v === null} onChange={(ev) => setCh(t, i, k, ev.target.checked)} /></Cell>;
+}
 const Th = ({ l, h, c }) => <th class={c ? "chk" : undefined}><span class="lbl">{l}<Qi k={h} t={l} /></span></th>;
 const Cols = ({ w }) => <colgroup>{w.map((x) => <col style={`width:${x}px`} />)}<col /></colgroup>;
 
@@ -193,13 +196,13 @@ function Di() {
                 return <tr data-i={i}>
                     <td class="ch">{n}</td>
                     <td class="chk"><Chk {...p} k="inv" perr={`local_io.di.${i}.invert`} aria={`${n} · Invert`} /></td>
-                    <td><Txt {...p} k="deb" perr={`local_io.di.${i}.debounce_ms`} aria={`${n} · Debounce (ms)`} /></td>
+                    <td><Txt {...p} k="deb" b={base.di[i].deb} perr={`local_io.di.${i}.debounce_ms`} aria={`${n} · Debounce (ms)`} /></td>
                     <td><Cell perr={mk[i].cnt}>
                         <select data-lio="cnt" aria-label={`${n} · Counter`} onChange={(ev) => setCh("di", i, "cnt", ev.target.value)}>
                             <option value="deb" selected={!fast}>debounced</option><option value="fast" selected={fast}>fast (PCNT)</option>
                         </select>
                     </Cell></td>
-                    <td><span class={fast ? "mut hidden" : "mut"}>—</span><Txt {...p} k="gl" perr={mk[i].gl} aria={`${n} · Glitch filter (ns)`} cls={fast ? "" : "hidden"} /></td>
+                    <td><span class={fast ? "mut hidden" : "mut"}>—</span><Txt {...p} k="gl" b={base.di[i].glitch} perr={mk[i].gl} aria={`${n} · Glitch filter (ns)`} cls={fast ? "" : "hidden"} /></td>
                     <td class="chk"><Chk {...p} k="rh" perr={mk[i].rh} aria={`${n} · Run hours`} /></td><td />
                 </tr>;
             })}
@@ -217,7 +220,7 @@ function Do() {
                 return <tr data-i={i}>
                     <td class="ch">{n}</td>
                     <td style="white-space:normal"><Sel {...p} k="safe" perr={`local_io.do_failsafe.${i}`} aria={`${n} · Safe state`} /></td>
-                    <td><Txt {...p} k="pulse" perr={`local_io.do_pulse_ms.${i}`} aria={`${n} · Pulse (ms)`} /></td>
+                    <td><Txt {...p} k="pulse" b={base.dout[i].pulse} perr={`local_io.do_pulse_ms.${i}`} aria={`${n} · Pulse (ms)`} /></td>
                     <td><Sel {...p} k="rule" perr={mk[i].rule} aria={`${n} · Local rule`} /></td>
                     <td><span class={on ? "mut hidden" : "mut"}>—</span><Sel {...p} k="mode" perr={mk[i].mode} aria={`${n} · Mode`} cls={on ? "" : "hidden"} /></td>
                     <td class="chk"><Chk {...p} k="rh" perr={mk[i].rh} aria={`${n} · Run hours`} /></td><td />

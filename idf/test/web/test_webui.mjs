@@ -1810,13 +1810,16 @@ test("a stored value of a wrong type tells its type and the action at its field;
     doc.local_io.di[1].invert = "no";
     doc.devices[0].enabled = "no";
     doc.devices[0].unit_id = "1";
+    doc.devices[1].params = { Model: 5, "Rated kW": "7" };
     await open({ config: JSON.stringify(doc) });
     await tab("config");
     const NUM = (v) => `The stored value is the text "${v}", not a number. Type the value again.`, BOOL = (v) => `The stored value is the text "${v}", not true or false. Set the checkbox again.`;
+    const STR = (v) => `The stored value is the number ${v}, not a text. Type the value again.`;
     const want = {
-        "syslog.port": NUM("514"), "syslog.host": "The stored value is the number 5, not a text. Type the value again.", "ntp.servers.0": "The stored value is the number 5, not a text. Type the value again.",
+        "syslog.port": NUM("514"), "syslog.host": STR(5), "ntp.servers.0": STR(5),
         "network.dhcp": BOOL("no"), "web.https": BOOL("false"), "mqtt.backup_brokers.0.port": NUM("1884"),
         "local_io.di.0.debounce_ms": NUM("30"), "local_io.di.1.invert": BOOL("no"), "devices.0.enabled": BOOL("no"), "devices.0.unit_id": NUM("1"),
+        "devices.1.params.0": STR(5), "devices.1.params.1": NUM("7"),
     };
     const notes = () => page.evaluate((ps) => Object.fromEntries(ps.map((p) => {
         const n = document.getElementById(`tn-${p}`);
@@ -1827,6 +1830,8 @@ test("a stored value of a wrong type tells its type and the action at its field;
     assert.deepEqual(await box('[data-p="network.dhcp"]'), [false, true, "tn-network.dhcp"]);
     assert.deepEqual(await box('[data-p="devices.0.enabled"]'), [false, true, "tn-devices.0.enabled"]);
     assert.deepEqual(await box(lio("di", 1, "inv")), [false, true, "tn-local_io.di.1.invert"]);
+    assert.doesNotMatch(await page.textContent("#f-dev [data-dev=\"0\"] .tsum"), /disabled/, "the text \"no\" is not \"disabled\"");
+    assert.equal(await page.locator("#lw-web\\.https").count(), 0, "no HTTP warning for the text \"false\": the note of the field tells it");
     await noChanges();
     // a check: the error of the field is the note, not "Expected ..."
     await page.fill('[data-p="mqtt.keepalive_s"]', "31");
@@ -1841,9 +1846,13 @@ test("a stored value of a wrong type tells its type and the action at its field;
     await page.click('[data-p="network.dhcp"]');
     assert.deepEqual((await box('[data-p="network.dhcp"]')).slice(0, 2), [true, false], "a click sets the checkbox on");
     assert.equal(await page.locator("#tn-syslog\\.port, #tn-network\\.dhcp").count(), 0);
+    // Local I/O: the stored text typed again is a number, and its note goes
+    await page.fill(lio("di", 0, "deb"), "30");
+    assert.equal(await page.locator("#tn-local_io\\.di\\.0\\.debounce_ms").count(), 0);
     await tab("json");
     const j = await rawJson();
-    assert.deepEqual([j.syslog.port, j.network.dhcp, j.syslog.host, j.web.https], [514, true, 5, "false"], "only the changed controls write; the other values stay");
+    assert.deepEqual([j.syslog.port, j.network.dhcp, j.syslog.host, j.web.https, j.local_io.di[0].debounce_ms, j.local_io.di[1].invert], [514, true, 5, "false", 30, "no"],
+        "only the changed controls write; the other values stay");
 });
 
 /* Issue #328: the cards with fields only (Gateway, Network, Wi-Fi, IPv6, MQTT, Sparkplug,
@@ -5475,7 +5484,8 @@ test("errors show at the device fields, in the panel More device settings and at
     assert.match(await page.textContent("#msg"), /^1 error: Pump1 · Slow poll interval \(ms\)/);
     await validateWith((j) => { delete j.devices[1].slow_poll_ms; j.devices[1].params["Rated kW"] = "x"; });
     await page.locator(`${dpar(1, "Rated kW")} + .ferr`).waitFor();
-    assert.equal(await page.textContent(`${dpar(1, "Rated kW")} + .ferr`), "Expected a number");
+    // #373: the error tells the stored type and the action
+    assert.equal(await page.textContent(`${dpar(1, "Rated kW")} + .ferr`), 'The stored value is the text "x", not a number. Type the value again.');
     assert.match(await page.textContent("#msg"), /^1 error: Pump1 · Rated kW/);
     await validateWith((j) => { j.devices[1].params = { Nope: 1 }; });
     const e = page.locator('[data-perr="devices.1.params"] + .ferr');
