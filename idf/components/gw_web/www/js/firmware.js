@@ -5,7 +5,7 @@ import { esc } from "./fields.js";
 import { ask } from "./dialog.js";
 import { ccReveal } from "./cards.js";
 import { show } from "./form.js";
-import { poll, sm0 } from "./status.js";
+import { poll, sm0 } from "./status.jsx";
 
 /* #215: the Firmware card. fwW: the last GET /api/firmware; fwMode, fwCfgErr: the mode of
    /api/status and the cause of a rejected configuration (#209: safe mode, sm0.active, also has the

@@ -1664,14 +1664,17 @@ test("a click pins the explainer; the pointer on it keeps it open; a second clic
     await page.locator(XPL).waitFor({ state: "hidden" });
 });
 
-test("the explainer of a (?) button of the Status tab stays open when the poll draws the button again (#190, #312)", async () => {
+// #334: the poll draws only the changed parts, thus the button stays the same element (on main,
+// before #334, the poll drew the button again and xKeep() of help.js moved the explainer to it)
+test("the explainer of a (?) button of the Status tab stays open at the next polls (#190, #312, #334)", async () => {
     await open();
     const b = page.locator("#st-mb button.qi[data-k]").first();
     await b.waitFor();
-    const old = await b.elementHandle();
+    const old = await b.elementHandle(), n0 = mock.requests.filter((r) => r.path === "/api/status").length;
     await b.click();
     await page.locator(XPL).waitFor();
-    await page.waitForFunction((o) => !o.isConnected, old, { timeout: 10000 });
+    await waitPolls(n0 + 3);
+    assert.equal(await old.evaluate((o) => o.isConnected), true, "the same button");
     assert.deepEqual(await page.evaluate(() => {
         const n = document.querySelector("#st-mb button.qi[data-k]");
         return [n.getAttribute("aria-expanded"), n.classList.contains("on"), !document.getElementById("xpl").classList.contains("hidden")];
@@ -6084,6 +6087,20 @@ test("the Status tab shows the values as text: a name, a tag value, a rule mode 
     assert.equal(await page.evaluate(() => window.__xss), undefined);
     assert.equal(await page.isDisabled('#st-io button[data-do="4"]'), false, "the next poll draws the button again");
     await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+/* #334: this test fails on main (a133dab): a poll drew the button again, and a button that had
+   the keyboard focus (an explainer opened by the focus, not pinned) lost the focus */
+test("the keyboard focus on a (?) button of the Status tab stays there at the next polls (#190, #334)", async () => {
+    await open();
+    const sel = '#st-mb button.qi[data-x="wref"]';
+    await page.locator(sel).waitFor();
+    const n0 = mock.requests.filter((r) => r.path === "/api/status").length;
+    await page.focus(sel);
+    await page.locator(XPL).waitFor();
+    await waitPolls(n0 + 3);
+    assert.deepEqual(await page.evaluate(() => [document.activeElement.dataset.x, document.activeElement.getAttribute("aria-expanded"),
+        !document.getElementById("xpl").classList.contains("hidden")]), ["wref", "true", true]);
 });
 
 test("a (?) button of the Status tab that the user clicked keeps the focus and its explainer at the next polls (#190, #334)", async () => {

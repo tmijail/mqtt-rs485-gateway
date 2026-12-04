@@ -9,7 +9,7 @@ import { signal } from "@preact/signals";
 import { $, cfg } from "./core.js";
 import { get, keyOf, notesOf, refOf, textOf, write } from "./store.js";
 import { Control, mount, Noted, Notes, noteAttrs, Qi } from "./ui.jsx";
-import { grp } from "./status.js";
+import { grp } from "./status.jsx";
 
 /** #201 #216 #221: the lists of the document (p: the key, max: the limit, def: the default of the
  *  parser, the first item when + makes the list); actions.js and the components read them. */

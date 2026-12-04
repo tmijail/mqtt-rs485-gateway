@@ -39,9 +39,6 @@ function xClose(back){
 }
 const qiOf=e=>e.target.closest?e.target.closest("button.qi"):null;
 const inXpl=n=>!!XPL()&&XPL().contains(n);
-export function xKeep(f){const b=xbtn();if(!b||b.isConnected||!b.dataset.k)return;const n=document.querySelector(`button.qi[data-k="${b.dataset.k}"]`);
- if(!n){xClose(false);return}
- btn(n,true);xpl.value={...st(),b:n};xPos();if(f){xskip=n;n.focus()}}
 
 /* the wiring of the elements of this part: main.js calls it once, in the order of the page */
 export function init(){

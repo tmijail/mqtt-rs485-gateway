@@ -12,7 +12,7 @@ import { init as initTags } from "./tags.js";
 import { init as initLists } from "./lists.jsx";
 import { show } from "./form.js";
 import { init as initSave, load } from "./save.js";
-import { init as initStatus, poll } from "./status.js";
+import { init as initStatus, poll } from "./status.jsx";
 import { init as initFirmware } from "./firmware.js";
 import { init as initMaintenance } from "./maintenance.js";
 import { init as initMbRead } from "./mbread.jsx";

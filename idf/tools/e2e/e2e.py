@@ -9752,7 +9752,7 @@ def check_admin_web(gw, nb, status, status_body, doc, page_text, t0):
           and m_loc.alias == 9 and m_loc.datatype == 12
           and (doc.get("gateway") or {}).get("comment") == GATEWAY_LABELS["comment"]
           and 'id="f-gw"' in page_text and '"gateway.comment"' in page_text
-          and "document.title=" in page_text,
+          and "document.title = n ?" in page_text,
           f"status gateway {gl}; NBIRTH name {m_name.string_value if m_name else None!r} "
           f"(alias {m_name.alias if m_name else None}), location "
           f"{m_loc.string_value if m_loc else None!r}; config comment "

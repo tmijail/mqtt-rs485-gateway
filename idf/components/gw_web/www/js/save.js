@@ -7,7 +7,7 @@ import { revealField } from "./tags.js";
 import { webOff } from "./network.js";
 import { renderForms, show, sync } from "./form.js";
 import { lioMarks } from "./localio.jsx";
-import { st0 } from "./status.js";
+import { st0 } from "./status.jsx";
 import { addNote, clearNotes, get, newPw, owned, textNow } from "./store.js";
 import { who } from "./maintenance.js";
 import { resetPrefix } from "./lists.jsx";
@@ -156,7 +156,6 @@ export async function load(){
  if(r.status===200){setCfg(r.json);base191=JSON.parse(JSON.stringify(cfg));pin290=false;if(tab!=="status")show(tab);upd191();return}
  setCfg({});base191={};pin290=true;upd191();msg(`Cannot read the saved configuration (${r.status}): ${(r.json||{}).error||""}. Paste or import a document in the JSON tab.`,"bad");
 }
-export function yes(b,t,f){return `<span class="${b?"ok":"bad"}">${b?t:f}</span>`}
 /* q7 of #310: a refused file changes nothing; the bar stays with the error also with no change (pin290) */
 export const imp290=t=>{pin290=true;upd191();msg(t,"bad")};
 
