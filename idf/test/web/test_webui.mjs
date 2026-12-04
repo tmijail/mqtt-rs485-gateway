@@ -7323,6 +7323,41 @@ test("a failed load during a new pick leaves OK disabled until the new file is e
     await page.click("#dlg-no");
 });
 
+/* A new pick during the final load: the answer of the old load does not replace the examination of
+   the new file, and a load of the old file that worked does not close the dialog of the new pick.
+   This test fails before the fix of the code review of #387. */
+test("the answer of the load of the old file keeps the examination of the new pick (#346, #387)", async () => {
+    await openFiles();
+    let put = deferred(), fail = true;
+    const seen = await filesRoute(() => FILES0(), async (q) => {
+        if (q.get("dry_run") === "1") return { status: 200, body: { files: [newCa] } };
+        if (q.get("name") === "a.pem") { await put.p; return fail ? { status: 500, body: { error: "flash full" } } : { status: 201, body: { files: [{ ...newCa, name: "a.pem" }] } }; }
+        return { status: 500, body: { error: "no" } };
+    });
+    for (const ok of [false, true]) {
+        await page.click("#pf-load");
+        await dialog("Load a file");
+        await pick("f", "a.pem");
+        await waitText("#pf-ex", /^The gateway examined the file\./);
+        const n = seen.filter((x) => x === "PUT /api/files?name=a.pem").length;
+        await page.click("#dlg-ok");
+        await until(() => seen.filter((x) => x === "PUT /api/files?name=a.pem").length === n + 1, "no final load");
+        await pick("f", "b.pem");
+        await waitText("#pf-ex", /^The gateway examined the file\./);
+        fail = !ok;
+        const done = page.waitForResponse((x) => x.url().includes("name=a.pem") && !x.url().includes("dry_run"));
+        put.release();
+        await done;
+        await settle();
+        assert.equal(await page.locator("#dlg[open]").count(), 1, `the dialog of the new pick stays open (load ${ok ? "worked" : "failed"})`);
+        assert.match(await page.textContent("#pf-ex"), /^The gateway examined the file\./, `the examination of the new file stays (load ${ok ? "worked" : "failed"})`);
+        assert.equal(await page.textContent("#pn-f"), "b.pem");
+        await page.click("#dlg-no");
+        await page.locator("#dlg[open]").waitFor({ state: "detached" });
+        put = deferred();
+    }
+});
+
 describe("web UI", { concurrency: JOBS }, () => {
     before(async () => {
         browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});

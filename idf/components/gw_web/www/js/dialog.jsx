@@ -32,14 +32,14 @@ function NameField({ f, st }) {
 export function ask(o){const d=$("#dlg"),b=$("#dlg-b"),ok=$("#dlg-ok"),no=$("#dlg-no"),i=$("#dlg-i"),f=o.input,st={ok:()=>ok.click()};
  let done=false,busy=false,rdy=!o.locked;
  const h={go:o.go,ready:on=>{if(done)return;rdy=on;if(!busy)ok.disabled=!on},title:t=>{if(!done)$("#dlg-t").textContent=t},action:t=>{if(!done)ok.textContent=t}};
- $("#dlg-t").textContent=o.title;
+ /* the title and OK first: the body can change them with h when it mounts */
+ $("#dlg-t").textContent=o.title;ok.textContent=o.action;ok.className=o.danger?"dgo":"pri";$("#dlg-w").classList.toggle("hidden",!o.word);i.value="";ok.disabled=!!o.word||!!o.locked;
  render(<>{o.fact?<p class="fact">{o.fact}</p>:null}{f&&<NameField f={f} st={st} />}{typeof o.body==="function"?o.body(h):o.body}</>,b);
- ok.textContent=o.action;ok.className=o.danger?"dgo":"pri";$("#dlg-w").classList.toggle("hidden",!o.word);i.value="";ok.disabled=!!o.word||!!o.locked;
  if(o.word)$("#dlg-wl").textContent=`Type ${o.word} to confirm`;
  i.oninput=()=>{ok.disabled=i.value.trim().toUpperCase()!==o.word.toUpperCase()};i.onkeydown=e=>{if(e.key==="Enter"&&!ok.disabled){e.preventDefault();ok.click()}};
  const n=f?$("#dlg-n"):null;
  return new Promise(res=>{const end=v=>{if(done)return;done=true;d.onclose=ok.onclick=no.onclick=i.oninput=i.onkeydown=null;if(d.open)d.close();render(null,b);res(v)};
-  ok.onclick=async()=>{if(h.go){busy=ok.disabled=true;const r=await h.go();busy=false;if(r)end(true);else if(!done)ok.disabled=!rdy;return}if(!n){end(true);return}const v=n.value.trim(),er=f.check?f.check(v):null;
+  ok.onclick=async()=>{if(h.go){busy=ok.disabled=true;let r=false;try{r=await h.go()}finally{busy=false;if(r)end(true);else if(!done)ok.disabled=!rdy}return}if(!n){end(true);return}const v=n.value.trim(),er=f.check?f.check(v):null;
    if(er){st.err(er);n.focus();return}end(v)};
   /* #290: the close event of the dialog before (a chain of confirmations) arrives late: it is
      not for this dialog while the dialog is open */

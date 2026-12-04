@@ -287,14 +287,15 @@ function pfDialog(f) {
             });
         }
         ctl.go = async () => {
-            const q = st.req;
+            const q = st.req, my = st.seq;
             if (!q) return false;
-            const r = await pemPut(q.q, q.text), j = r.json || {};
-            if (r.status !== 201) { setEx(<ExamBad t={j.error || `no answer (${r.status})`} />); return false; }
+            const r = await pemPut(q.q, q.text), j = r.json || {}, again = my !== st.seq;
+            /* a new pick during the load: its examination stays, and the dialog stays open for it */
+            if (r.status !== 201) { if (!again) setEx(<ExamBad t={j.error || `no answer (${r.status})`} />); return false; }
             await loadFiles();
             const inUse = (j.files || []).some((x) => (x.used_by || []).length), names = [q.n, q.kn].filter((x) => x).join(" and ");
             pfMsg.value = { t: f ? `${names} replaced.${inUse ? " MQTT uses the new file after the next restart (Save and restart, or Restart)." : ""}` : `${names} loaded. Select it in the card MQTT or Firmware updates, and save.`, c: "ok" };
-            return true;
+            return !again;
         };
         return <>
             <Pick id="f" label={isKey ? "Private key (PEM, not encrypted)" : f ? "Certificate (PEM)" : "File (PEM)"} file={st.ff}
@@ -354,11 +355,12 @@ function wcLoad() {
         }
         ctl.go = async () => {
             if (!st.req) return false;   /* #346: no examined certificate (a new pick started) */
-            const r = await pemPut("/api/web/certificate", st.req), j = r.json || {};
-            if (r.status !== 201) { setEx(<ExamBad t={j.error || `no answer (${r.status})`} />); return false; }
+            const my = st.seq, r = await pemPut("/api/web/certificate", st.req), j = r.json || {}, again = my !== st.seq;
+            /* a new pick during the load: its examination stays, and the dialog stays open for it */
+            if (r.status !== 201) { if (!again) setEx(<ExamBad t={j.error || `no answer (${r.status})`} />); return false; }
             await loadCert();
             wcMsg.value = { t: "The certificate of the plant waits for the restart.", c: "ok" };
-            return true;
+            return !again;
         };
         return <>
             <Pick id="c" label="Certificate (PEM, with the chain)" file={st.cc} onFile={(x) => change({ cc: x })} />
