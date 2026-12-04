@@ -50,7 +50,7 @@ The card **Device types** is closed by default. Its header shows the number of t
 1. In the card **Devices and tags**, click **+ device** for each device.
 2. Type the **Name** and the **Unit ID** of the device.
 3. In the field **Device type**, select the type.
-4. The dialog asks before the own tags of the new device go away. Click the button with the name of the type, for example **Use the type Meter**.
+4. The dialog asks before the own tags of the new device go away. Click the red button with the name of the type, for example **Use the type Meter**.
 
    If you click **Cancel**, the field goes back to **(none: own tags)**, and the device keeps its tags.
 
@@ -120,10 +120,10 @@ A device shows the heading **Parameters** only when its type has parameters. An 
 - To change the type of a parameter, select another **Type**. The default converts when it can, for example the text `2` to the number 2. If it cannot, the default goes away.
 - After a change of the **Type**, the values of the devices stay. Click **Save and restart**, and correct each value that has an error.
 - To remove a parameter, click **x** in its row. If no device of the type has its own value, the parameter goes away immediately.
-- If a device has its own value, the dialog "Remove the parameter …?" shows each such device with its value. Click **Remove the parameter**. The values go away when you save.
+- If a device has its own value, the dialog "Remove the parameter …?" shows each such device with its value. Click the red button **Remove the parameter**. The values go away when you save.
 - To keep the parameter, click **Cancel** in the dialog.
 
-![The dialog 'Remove the parameter CT ratio?' with the line 'Type Meter · 1 device'. It tells that Meter1 has its own value for this parameter, 200, that the value goes away when you save, and that the gateway then does not send 'CT ratio' in the birth messages. It has the buttons Cancel and 'Remove the parameter'.](../images/parameter-remove-dialog.png)
+![The dialog 'Remove the parameter CT ratio?' with the line 'Type Meter · 1 device'. It tells that Meter1 has its own value for this parameter, 200, that the value goes away when you save, and that the gateway then does not send 'CT ratio' in the birth messages. It has the button Cancel and the red button 'Remove the parameter'.](../images/parameter-remove-dialog.png)
 
 ## If the host is Ignition
 

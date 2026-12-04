@@ -53,7 +53,7 @@ $("#f-dev").addEventListener("change",async e=>{const s=e.target,m=/^devices\.(\
  /* "(invalid value)" keeps the stored value (q8 of #310) */
  if(inv191(s))return;
  if(nv&&!prev&&own){const j=dtNames().indexOf(nv),n=j>=0&&Array.isArray(cfg.device_types[j].tags)?cfg.device_types[j].tags.length:0,nm=d.name||`Device ${i+1}`;
-  if(!await ask({title:`Use the tags of the type ${nv}?`,action:`Use the type ${nv}`,fact:`${nm} · ${plur(own,"own tag")}`,
+  if(!await ask({title:`Use the tags of the type ${nv}?`,action:`Use the type ${nv}`,danger:true,fact:`${nm} · ${plur(own,"own tag")}`,
    body:<ul><li>{`${nm} then uses the ${plur(n,"tag")} of the device type `}<b>{nv}</b>.</li><li>{`The ${plur(own,"own tag")} of ${nm} ${own===1?"goes":"go"} away when you save.`}</li><li>To keep them, select Cancel, then use <b>Make a type from these tags</b>.</li></ul>})){s.value="";return}}
  if(nv)d.type=nv;else delete d.type;
  delete d.params;   /* #276: the values are for the parameters of the type that the device had */
@@ -92,7 +92,7 @@ $("#f-dt").addEventListener("click",async e=>{const t=e.target.dataset||{};if(t.
    <li>{`${own.length} devices have their own value for this parameter: `}{own.map((u,x)=><>{`${x?", ":""}${u.nm} (`}<b>{parText(u.d.params[n])}</b>)</>)}. The values go away when you save.</li>,
   dflLi=dfl.length===1?<li>{`${dfl[0].nm} uses the default of the type. It has no value to remove.`}</li>:
    dfl.length?<li>{`${dfl.length} devices use the default of the type: ${dfl.map(u=>u.nm).join(", ")}. They have no value to remove.`}</li>:null;
- if(own.length&&!await ask({title:`Remove the parameter ${n}?`,action:"Remove the parameter",fact:`Type ${tn} · ${plur(us.length,"device")}`,
+ if(own.length&&!await ask({title:`Remove the parameter ${n}?`,action:"Remove the parameter",danger:true,fact:`Type ${tn} · ${plur(us.length,"device")}`,
   body:<ul>{ownLi}{dflLi}<li>The gateway then does not send <b>{n}</b> in the birth messages.</li></ul>}))return;
  a.splice(k,1);if(!a.length)delete ty.params;own.forEach(u=>{delete u.d.params[n];if(!Object.keys(u.d.params).length)delete u.d.params});renderForms()});
 $("#f-dt").addEventListener("change",e=>{const m=/^device_types\.(\d+)\.params\.(\d+)\.(name|type)$/.exec(e.target.dataset.p||"");if(parBusy||!m)return;

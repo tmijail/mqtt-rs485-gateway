@@ -1091,7 +1091,8 @@ SHOTS = [
          alt="The dialog 'Remove the parameter CT ratio?' with the line 'Type Meter · 1 "
              "device'. It tells that Meter1 has its own value for this parameter, 200, that the "
              "value goes away when you save, and that the gateway then does not send 'CT ratio' "
-             "in the birth messages. It has the buttons Cancel and 'Remove the parameter'."),
+             "in the birth messages. It has the button Cancel and the red button 'Remove the "
+             "parameter'."),
     Shot("parameter-error", "configured", DESKTOP, "/", actions=[param_error], wait=".ferr",
          alt="The Configuration tab after 'Save and restart' with the text '200 A' in the "
              "parameter 'CT ratio' of Meter1. Below the field, the error of the gateway shows in "

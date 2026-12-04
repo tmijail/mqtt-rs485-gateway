@@ -4,13 +4,13 @@
    "h3#dlg-t(\"Use the tags of the type T<&\\\"2?\")",
    "div#dlg-b(p.fact(\"A<b>&\\\"c · 4 own tags\") ul(li(\"A<b>&\\\"c then uses the 2 tags of the device type \" b(\"T<&\\\"2\") \".\") li(\"The 4 own tags of A<b>&\\\"c go away when you save.\") li(\"To keep them, select Cancel, then use \" b(\"Make a type from these tags\") \".\")))",
    "label#dlg-w.hidden(span#dlg-wl input#dlg-i[autocapitalize=characters][autocomplete=off][spellcheck=false]=\"\")",
-   "div.act(button#dlg-no(\"Cancel\") button#dlg-ok.pri(\"Use the type T<&\\\"2\"))"
+   "div.act(button#dlg-no(\"Cancel\") button#dlg-ok.dgo(\"Use the type T<&\\\"2\"))"
   ],
   "meta": {
    "title": "Use the tags of the type T<&\"2?",
    "ok": [
     "Use the type T<&\"2",
-    "pri",
+    "dgo",
     false
    ],
    "word": null,
@@ -40,13 +40,13 @@
    "h3#dlg-t(\"Remove the parameter M<&\\\"x?\")",
    "div#dlg-b(p.fact(\"Type T<&\\\"2 · 3 devices\") ul(li(\"Pu<mp>&\\\"1 has its own value for this parameter: \" b(\"<i>P&\\\"2</i>\") \". The value goes away when you save.\") li(\"2 devices use the default of the type: Pump<2>, P&\\\"3. They have no value to remove.\") li(\"The gateway then does not send \" b(\"M<&\\\"x\") \" in the birth messages.\")))",
    "label#dlg-w.hidden(span#dlg-wl input#dlg-i[autocapitalize=characters][autocomplete=off][spellcheck=false]=\"\")",
-   "div.act(button#dlg-no(\"Cancel\") button#dlg-ok.pri(\"Remove the parameter\"))"
+   "div.act(button#dlg-no(\"Cancel\") button#dlg-ok.dgo(\"Remove the parameter\"))"
   ],
   "meta": {
    "title": "Remove the parameter M<&\"x?",
    "ok": [
     "Remove the parameter",
-    "pri",
+    "dgo",
     false
    ],
    "word": null,
