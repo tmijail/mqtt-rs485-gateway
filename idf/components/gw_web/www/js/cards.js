@@ -8,6 +8,7 @@ import { val } from "./umh.js";
 import { devTagN, dtUsersNow } from "./types.js";
 import { cap1 } from "./firmware.js";
 import { pf, wc } from "./files.jsx";
+import { lioCounts } from "./localio.jsx";
 
 /* #222: each card of the Configuration tab (.card.cc, data-cc = its key, data-t = its title)
    closes and opens with the button of its header. All the cards are open by default; a card with
@@ -74,8 +75,7 @@ const CCSUM={
  mbtcp:()=>{if(!ccBool("modbus_tcp.enabled",false))return "Off";const n=ccList("modbus_tcp.allowed_clients").length,u=+val("modbus_tcp.local_unit_id")||0;
   return jn([`port ${val("modbus_tcp.port")||502}`,n?plur(n,"allowed client"):"any client",u?`local unit ${u}`:""])},
  syslog:()=>val("syslog.host")?`${val("syslog.host")}:${val("syslog.port")||514} · ${val("syslog.level")||"info"}`:"Off",
- lio:()=>{const r=[...document.querySelectorAll('#lio-do [data-lio="rule"]')].filter(e=>e.value!=="0").length,f=[...document.querySelectorAll('#lio-di [data-lio="cnt"]')].filter(e=>e.value==="fast").length;
-  return jn(["8 DI","8 DO",r?plur(r,"rule"):"",f?plur(f,"fast counter"):""])},
+ lio:()=>{const {rules:r,fast:f}=lioCounts();return jn(["8 DI","8 DO",r?plur(r,"rule"):"",f?plur(f,"fast counter"):""])},
  rs485:()=>`${val("rs485.baud")||9600} baud · 8${({even:"E",odd:"O"})[val("rs485.parity")]||"N"}${val("rs485.stop_bits")||1}`,
  dtypes:()=>{const n=[...document.querySelectorAll("#f-dt>[data-dt]")].map(c=>val(`device_types.${c.dataset.dt}.name`));return n.length?n.join(", "):"No device types"},
  dev:()=>{const d=[...document.querySelectorAll("#f-dev>[data-dev]")];return `${plur(d.length,"device")} · ${plur(d.reduce((a,c)=>a+devTagN(c.dataset.dev),0),"tag")}`},

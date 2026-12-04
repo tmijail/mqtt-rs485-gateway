@@ -5,7 +5,7 @@ import { field, get, inv191, set } from "./fields.js";
 import { ccHead, ccSum, devClosed } from "./cards.js";
 import { devMore, tagsInit, tagTable } from "./tags.js";
 import { updTopics } from "./umh.js";
-import { readLio, renderLio } from "./localio.js";
+import { renderLio } from "./localio.jsx";
 import { devParams, devTinfo, dtSel, readParams, renderTypes } from "./types.js";
 import { upd191 } from "./save.js";
 import { renderFieldCards } from "./fieldcards.jsx";
@@ -33,7 +33,7 @@ export function renderForms(){
  tagsInit();updTopics();ccSum();
 }
 export function readForms(){
- readLio();readParams();
+ readParams();
  /* #312: a control of a component (data-c) writes its key into cfg at each input; the rules of
     each kind are rule() of store.js, also for the components */
  document.querySelectorAll("[data-p]:not([data-c] [data-p])").forEach(e=>{

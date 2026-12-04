@@ -114,7 +114,7 @@ The web UI page is one HTML file with ES modules, in [`idf/components/gw_web/www
 | `cards.js` | The cards of the Configuration tab that open and close (#222), the error count of a card and the summaries |
 | `tags.js` | The tag tables (#189) and the panel **More device settings** (#197) |
 | `umh.js` | The UMH topics of the metrics (#170) |
-| `localio.js` | The card **Local I/O** |
+| `localio.jsx` | The card **Local I/O** as Preact components (#331): the digital inputs, the digital outputs with their local rules, and the buzzer. At each change, it writes the keys of the tables from the document of the last draw of the form and the controls |
 | `types.js` | The card **Device types** (#213) and the template parameters (#276) |
 | `network.js` | The confirmation before the web interface goes off |
 | `store.js` | The store of the Preact components (#312), with `@preact/signals`. It has a signal for each key that a component shows, the notes of the last check (#191, #290) and the open explainer (#190). `rule()` holds the rules of the form for each kind of control; `readForms()` uses it too. It also has the path access `get()` and `set()` |
@@ -159,6 +159,8 @@ The rules of the modules:
 - The second field of the web password has no `data-p`. `note191()` puts its note into the store under its id, `i-pw2`.
 - The list of the PEM files and the HTTPS certificate are signals of `files.jsx`. A load or a removal of a file changes each file field and the card **Certificates** at once.
 - The dialogs of the card **Certificates** use `ask()` of `dialog.js`. A component draws their content in a container in `#dlg-b`, and the container goes when the dialog closes. With `go`, the OK button runs the load, and the dialog stays open after an error.
+- The tables of **Local I/O** keep the state of their controls in a signal of `localio.jsx`: the text of a field, the value of a select and the state of a checkbox. At each change, the card writes the keys of the tables again. It starts from the document of the last draw of the form (`refOf()` of `store.js`), and changes a key only where a control differs from that document. Thus the form alone gives no change.
+- The path of the error of a rule, of a fast counter and of a run hours item follows the lists of the document. Thus the error of an item shows at the control of its channel, also for an item that the form added.
 - A static container with `data-perr` keeps the error of its key, for example `#f-bk`, `#f-pfx` and `#f-sf`. The component is in a container with `display:contents` in it (`#f-bkm`, `#f-pfxm`, `#f-sfm`). Thus the error stays a note of the old code after the static container.
 - A component does not convert a stored value of a wrong type when the form only shows it (decision of the product owner, 2026-12-03). For example, `"port": "514"` stays a text, and the bar shows no change. The validation marks the value at its field. The old cards convert such a value in `readForms()` until they move. This difference is temporary: it goes away when the last card moves.
 
