@@ -42,12 +42,15 @@ $("#add-dev").onclick=()=>{readForms();const ds=cfg.devices=cfg.devices||[],us=d
 $("#add-dt").onclick=()=>{readForms();const a=cfg.device_types=Array.isArray(cfg.device_types)?cfg.device_types:[],n=free191("Type",dtNames());
  a.push({name:n,tags:[{name:"Tag1",area:"holding",address:0,type:"uint16"}]});typeOpen.add(n);typeSave();renderForms()};
 $("#f-dev").onclick=tagOps;$("#f-dt").onclick=tagOps;
+/* the device @p i as an object: the card draws a row also for an item of another kind (devOf() of
+   devices.jsx), and a change of the row makes the item an object, as a field of the row does */
+const devObj=i=>{const d=cfg.devices[i];return d&&typeof d==="object"&&!Array.isArray(d)?d:(cfg.devices[i]={})};
 /* #213: the field Device type. A device with own tags asks first (#193): its own tags go away.
    (none) after a type gives the device a copy of the tags of the type, as its own tags.
    #332: the field writes nothing (devices.jsx): the handler writes the key after the question. The old
    type is the type of the document of the last draw (refOf) */
 $("#f-dev").addEventListener("change",async e=>{const s=e.target,m=/^devices\.(\d+)\.type$/.exec(s.dataset.p||"");if(!m)return;const i=+m[1],r=refOf(`devices.${i}.type`),prev=r==null?"":String(r),nv=s.value;
- readForms();const d=cfg.devices[i],own=Array.isArray(d.tags)?d.tags.length:0;
+ readForms();const d=devObj(i),own=Array.isArray(d.tags)?d.tags.length:0;
  /* "(invalid value)" keeps the stored value (q8 of #310) */
  if(inv191(s))return;
  if(nv&&!prev&&own){const j=dtNames().indexOf(nv),n=j>=0&&Array.isArray(cfg.device_types[j].tags)?cfg.device_types[j].tags.length:0,nm=esc(d.name||`Device ${i+1}`);
@@ -61,7 +64,7 @@ $("#f-dev").addEventListener("change",async e=>{const s=e.target,m=/^devices\.(\
 $("#f-dev").addEventListener("click",async e=>{const b=e.target.closest&&e.target.closest("[data-mk-type],[data-goto-dt]");if(!b)return;
  if(b.dataset.gotoDt!==undefined){e.preventDefault();const j=b.dataset.gotoDt,c=$("#dt-card");if(!c.classList.contains("open"))ccApply(c,true,true);dtApply(j,true,true);
   const f=document.getElementById(`i-device_types.${j}.name`);if(f){f.scrollIntoView({block:"center"});f.focus({preventScroll:true})}return}
- readForms();const i=+b.dataset.mkType,d=cfg.devices[i],nm=d.name||`Device ${i+1}`,tags=Array.isArray(d.tags)?d.tags:[];
+ readForms();const i=+b.dataset.mkType,d=devObj(i),nm=d.name||`Device ${i+1}`,tags=Array.isArray(d.tags)?d.tags:[];
  const name=await ask({title:`Make a device type from the tags of ${nm}`,action:"Make the type",fact:plur(tags.length,"tag"),
   input:{label:"Name of the new type",value:nm,ml:39,hint:"1 to 39 bytes. No /, + or #. It is also the name of the Sparkplug template.",check:v=>dtNameErr(v,dtNames())},
   html:`<ul style="margin-top:12px"><li>The new type gets a copy of the ${plur(tags.length,"tag")} of ${esc(nm)}.</li><li>${esc(nm)} then uses the type, and has no own tags.</li><li>Other devices can select the type.</li></ul>`});

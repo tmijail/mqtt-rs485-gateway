@@ -20,6 +20,9 @@ let opens = new Map();
 const openOf = (j) => rowOf(opens, j, (k) => typeOpen.has(dtNamesDrawn()[k]));
 /** #213: open or close the type row @p j; @p save keeps the state in typeOpen (cards.js). */
 export function dtApply(j, open, save) {
+    /* a closed row also drops the names that no type of the draw has: the old name that a new name of
+       the type keeps for Discard (#362), and the names of removed types */
+    if (save && !open) { const ns = dtNamesDrawn(); typeOpen.forEach((n) => { if (!ns.includes(n)) typeOpen.delete(n); }); }
     rowApply(openOf(j), open, save && { set: typeOpen, open: true, name: textOf(`device_types.${j}.name`), save: typeSave });
     /* the shade of all the tables: a TagTable does not draw again when the row opens */
     if (open) tblUpd();

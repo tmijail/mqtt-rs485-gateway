@@ -5525,6 +5525,48 @@ test("Used by and Remove type of a type row follow the typed names of its device
     assert.equal(await page.isDisabled('[data-del-dt="1"]'), false);
 });
 
+/* The code review of part 3 of #332 */
+test("after a new name of a type, a closed row stays closed after Discard (#362, #332)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-open");
+    await commit(dtName(0), "Pumps");
+    await waitText(dtHead(0), /^Pumps$/, "attached");
+    await page.click('[data-tcc="0"]');
+    assert.equal(await page.isVisible("#tbody-0"), false);
+    await waitText("#b-chg", /^2 changes, not saved$/);
+    await discard();
+    await waitText(dtHead(0), /^PumpType$/, "attached");
+    assert.equal(await page.isVisible("#tbody-0"), false, "the old name does not open the row");
+    assert.equal(await page.getAttribute('[data-tcc="0"]', "aria-expanded"), "false");
+});
+
+test("an error of the field Device type shows at the field and in the badge of the card (#191, #213, #332)", async () => {
+    await open();
+    await tab("config");
+    await validateWith((j) => { j.devices[1].type = "Nope"; });
+    const e = page.locator(`${dv(1, "type")} + .ferr`);
+    await e.waitFor();
+    assert.match(await e.textContent(), /Nope/);
+    assert.equal(await page.getAttribute(dv(1, "type"), "aria-invalid"), "true");
+    assert.equal(await page.getAttribute(dv(1, "type"), "aria-describedby"), await e.getAttribute("id"));
+    assert.match(await page.textContent('.card.cc[data-cc="dev"] > h2.ch > .ebadge'), /^\d+ errors?$/);
+});
+
+test("a Device type for a device item that is not an object makes the item an object with the type (#213, #332)", async () => {
+    await open();
+    const errs = [];
+    page.on("pageerror", (x) => errs.push(x.message));
+    await editJson((j) => { j.devices.push("x", null); });
+    for (const i of [2, 3]) {
+        await page.selectOption(dv(i, "type"), "PumpType");
+        await page.locator(dpar(i, "Model")).waitFor();
+    }
+    await tab("json");
+    assert.deepEqual((await rawJson()).devices.slice(2), [{ type: "PumpType" }, { type: "PumpType" }]);
+    assert.deepEqual(errs, []);
+});
+
 /* The review of part 3 of #332: behaviour of the card Devices and tags and of the card Modbus test
  * read that the tests above do not examine. */
 test("the UMH topic follows the first tag of the device or of its type at once, and gives <tag> without a tag (#170, #332)", async () => {

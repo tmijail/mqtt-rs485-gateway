@@ -70,14 +70,17 @@ function DevHead({ i, ty, j }) {
 /* #213: the field Device type. It writes nothing: the handler of actions.js asks first when the
    device has own tags, then writes the key and draws the form again. A value that the parser
    refuses shows as "(invalid value)" (q8 of #310) */
+/* the notes of the key (#191): the select is in the mount of the card, so note191() gives them to the store */
 function DevType({ i }) {
     const d = devOf(i), names = dtNamesDrawn(), v = d.type == null ? "" : String(d.type), bad = d.type != null && (typeof d.type !== "string" || !names.includes(v)), id = `i-devices.${i}.type`;
+    const ns = notesOf(`devices.${i}.type`).value;
     return <div class="fld">
         <span class="lbl"><label for={id}>Device type</label><Qi k="type" t="Device type" /></span>
-        <select id={id} data-p={`devices.${i}.type`} data-k="sel">
+        <select id={id} data-p={`devices.${i}.type`} data-k="sel" {...noteAttrs(ns)}>
             {bad && <option value={v} data-inv="" selected>(invalid value)</option>}
             {[["", "(none: own tags)"], ...names.map((n) => [n, n])].map(([x, t]) => <option value={x} selected={!bad && x === v}>{t}</option>)}
         </select>
+        <Notes ns={ns} />
     </div>;
 }
 
