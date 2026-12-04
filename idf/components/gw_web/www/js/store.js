@@ -45,6 +45,12 @@ export function rule(kind, raw, ref, def) {
     return (kind === "str" || kind === "pw") && raw === "" && ref === undefined ? ["keep"] : ["put", raw];
 }
 
+/** The mask of a stored secret in the document of GET /api/config. */
+export const PWMASK = "********";
+/** #194: the new web password of the value @p v of web.password (not empty and not the mask), or
+ *  null. The second field of the password (fieldcards.jsx) shows while it is not null. */
+export function newPw(v) { const s = v == null ? "" : String(v); return s !== "" && s !== PWMASK ? s : null; }
+
 const keys = new Map(), notes = new Map();
 let nnote = 0;
 const sig = (m, p, init) => { let s = m.get(p); if (!s) m.set(p, (s = signal(init()))); return s; };

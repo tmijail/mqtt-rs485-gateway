@@ -5,11 +5,10 @@
 // a Field of ui.jsx; the parts that are not a field (the scan, the web warnings, the hint of
 // Update from MQTT, the second field of a new web password) read the signals of store.js.
 import { signal } from "@preact/signals";
-import { $, api, NAMING, PAR, PROTO, ROLE } from "./core.js";
-import { keyOf, notesOf } from "./store.js";
+import { $, api, NAMING, PAR, PROTO, ROLE, WEBOFF } from "./core.js";
+import { keyOf, newPw, notesOf } from "./store.js";
 import { Control, Field, mount, Notes, noteAttrs, Qi } from "./ui.jsx";
 import { narrow } from "./help.js";
-import { newPw } from "./save.js";
 
 /* the text of a key as a field shows it (the val() of umh.js) */
 const text = (p) => { const v = keyOf(p).value; return v == null ? "" : String(v); };
@@ -35,11 +34,13 @@ const Net = () => <>
 </>;
 
 /* #208: the Wi-Fi networks near the gateway (GET /api/wifi/scan). The state stays when the form
-   draws again: open (the list shows), busy (a scan runs), nets and sim (the last list) or err */
-const scan = signal({ open: false, busy: false, nets: null, sim: false, err: "" });
+   draws again: busy (a scan runs), nets and sim (the last list) or err. The list shows after the
+   first scan */
+const scan = signal({ busy: false, nets: null, sim: false, err: "" });
+const opened = (s) => !!(s.busy || s.err || s.nets);
 async function wifiScan() {
     if (scan.value.busy) return;
-    scan.value = { ...scan.value, open: true, busy: true };
+    scan.value = { ...scan.value, busy: true };
     let r = await api("GET", "/api/wifi/scan?new=1");
     const end = Date.now() + 20000;
     while (r.status === 202 && Date.now() < end) {
@@ -47,23 +48,27 @@ async function wifiScan() {
         r = await api("GET", "/api/wifi/scan");
     }
     scan.value = r.status === 200 && r.json && r.json.state === "done"
-        ? { open: true, busy: false, nets: r.json.networks || [], sim: !!r.json.simulated, err: "" }
-        : { open: true, busy: false, nets: null, sim: false, err: `No list of the networks (${r.status}): ${(r.json || {}).error || "the search did not end"}` };
+        ? { busy: false, nets: r.json.networks || [], sim: !!r.json.simulated, err: "" }
+        : { busy: false, nets: null, sim: false, err: `No list of the networks (${r.status}): ${(r.json || {}).error || "the search did not end"}` };
 }
 const WifiA = () => <>
     <Field path="network.wifi.enabled" label="Enabled" kind="bool" def={false} />
     <Field path="network.wifi.role" label="Role" kind="sel" opts={ROLE} def="backup" help="role" />
     <Field path="network.wifi.failback_s" label="Failback (s)" kind="int" help="fb" ph="30" />
 </>;
-function WifiB() {
+/* only the button reads the state of the scan */
+function FindBtn() {
     const s = scan.value;
+    return <button type="button" id="w-find" aria-expanded={String(opened(s))} aria-controls="w-nets" disabled={s.busy}
+        onClick={wifiScan}>{s.busy ? "Finding networks…" : "Find networks"}</button>;
+}
+function WifiB() {
     return <>
         <div class="fld span2">
             <span class="lbl"><label for="i-network.wifi.ssid">SSID</label><Qi k="ssid" t="SSID" /></span>
             <div class="srow">
                 <Control path="network.wifi.ssid" kind="str" ml={32} />
-                <button type="button" id="w-find" aria-expanded={String(s.open)} aria-controls="w-nets" disabled={s.busy}
-                    onClick={wifiScan}>{s.busy ? "Finding networks…" : "Find networks"}</button>
+                <FindBtn />
             </div>
         </div>
         <Field path="network.wifi.password" label="Password" kind="pw" ml={64} help="wpw" />
@@ -82,11 +87,12 @@ function pick(ssid) {
     i.dispatchEvent(new Event("input", { bubbles: true }));
 }
 function WifiNets() {
-    const s = scan.value, cur = text("network.wifi.ssid");
+    const s = scan.value;
     let body = null;
     if (s.busy) body = <div class="nhd" aria-live="polite"><span>The gateway looks for Wi-Fi networks. This takes approximately 3 s.</span></div>;
     else if (s.err) body = <div class="nhd" aria-live="polite"><span class="bad">{s.err}</span></div>;
     else if (s.nets) {
+        const cur = text("network.wifi.ssid");
         body = <>
             <div class="nhd">
                 <b>{s.nets.length} network{s.nets.length === 1 ? "" : "s"} near the gateway</b>
@@ -106,7 +112,7 @@ function WifiNets() {
             })}
         </>;
     }
-    return <div class={s.open ? "nets" : "nets hidden"} id="w-nets" role="group" aria-label="Wi-Fi networks near the gateway">{body}</div>;
+    return <div class={opened(s) ? "nets" : "nets hidden"} id="w-nets" role="group" aria-label="Wi-Fi networks near the gateway">{body}</div>;
 }
 
 const V6 = () => <>
@@ -139,14 +145,11 @@ const Spb = () => <>
 </>;
 
 /* #223: ota.mqtt, the only control of the card (an update from the Status tab is always possible);
-   its hint names the NCMD topic of this Edge Node */
-const Ota = () => (
-    <Field path="ota.mqtt" label="Update from MQTT" kind="bool" def={false} help="otamqtt" hid="h-otamqtt"
-        hint={`Off by default. Turn it on only when the broker lets only your Sparkplug host publish to spBv1.0/${text("sparkplug.group_id")}/NCMD/${text("sparkplug.edge_node_id")}.`} />
-);
+   its hint names the NCMD topic of this Edge Node. Only the hint reads the two keys */
+const OtaHint = () => `Off by default. Turn it on only when the broker lets only your Sparkplug host publish to spBv1.0/${text("sparkplug.group_id")}/NCMD/${text("sparkplug.edge_node_id")}.`;
+const Ota = () => <Field path="ota.mqtt" label="Update from MQTT" kind="bool" def={false} help="otamqtt" hid="h-otamqtt" hint={<OtaHint />} />;
 
 /* #221: the warnings of web.enabled and web.https at their fields while they are off (#193) */
-export const WEBOFF = "https://mijail.ar/mqtt-rs485-gateway/how-to/recover-the-gateway/#the-web-interface-is-off";
 function WebWarn({ p, children }) {
     const v = keyOf(p).value;
     return (v == null || v) ? null : <span class="lwarn" id={`lw-${p}`}>{children}</span>;

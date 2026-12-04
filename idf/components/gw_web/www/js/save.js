@@ -8,17 +8,14 @@ import { val } from "./umh.js";
 import { webOff } from "./network.js";
 import { readForms, renderForms, show, sync } from "./form.js";
 import { st0 } from "./status.js";
-import { addNote, clearNotes, get, owned } from "./store.js";
+import { addNote, clearNotes, get, newPw, owned } from "./store.js";
 import { who } from "./maintenance.js";
 
 /* #194: a new web password needs the same value in a second field (a typing error locks the
    operator out: the recovery needs the USB console or a factory reset), and a save that removes
    the web password asks first (after it, a push of BOOT opens the claim window again). */
-export const PWMASK="********";
-/* #194: the new web password of the value @p v of web.password (not empty and not the mask), or null.
-   The second field of the password (fieldcards.jsx) shows while it is not null */
-export function newPw(v){const s=v==null?"":String(v);return s!==""&&s!==PWMASK?s:null}
-export const pw194=()=>newPw(get(cfg,"web.password"));
+/* the new web password of the form (the second field shows), or null */
+const pw194=()=>newPw(get(cfg,"web.password"));
 /* false (and the error below the second field) when the two values are not the same */
 function same194(){if(tab!=="config")return true;const v=pw194(),e=$("#i-pw2");if(v===null||e.value===v)return true;
  clear191();note191(e,"The two passwords are not the same. Type the new password again in the two fields.","err");

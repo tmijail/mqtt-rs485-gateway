@@ -1805,24 +1805,23 @@ const fieldDom = (sels) => page.evaluate((ss) => {
         .filter((f) => !f.parentElement.closest(".fld") && !f.querySelector('[data-p="ota.ca_file"]')).map(ser)]));
 }, sels);
 
-test("the cards with fields only keep the DOM of main: labels, controls, values, hints (#328)", async () => {
-    const want = JSON.parse(readFileSync(FIELD_DOM, "utf8"));
-    const got = {};
-    for (const [name, config] of [["full", undefined], ["defaults", JSON.stringify(fieldDefaults())]]) {
-        await open({ config });
+/* GW_WEBUI_WRITE_FIELD_DOM=1 writes the part of @p name of the fixture (the two tests below run at
+ * the same time: each one reads the file again before it writes) */
+for (const [name, doc] of [["full", () => undefined], ["defaults", () => JSON.stringify(fieldDefaults())]]) {
+    test(`the cards with fields only keep the DOM of main: labels, controls, values, hints (${name}, #328)`, async () => {
+        await open({ config: doc() });
         await tab("config");
-        got[name] = await fieldDom(FIELD_CARDS);
-        got[name]["#w-nets"] = await page.evaluate(() => { const n = document.getElementById("w-nets"); return [n.className, n.getAttribute("role"), n.getAttribute("aria-label"), n.childElementCount]; });
+        const got = await fieldDom(FIELD_CARDS);
+        got["#w-nets"] = await page.evaluate(() => { const n = document.getElementById("w-nets"); return [n.className, n.getAttribute("role"), n.getAttribute("aria-label"), n.childElementCount]; });
         await noChanges();
-        if (name === "full") { const s = store.getStore(); await s.ctx.close(); await s.mock.close(); }
-    }
-    if (process.env.GW_WEBUI_WRITE_FIELD_DOM) {
-        (await import("node:fs")).writeFileSync(FIELD_DOM, `${JSON.stringify({ _comment: want._comment, ...got }, null, 1)}\n`);
-    }
-    for (const name of ["full", "defaults"]) {
-        for (const sel of [...FIELD_CARDS, "#w-nets"]) assert.deepEqual(got[name][sel], want[name][sel], `${name}: ${sel}`);
-    }
-});
+        if (process.env.GW_WEBUI_WRITE_FIELD_DOM) {
+            const all = JSON.parse(readFileSync(FIELD_DOM, "utf8"));
+            (await import("node:fs")).writeFileSync(FIELD_DOM, `${JSON.stringify({ ...all, [name]: got }, null, 1)}\n`);
+        }
+        const want = JSON.parse(readFileSync(FIELD_DOM, "utf8"))[name];
+        for (const sel of [...FIELD_CARDS, "#w-nets"]) assert.deepEqual(got[sel], want[sel], sel);
+    });
+}
 
 /** The summaries of the closed cards: the full configuration, after the changes of the test below, without the optional keys. */
 const SUMS_FULL = {

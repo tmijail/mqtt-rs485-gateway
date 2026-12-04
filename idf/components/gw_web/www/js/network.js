@@ -1,7 +1,7 @@
 // Issue #311: the lists of the cards Modbus TCP and MQTT (the allowed clients, the backup brokers),
 // the TLS files, the confirmation before the web interface goes off and store & forward. The
 // cards Time and Remote syslog (#312) and the cards with fields only (#328) are components.
-import { $, api, cfg } from "./core.js";
+import { $, api, cfg, WEBOFF } from "./core.js";
 import { ctl, esc, field, get, set } from "./fields.js";
 import { qi } from "./help.js";
 import { ask } from "./dialog.js";
@@ -9,12 +9,8 @@ import { ccBool } from "./cards.js";
 import { val } from "./umh.js";
 import { base191 } from "./save.js";
 import { grp } from "./status.js";
-import { renderTime } from "./time.jsx";
 import { renderSyslog } from "./syslog.jsx";
-import { WEBOFF } from "./fieldcards.jsx";
 
-/* #201 #221: the card Time (#312: time.jsx); the cards Wi-Fi and IPv6 are in fieldcards.jsx (#328) */
-export function renderNet(){renderTime()}
 /* #216 #221: the allowed clients of the card Modbus TCP (its fields: fieldcards.jsx, #328) and the
    card Remote syslog (#312: syslog.jsx) */
 export function renderServices(){

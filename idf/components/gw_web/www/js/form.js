@@ -7,9 +7,10 @@ import { devMore, tagsInit, tagTable } from "./tags.js";
 import { updTopics } from "./umh.js";
 import { readLio, renderLio } from "./localio.js";
 import { devParams, devTinfo, dtSel, readParams, renderTypes } from "./types.js";
-import { loadFiles, otaCaFld, readSf, renderBk, renderNet, renderServices, renderSf, renderTls, tlsInfo } from "./network.js";
+import { loadFiles, otaCaFld, readSf, renderBk, renderServices, renderSf, renderTls, tlsInfo } from "./network.js";
 import { upd191 } from "./save.js";
 import { renderFieldCards } from "./fieldcards.jsx";
+import { renderTime } from "./time.jsx";
 import { loadCert, renderCerts, renderFiles } from "./certs.js";
 import { drawn, INV, rule } from "./store.js";
 
@@ -18,7 +19,7 @@ export function renderForms(){
  drawn();
  /* #328: the cards with fields only (fieldcards.jsx) */
  renderFieldCards();
- renderNet();
+ renderTime();
  renderBk();
  renderTls();
  renderSf();
