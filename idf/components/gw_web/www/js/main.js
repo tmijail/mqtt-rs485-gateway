@@ -19,7 +19,7 @@ import { init as initMaintenance } from "./maintenance.js";
 import { init as initLog } from "./log.js";
 import { init as initActions } from "./actions.js";
 import { init as initIp4 } from "./ip4.js";
-import { init as initCerts } from "./certs.js";
+import { init as initFiles } from "./files.jsx";
 
 initStore();
 mountExplainer();
@@ -35,5 +35,5 @@ initFirmware();
 initLog();
 initActions();
 initIp4();
-initCerts();
+initFiles();
 show("status");load();poll();setInterval(poll,2000);

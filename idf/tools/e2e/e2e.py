@@ -9649,7 +9649,7 @@ def check_web_controls_221(doc, page_text):
           "store_forward paths": all(f'data-perr="sparkplug.store_forward{p}"' in page_text
                                      for p in ("", ".enabled", ".sd.enabled", ".sd.max_kb")),
           "GPIO45 caution": "pull-up on D0 (GPIO45)" in page_text,
-          "ota.ca_file field": 'fileFld("ota.ca_file","CA file of the image server"' in page_text
+          "ota.ca_file field": 'path="ota.ca_file" label="CA file of the image server"' in page_text
           and 'id="ota-msg"' in page_text,
           "no Restart in the bottom card": 'id="b-restart"' not in page_text
           and 'id="rr-restart"' in page_text}

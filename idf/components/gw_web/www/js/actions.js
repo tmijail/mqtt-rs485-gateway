@@ -7,8 +7,7 @@ import { ask } from "./dialog.js";
 import { ccApply, dtApply, plur, typeOpen, typeSave } from "./cards.js";
 import { updTopics } from "./umh.js";
 import { dtNameErr, dtNames, parText, PMAX } from "./types.js";
-import { tlsInfo } from "./network.js";
-import { bkLive, LISTS } from "./lists.jsx";
+import { LISTS } from "./lists.jsx";
 import { readForms, renderForms, show, unset } from "./form.js";
 import { discard290, imp290, save290, upd191 } from "./save.js";
 
@@ -92,10 +91,7 @@ $("#f-dt").addEventListener("change",e=>{const s=e.target.dataset||{};if(parBusy
    else if(q.type==="bool"){if(d==="true"||d==="false")q.default=d==="true";else if(typeof d!=="boolean")delete q.default}
    else{const x=typeof d==="boolean"||String(d).trim()===""?NaN:Number(d);if(Number.isFinite(x))q.default=x;else delete q.default}}}
  const a=document.activeElement&&document.activeElement.id;parBusy=true;try{renderForms()}finally{parBusy=false}const f=a&&document.getElementById(a);if(f)f.focus()});
-$("#tab-config").addEventListener("input",e=>{updTopics();
- if(e.target.id==="i-mqtt.tls.enabled")bkLive()});
-/* #201 #208 #216 #221 */
-$("#tab-config").addEventListener("change",e=>{const id=e.target.id||"";if(id.startsWith("i-mqtt.tls.")||id==="i-ota.ca_file")tlsInfo();});
+$("#tab-config").addEventListener("input",()=>updTopics());
 $("#tab-config").addEventListener("click",e=>{
  const t=e.target.closest&&e.target.closest("[data-ladd],[data-ldel]");if(!t)return;readForms();
  const add=t.dataset.ladd!==undefined,[k,i]=(add?t.dataset.ladd:t.dataset.ldel).split("."),L=LISTS[k];let a=get(cfg,L.p);

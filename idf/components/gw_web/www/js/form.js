@@ -7,12 +7,11 @@ import { devMore, tagsInit, tagTable } from "./tags.js";
 import { updTopics } from "./umh.js";
 import { readLio, renderLio } from "./localio.js";
 import { devParams, devTinfo, dtSel, readParams, renderTypes } from "./types.js";
-import { loadFiles, otaCaFld, renderTls, tlsInfo } from "./network.js";
 import { upd191 } from "./save.js";
 import { renderFieldCards } from "./fieldcards.jsx";
 import { renderLists, resetPrefix } from "./lists.jsx";
 import { renderSyslog } from "./syslog.jsx";
-import { loadCert, renderCerts, renderFiles } from "./certs.js";
+import { loadCert, loadFiles, renderTls } from "./files.jsx";
 import { drawn, INV, rule } from "./store.js";
 
 export function renderForms(){
@@ -22,8 +21,6 @@ export function renderForms(){
  renderFieldCards();
  renderLists();
  renderTls();
- /* #221: ota.ca_file, a file field as the TLS files of the MQTT card, after the component of ota.mqtt */
- $("#f-otaca").innerHTML=otaCaFld();tlsInfo();
  renderLio();
  renderSyslog();
  renderTypes();
@@ -60,7 +57,7 @@ export function show(t){
  document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("sel",b.dataset.tab===t));
  ["status","config","json"].forEach(n=>$("#tab-"+n).classList.toggle("hidden",n!==t));
  $("#actions").classList.toggle("hidden",t==="status");
- if(cfg&&t==="config"){resetPrefix();renderForms();loadFiles().then(()=>{if(tab==="config"){readForms();renderTls();renderFiles();ccSum()}});loadCert().then(()=>{if(tab==="config"){renderCerts();ccSum()}})}
+ if(cfg&&t==="config"){resetPrefix();renderForms();loadFiles().then(ccSum);loadCert().then(ccSum)}
  if(cfg&&t==="json")$("#raw").value=JSON.stringify(cfg,null,2);
  upd191();
 }

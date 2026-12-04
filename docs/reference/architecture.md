@@ -116,12 +116,12 @@ The web UI page is one HTML file with ES modules, in [`idf/components/gw_web/www
 | `umh.js` | The UMH topics of the metrics (#170) |
 | `localio.js` | The card **Local I/O** |
 | `types.js` | The card **Device types** (#213) and the template parameters (#276) |
-| `network.js` | The TLS files and the confirmation before the web interface goes off |
+| `network.js` | The confirmation before the web interface goes off |
 | `store.js` | The store of the Preact components (#312), with `@preact/signals`. It has a signal for each key that a component shows, the notes of the last check (#191, #290) and the open explainer (#190). `rule()` holds the rules of the form for each kind of control; `readForms()` uses it too. It also has the path access `get()` and `set()` |
 | `ui.jsx` | The Preact components `Control` and `Field` (the `field()` of `fields.js`), `Qi` (the (?) button) and `Explainer` (the one popup of the explainers) |
 | `lists.jsx` | The lists and groups as Preact components (#329). The card **Time** and the allowed clients of **Modbus TCP** use one list of strings. The module also has the backup brokers of **MQTT**, the device prefix of **Sparkplug** and store & forward |
 | `syslog.jsx` | The card **Remote syslog** as Preact components |
-| `fieldcards.jsx` | The cards with fields only as Preact components (#328). These are **Gateway**, **Network (Ethernet)**, **Wi-Fi** with the list of the near networks (#208), **IPv6**, **Sparkplug** and **Firmware updates**. **Web interface**, **RS485** and the fields of **MQTT** and **Modbus TCP** are also there. The lists of these cards are in `lists.jsx`, and the file fields stay in `network.js` |
+| `fieldcards.jsx` | The cards with fields only as Preact components (#328). These are **Gateway**, **Network (Ethernet)**, **Wi-Fi** with the list of the near networks (#208), **IPv6**, **Sparkplug** and **Firmware updates**. **Web interface**, **RS485** and the fields of **MQTT** and **Modbus TCP** are also there. The lists of these cards are in `lists.jsx`, and the file fields are in `files.jsx` |
 | `form.js` | The Configuration form (`renderForms`, `readForms`), the agreement of the form and the JSON tab, and the tabs |
 | `save.js` | The web password (#194), the errors and warnings at their fields (#191, #290), **Save and restart**, **Discard** and the load of the configuration |
 | `status.js` | The Status tab and the poll of `GET /api/status` |
@@ -130,7 +130,7 @@ The web UI page is one HTML file with ES modules, in [`idf/components/gw_web/www
 | `log.js` | The card **Log** (#199, #200) |
 | `actions.js` | The buttons and the listeners of the Configuration tab: the bar, Export and Import, the devices, the types and the tags |
 | `ip4.js` | The IPv4 normalization of the fields (#226) |
-| `certs.js` | The PEM files (#221) and the card **Certificates** (#205) |
+| `files.jsx` | The file fields of **MQTT** and **Firmware updates** (`FileField`) and the card **Certificates** with its dialogs (#205, #221, #330). It also has the signals of the PEM files and of the HTTPS certificate |
 | `main.js` | The entry point: it calls the `init()` of each module, then loads the page |
 
 The rules of the modules:
@@ -151,13 +151,14 @@ The rules of the modules:
 - `store.js` imports no module of `www/js/` other than `core.js`, which imports nothing (an ESLint rule). Thus no cycle of imports goes through a component.
 - x and + of the card Time, of the allowed clients and of the backup brokers go to the list handler of `actions.js`. The handler uses `data-ladd`, `data-ldel` and `LISTS` of `lists.jsx`. It reads the form, changes the list and draws the form again.
 - The device prefix and store & forward write their key at each change (`write()` of `store.js`). The topics of the devices (`umh.js`) read the key. A level keeps its typed text until the levels draw again. + level and x change the key only when the levels with text change.
-- The row of the primary broker reads `mqtt.tls.enabled`, a control of the old code, after each draw of it and at each input in it (`bkLive()`). It also shows the typed text of an int field (`typedOf()` of `store.js`), as `val()` of `umh.js`.
+- The row of the primary broker shows the typed text of an int field (`typedOf()` of `store.js`), as `val()` of `umh.js`.
 - Store & forward compares its controls with the document of the last draw of the form (`refOf()` of `store.js`). When the controls agree with it, the key gets its stored value again. Thus the form alone gives no change.
 - `renderForms()` removes the notes of the components, as it removes the error marks of the other cards.
 - A part of a card that is not a field reads the signals too (#328). The hint of **Update from MQTT** follows `sparkplug.group_id` and `sparkplug.edge_node_id`. The warnings of `web.enabled` and `web.https` show while their value is off. The second field of a new web password shows while `web.password` has a new value.
 - The state of the Wi-Fi scan (#208) is a signal of `fieldcards.jsx`. Thus the list stays when the form draws again. A click on a network puts its SSID into the field and sends an input event, as a typed value.
 - The second field of the web password has no `data-p`. `note191()` puts its note into the store under its id, `i-pw2`.
-- A card with a component and a part of the old code has two containers with `display:contents` in its grid. An example is `#f-otam` and `#f-otaca` of **Firmware updates**. Thus `innerHTML` of the old part does not remove the component.
+- The list of the PEM files and the HTTPS certificate are signals of `files.jsx`. A load or a removal of a file changes each file field and the card **Certificates** at once.
+- The dialogs of the card **Certificates** use the one `<dialog>` of `dialog.js`. A component draws their content in a container in `#dlg-b`, and the container goes when the dialog closes.
 - A static container with `data-perr` keeps the error of its key, for example `#f-bk`, `#f-pfx` and `#f-sf`. The component is in a container with `display:contents` in it (`#f-bkm`, `#f-pfxm`, `#f-sfm`). Thus the error stays a note of the old code after the static container.
 - A component does not convert a stored value of a wrong type when the form only shows it (decision of the product owner, 2026-12-03). For example, `"port": "514"` stays a text, and the bar shows no change. The validation marks the value at its field. The old cards convert such a value in `readForms()` until they move. This difference is temporary: it goes away when the last card moves.
 
