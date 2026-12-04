@@ -22,7 +22,9 @@ function NameField({ f, st }) {
    the dialogs of the card Certificates, files.jsx).
    The content is mounted for the dialog and goes when it closes: a component of the body keeps no
    state for the next dialog. Enter in a field confirms, and does not also reach the button that gets
-   the focus after the close (it would open the dialog again). */
+   the focus after the close (it would open the dialog again).
+   #343 #346: a late answer of a closed dialog does not act on the next dialog: end() runs one time,
+   and o.ready(on) sets OK only while this dialog is open. */
 export function ask(o){const d=$("#dlg"),b=$("#dlg-b"),ok=$("#dlg-ok"),no=$("#dlg-no"),i=$("#dlg-i"),f=o.input,st={ok:()=>ok.click()};
  $("#dlg-t").textContent=o.title;
  render(<>{o.fact?<p class="fact">{o.fact}</p>:null}{f&&<NameField f={f} st={st} />}{o.body}</>,b);
@@ -30,8 +32,9 @@ export function ask(o){const d=$("#dlg"),b=$("#dlg-b"),ok=$("#dlg-ok"),no=$("#dl
  if(o.word)$("#dlg-wl").textContent=`Type ${o.word} to confirm`;
  i.oninput=()=>{ok.disabled=i.value.trim().toUpperCase()!==o.word.toUpperCase()};i.onkeydown=e=>{if(e.key==="Enter"&&!ok.disabled){e.preventDefault();ok.click()}};
  const n=f?$("#dlg-n"):null;
- return new Promise(res=>{const end=v=>{d.onclose=ok.onclick=no.onclick=i.oninput=i.onkeydown=null;if(d.open)d.close();render(null,b);res(v)};
-  ok.onclick=async()=>{if(o.go){ok.disabled=true;if(await o.go())end(true);else ok.disabled=false;return}if(!n){end(true);return}const v=n.value.trim(),er=f.check?f.check(v):null;
+ let done=false;o.ready=on=>{if(!done)ok.disabled=!on};
+ return new Promise(res=>{const end=v=>{if(done)return;done=true;d.onclose=ok.onclick=no.onclick=i.oninput=i.onkeydown=null;if(d.open)d.close();render(null,b);res(v)};
+  ok.onclick=async()=>{if(o.go){ok.disabled=true;if(await o.go())end(true);else o.ready(true);return}if(!n){end(true);return}const v=n.value.trim(),er=f.check?f.check(v):null;
    if(er){st.err(er);n.focus();return}end(v)};
   /* #290: the close event of the dialog before (a chain of confirmations) arrives late: it is
      not for this dialog while the dialog is open */

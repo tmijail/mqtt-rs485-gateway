@@ -210,10 +210,11 @@ function Files() {
 
 /* ---- the dialogs of the card Certificates (#193: a sheet on a phone) ---- */
 /* the dialog of a load: @p Body gets ctl, and sets ctl.go (does the load, gives true to close the
-   dialog); ctl.ready() sets the OK button */
+   dialog); ctl.ready() sets the OK button, only while this dialog is open (ask() of dialog.jsx, #343) */
 function certDlg(title, action, fact, Body) {
-    const ctl = { go: async () => false, ready: (on) => { $("#dlg-ok").disabled = !on; } };
-    return ask({ title, action, locked: true, go: () => ctl.go(), fact, body: <Body ctl={ctl} /> });
+    const ctl = { go: async () => false, ready: (on) => o.ready(on) },
+        o = { title, action, locked: true, go: () => ctl.go(), fact, body: <Body ctl={ctl} /> };
+    return ask(o);
 }
 /* a file picker of a dialog: the button, the name and the size of the chosen file; @p onFile gets
    {name, size, text} (the text of a file up to 64 KB) */
@@ -353,6 +354,7 @@ function wcLoad() {
             });
         }
         ctl.go = async () => {
+            if (!st.req) return false;   /* #346: no examined certificate (a new pick started) */
             const r = await pemPut("/api/web/certificate", st.req), j = r.json || {};
             if (r.status !== 201) { setEx(<ExamBad t={j.error || `no answer (${r.status})`} />); return false; }
             await loadCert();
