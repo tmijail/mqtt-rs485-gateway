@@ -6012,6 +6012,92 @@ test("an error of Local I/O stays at its channel after the debounce, and its pat
     assert.equal(await page.locator("#lio-do .ferr").count(), 1);
 });
 
+/* Issue #334, part 1: the cards of status.js (the header, Gateway, Network and MQTT, Modbus devices
+ * and Local I/O) move to Preact components. These tests examine the behaviour on main (a133dab):
+ * the move must keep it. */
+const STATUS_SELS = ["header h1", "#hsub", "#st-dev", "#st-net", "#st-mb", "#st-io", "#st-io2"];
+const STATUS_DOM = join(ROOT, "idf/test/web/fixtures/status-cards.json");
+const STATUS_DOCS = {
+    normal: () => fixture("GET /api/status"),
+    odd: () => {
+        const s = fixture("GET /api/status"), bad = '<b>x</b>&amp;"';
+        s.gateway = { name: bad, location: "" };
+        s.syslog = `10.0.0.5:514 ${bad}`;
+        s.temperature_c = null;
+        s.devices[0].name = bad;
+        s.devices[0].online = false;
+        s.devices[0].write_refused = 3;
+        s.devices[0].tags = [{ name: bad, valid: true, value: 1, value_text: bad }, { name: "n", valid: false, value: null }];
+        s.devices.push({ ...s.devices[0], name: "Third", unit_id: 3, write_refused: 0, online: true });
+        Object.assign(s.io, { do: null, failsafe: true, expander: { ready: false, retrying: true, attempts: 4 } });
+        s.io.rules = [{ di: 2, do: 1, mode: bad }];
+        s.buzzer = { alarm: "mqtt_down", enabled: [] };
+        Object.assign(s.time, { synced: false, source: "browser", rtc: { present: true, lost: true, status: bad, stores: 0 } });
+        s.network.interfaces[1] = { ...s.network.interfaces[1], configured: false };
+        s.network.interfaces[0].ipv6 = ["fe80::1", "2001:db8::50"];
+        return s;
+    },
+    fault: () => {
+        const s = fixture("GET /api/status");
+        Object.assign(s, { mode: "fault", fault: "no PSRAM", gateway: {}, devices: [] });
+        Object.assign(s.time, { synced: false, valid: false, source: "none", waiting: true });
+        s.network.up = false;
+        s.mqtt.connected = false;
+        s.safe_mode = { active: false, cause: "", left_s: 0 };
+        s.io.counters = [1234567, 0, 0, 0, 0, 0, 0, 0];
+        return s;
+    },
+};
+/** Wait until the mock got @p n requests GET /api/status (one each 2 s). */
+async function waitPolls(n) {
+    const got = () => mock.requests.filter((r) => r.path === "/api/status").length;
+    for (let i = 0; i < 150 && got() < n; i++) await page.waitForTimeout(100);
+    assert.ok(got() >= n, `${n} polls`);
+}
+/** Open the page with the answer @p doc of GET /api/status, and wait for the first draw. */
+async function openStatus(doc) {
+    await open(undefined, (p) => p.route("**/api/status", (r) => r.fulfill({ json: doc })));
+    await page.waitForFunction(() => document.querySelector("#st-dev").childElementCount > 0 && document.querySelector("#st-io").childElementCount > 0);
+}
+for (const name of Object.keys(STATUS_DOCS)) {
+    test(`the cards of the Status tab keep the DOM of main (${name}, #334)`, async () => {
+        await openStatus(STATUS_DOCS[name]());
+        const got = await fieldDom(STATUS_SELS, true);
+        got.banner = await page.evaluate(() => [document.getElementById("banner").classList.contains("hidden"), document.getElementById("banner").textContent]);
+        got.title = await page.title();
+        await sameDom(STATUS_DOM, name, got, [...STATUS_SELS, "banner", "title"]);
+        await page.unrouteAll({ behavior: "ignoreErrors" });
+    });
+}
+
+test("the Status tab shows the values as text: a name, a tag value, a rule mode and an error of a DO (#334)", async () => {
+    const s = STATUS_DOCS.odd();
+    s.io = fixture("GET /api/status").io;
+    s.io.rules = [{ di: 2, do: 1, mode: '<img src=x onerror="window.__xss=1">' }];
+    await openStatus(s);
+    await page.route("**/api/do", (r) => r.fulfill({ status: 400, json: { error: '<img src=x onerror="window.__xss=2">' } }));
+    await page.click('#st-io button[data-do="4"]');
+    await (await dialog("Turn on DO 4?")).click();
+    await page.locator("#st-io .bad").getByText('DO 4 did not change (400): <img src=x onerror="window.__xss=2">').waitFor();
+    assert.equal(await page.locator("#hname").textContent(), '<b>x</b>&amp;"');
+    assert.equal(await page.locator("#st-mb b, #st-io img, #hname b").count(), 0);
+    assert.equal(await page.evaluate(() => window.__xss), undefined);
+    assert.equal(await page.isDisabled('#st-io button[data-do="4"]'), false, "the next poll draws the button again");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("a (?) button of the Status tab that the user clicked keeps the focus and its explainer at the next polls (#190, #334)", async () => {
+    await open();
+    const sel = '#st-mb button.qi[data-x="wref"]';
+    await page.locator(sel).waitFor();
+    const n0 = mock.requests.filter((r) => r.path === "/api/status").length;
+    await page.click(sel);
+    await page.locator(XPL).waitFor();
+    await waitPolls(n0 + 3);   // the polls are one at a time: the third one starts after the second draw
+    assert.deepEqual(await page.evaluate(() => [document.activeElement.dataset.x, document.activeElement.getAttribute("aria-expanded"),
+        !document.getElementById("xpl").classList.contains("hidden")]), ["wref", "true", true]);
+});
+
 describe("web UI", { concurrency: JOBS }, () => {
     before(async () => {
         browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});

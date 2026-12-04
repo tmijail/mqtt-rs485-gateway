@@ -1,0 +1,134 @@
+{
+ "odd": {
+  "header h1": [
+   "span#hprod.hidden(\"Gateway RS485 → MQTT Sparkplug B \" span#node.mut(\"Plant1 / GW01\"))",
+   "span#hname(\"<b>x</b>&amp;\\\"\")"
+  ],
+  "#hsub": [
+   "\"Gateway RS485 → MQTT Sparkplug B · Plant1 / GW01\""
+  ],
+  "#st-dev": [
+   "div(div.mut(\"Firmware\") \"0.9.0-test\")",
+   "div(div.mut(\"Reset reason\") \"power-on\")",
+   "div(div.mut(\"Uptime\") \"3725 s\")",
+   "div(div.mut(\"Mode\") \"normal\")",
+   "div(div.mut(\"Configuration\") \"littlefs\")",
+   "div(div.mut(\"Free internal heap\") \"61234 B (min. 40211)\")",
+   "div(div.mut(\"Largest free internal block\") \"31744 B\")",
+   "div(div.mut(\"Free PSRAM\") \"7340032 B\")",
+   "div(div.mut(\"Chip temperature\") \"not available\")"
+  ],
+  "#st-net": [
+   "p(\"Network \" span.ok(\"up\") \" · MQTT \" span.ok(\"connected\") \" · syslog 10.0.0.5:514 <b>x</b>&amp;\\\"\")",
+   "table(tbody(tr(th(\"Interface\") th(\"State\") th(\"IPv4\") th(\"IPv6\")) tr(td(\"ethernet (active)\") td(\"up\") td(\"192.168.1.50\") td(\"fe80::1\" br \"2001:db8::50\")) tr(td(\"wifi\") td(\"not configured\") td td)))"
+  ],
+  "#st-mb": [
+   "table(tbody(tr(th(\"Device\") th(\"Unit\") th(\"State\") th(\"Cycles / failed\") th(\"OK / timeout / CRC / frame / exception\") th(\"Values\")) tr(td(\"<b>x</b>&amp;\\\"\") td(\"1\") td(span.bad(\"offline\") br span.wr(span.warn(\"3 writes refused\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Writes refused][data-k=wr-0][data-t=Writes refused][data-x=wref][type=button](\"?\"))) td(\"3600 / 2\") td(\"14398 / 2 / 0 / 0 / 0\") td(\"<b>x</b>&amp;\\\"=<b>x</b>&amp;\\\", n=—\")) tr(td(\"Pump1\") td(\"2\") td(span.mut(\"disabled\")) td(\"—\") td(\"—\") td.mut(\"not polled\")) tr(td(\"Third\") td(\"3\") td(span.ok(\"online\")) td(\"3600 / 2\") td(\"14398 / 2 / 0 / 0 / 0\") td(\"<b>x</b>&amp;\\\"=<b>x</b>&amp;\\\", n=—\"))))"
+  ],
+  "#st-io": [
+   "div.cols(div(h3(\"Digital inputs\") table(tbody(tr(th(\"DI\") th(\"State\") th(\"Counter\") th(\"Run hours\")) tr(td.ch(\"DI 1\") td.ok(\"on\") td.num(\"12\") td.num(\"1.0 h\")) tr(td.ch(\"DI 2\") td.mut(\"off\") td.num(\"0\") td.mut(\"—\")) tr(td.ch(\"DI 3\") td.ok(\"on\") td.num(\"4 021 \" span.mut(\"fast\")) td.mut(\"—\")) tr(td.ch(\"DI 4\") td.mut(\"off\") td.num(\"0\") td.mut(\"—\")) tr(td.ch(\"DI 5\") td.mut(\"off\") td.num(\"0\") td.mut(\"—\")) tr(td.ch(\"DI 6\") td.mut(\"off\") td.num(\"0\") td.mut(\"—\")) tr(td.ch(\"DI 7\") td.mut(\"off\") td.num(\"0\") td.mut(\"—\")) tr(td.ch(\"DI 8\") td.mut(\"off\") td.num(\"0\") td.mut(\"—\"))))) div(h3(\"Digital outputs\") table(tbody(tr(th(\"DO\") th(\"State\") th(\"Control\") th(\"Run hours\")) tr(td.ch(\"DO 1\") td.bad(\"unknown\") td.ctl(span.mut(\"Local rule: DI 2, <b>x</b>&amp;\\\"\")) td.mut(\"—\")) tr(td.ch(\"DO 2\") td.bad(\"unknown\") td.ctl(span.mut(\"—\")) td.num(\"0.0 h\")) tr(td.ch(\"DO 3\") td.bad(\"unknown\") td.ctl(span.mut(\"—\")) td.mut(\"—\")) tr(td.ch(\"DO 4\") td.bad(\"unknown\") td.ctl(span.mut(\"—\")) td.mut(\"—\")) tr(td.ch(\"DO 5\") td.bad(\"unknown\") td.ctl(span.mut(\"—\")) td.mut(\"—\")) tr(td.ch(\"DO 6\") td.bad(\"unknown\") td.ctl(span.mut(\"—\")) td.mut(\"—\")) tr(td.ch(\"DO 7\") td.bad(\"unknown\") td.ctl(span.mut(\"—\")) td.mut(\"—\")) tr(td.ch(\"DO 8\") td.bad(\"unknown\") td.ctl(span.mut(\"—\")) td.mut(\"—\")))) p.bad[style=margin: 8px 0px 0px;](\"The expander of the DOs does not answer (retrying, 4 attempts): the DOs are unknown.\")))"
+  ],
+  "#st-io2": [
+   "\"Safe state (failsafe): \"",
+   "span.bad(\"applied (no Sparkplug session)\")",
+   "br",
+   "\"Buzzer: \"",
+   "span.bad(\"no MQTT session\")",
+   "\" (alarms: none)\"",
+   "br",
+   "\"Time: 2025-11-30T16:00:00.000Z · set from the browser (not synchronized) · RTC <b>x</b>&amp;\\\" · \"",
+   "span.bad(\"the RTC lost the time: examine its battery\")"
+  ],
+  "banner": [
+   false,
+   "The RTC lost the time while the power was off. Examine the RTC battery: use a rechargeable 3 V cell (for example ML1220). Do not use a CR1220."
+  ],
+  "title": "<b>x</b>&amp;\""
+ },
+ "normal": {
+  "header h1": [
+   "span#hprod.hidden(\"Gateway RS485 → MQTT Sparkplug B \" span#node.mut(\"Plant1 / GW01\"))",
+   "span#hname(\"Line 3 gateway \" span.mut[style=font-weight: 400;](\"· Hall B, panel 4\"))"
+  ],
+  "#hsub": [
+   "\"Gateway RS485 → MQTT Sparkplug B · Plant1 / GW01\""
+  ],
+  "#st-dev": [
+   "div(div.mut(\"Firmware\") \"0.9.0-test\")",
+   "div(div.mut(\"Reset reason\") \"power-on\")",
+   "div(div.mut(\"Uptime\") \"3725 s\")",
+   "div(div.mut(\"Mode\") \"normal\")",
+   "div(div.mut(\"Configuration\") \"littlefs\")",
+   "div(div.mut(\"Free internal heap\") \"61234 B (min. 40211)\")",
+   "div(div.mut(\"Largest free internal block\") \"31744 B\")",
+   "div(div.mut(\"Free PSRAM\") \"7340032 B\")",
+   "div(div.mut(\"Chip temperature\") \"41.5 °C\")"
+  ],
+  "#st-net": [
+   "p(\"Network \" span.ok(\"up\") \" · MQTT \" span.ok(\"connected\"))",
+   "table(tbody(tr(th(\"Interface\") th(\"State\") th(\"IPv4\") th(\"IPv6\")) tr(td(\"ethernet (active)\") td(\"up\") td(\"192.168.1.50\") td(\"fe80::1\")) tr(td(\"wifi\") td(\"no link\") td td)))"
+  ],
+  "#st-mb": [
+   "table(tbody(tr(th(\"Device\") th(\"Unit\") th(\"State\") th(\"Cycles / failed\") th(\"OK / timeout / CRC / frame / exception\") th(\"Values\")) tr(td(\"Meter1\") td(\"1\") td(span.ok(\"online\") br span.wr(span.warn(\"1 write refused\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Writes refused][data-k=wr-0][data-t=Writes refused][data-x=wref][type=button](\"?\"))) td(\"3600 / 2\") td(\"14398 / 2 / 0 / 0 / 0\") td(\"Voltage=229.8, Setpoint=42.5, Status=3, Serial=—\")) tr(td(\"Pump1\") td(\"2\") td(span.mut(\"disabled\")) td(\"—\") td(\"—\") td.mut(\"not polled\"))))"
+  ],
+  "#st-io": [
+   "div.cols(div(h3(\"Digital inputs\") table(tbody(tr(th(\"DI\") th(\"State\") th(\"Counter\") th(\"Run hours\")) tr(td.ch(\"DI 1\") td.ok(\"on\") td.num(\"12\") td.num(\"1.0 h\")) tr(td.ch(\"DI 2\") td.mut(\"off\") td.num(\"0\") td.mut(\"—\")) tr(td.ch(\"DI 3\") td.ok(\"on\") td.num(\"4 021 \" span.mut(\"fast\")) td.mut(\"—\")) tr(td.ch(\"DI 4\") td.mut(\"off\") td.num(\"0\") td.mut(\"—\")) tr(td.ch(\"DI 5\") td.mut(\"off\") td.num(\"0\") td.mut(\"—\")) tr(td.ch(\"DI 6\") td.mut(\"off\") td.num(\"0\") td.mut(\"—\")) tr(td.ch(\"DI 7\") td.mut(\"off\") td.num(\"0\") td.mut(\"—\")) tr(td.ch(\"DI 8\") td.mut(\"off\") td.num(\"0\") td.mut(\"—\"))))) div(h3(\"Digital outputs\") table(tbody(tr(th(\"DO\") th(\"State\") th(\"Control\") th(\"Run hours\")) tr(td.ch(\"DO 1\") td.mut(\"off\") td.ctl(span.mut(\"Local rule: DI 2, invert\")) td.mut(\"—\")) tr(td.ch(\"DO 2\") td.ok(\"on\") td.ctl(button[data-do=2][data-on=0][data-pulse=0](\"Turn off\")) td.num(\"0.0 h\")) tr(td.ch(\"DO 3\") td.mut(\"off\") td.ctl(button[data-do=3][data-on=1][data-pulse=500](\"Pulse 500 ms\")) td.mut(\"—\")) tr(td.ch(\"DO 4\") td.mut(\"off\") td.ctl(button[data-do=4][data-on=1][data-pulse=0](\"Turn on\")) td.mut(\"—\")) tr(td.ch(\"DO 5\") td.mut(\"off\") td.ctl(button[data-do=5][data-on=1][data-pulse=0](\"Turn on\")) td.mut(\"—\")) tr(td.ch(\"DO 6\") td.mut(\"off\") td.ctl(button[data-do=6][data-on=1][data-pulse=0](\"Turn on\")) td.mut(\"—\")) tr(td.ch(\"DO 7\") td.mut(\"off\") td.ctl(button[data-do=7][data-on=1][data-pulse=0](\"Turn on\")) td.mut(\"—\")) tr(td.ch(\"DO 8\") td.mut(\"off\") td.ctl(button[data-do=8][data-on=1][data-pulse=0](\"Turn on\")) td.mut(\"—\"))))))"
+  ],
+  "#st-io2": [
+   "\"Safe state (failsafe): no\"",
+   "br",
+   "\"Buzzer: silent (alarms: no MQTT session, configuration rejected)\"",
+   "br",
+   "\"Time: 2025-11-30T16:00:00.000Z · \"",
+   "span.ok(\"synchronized by SNTP\")",
+   "\" · RTC ok\""
+  ],
+  "banner": [
+   true,
+   ""
+  ],
+  "title": "Line 3 gateway · Hall B, panel 4"
+ },
+ "fault": {
+  "header h1": [
+   "span#hprod(\"Gateway RS485 → MQTT Sparkplug B \" span#node.mut(\"Plant1 / GW01\"))",
+   "span#hname.hidden"
+  ],
+  "#hsub": [],
+  "#st-dev": [
+   "div(div.mut(\"Firmware\") \"0.9.0-test\")",
+   "div(div.mut(\"Reset reason\") \"power-on\")",
+   "div(div.mut(\"Uptime\") \"3725 s\")",
+   "div(div.mut(\"Mode\") \"fault\")",
+   "div(div.mut(\"Configuration\") \"littlefs\")",
+   "div(div.mut(\"Free internal heap\") \"61234 B (min. 40211)\")",
+   "div(div.mut(\"Largest free internal block\") \"31744 B\")",
+   "div(div.mut(\"Free PSRAM\") \"7340032 B\")",
+   "div(div.mut(\"Chip temperature\") \"41.5 °C\")"
+  ],
+  "#st-net": [
+   "p(\"Network \" span.bad(\"no IP\") \" · MQTT \" span.bad(\"waiting for a valid clock\"))",
+   "table(tbody(tr(th(\"Interface\") th(\"State\") th(\"IPv4\") th(\"IPv6\")) tr(td(\"ethernet (active)\") td(\"up\") td(\"192.168.1.50\") td(\"fe80::1\")) tr(td(\"wifi\") td(\"no link\") td td)))"
+  ],
+  "#st-mb": [
+   "\"no devices\""
+  ],
+  "#st-io": [
+   "div.cols(div(h3(\"Digital inputs\") table(tbody(tr(th(\"DI\") th(\"State\") th(\"Counter\") th(\"Run hours\")) tr(td.ch(\"DI 1\") td.ok(\"on\") td.num(\"1 234 567\") td.num(\"1.0 h\")) tr(td.ch(\"DI 2\") td.mut(\"off\") td.num(\"0\") td.mut(\"—\")) tr(td.ch(\"DI 3\") td.ok(\"on\") td.num(\"0 \" span.mut(\"fast\")) td.mut(\"—\")) tr(td.ch(\"DI 4\") td.mut(\"off\") td.num(\"0\") td.mut(\"—\")) tr(td.ch(\"DI 5\") td.mut(\"off\") td.num(\"0\") td.mut(\"—\")) tr(td.ch(\"DI 6\") td.mut(\"off\") td.num(\"0\") td.mut(\"—\")) tr(td.ch(\"DI 7\") td.mut(\"off\") td.num(\"0\") td.mut(\"—\")) tr(td.ch(\"DI 8\") td.mut(\"off\") td.num(\"0\") td.mut(\"—\"))))) div(h3(\"Digital outputs\") table(tbody(tr(th(\"DO\") th(\"State\") th(\"Control\") th(\"Run hours\")) tr(td.ch(\"DO 1\") td.mut(\"off\") td.ctl(span.mut(\"Local rule: DI 2, invert\")) td.mut(\"—\")) tr(td.ch(\"DO 2\") td.ok(\"on\") td.ctl(span.mut(\"—\")) td.num(\"0.0 h\")) tr(td.ch(\"DO 3\") td.mut(\"off\") td.ctl(span.mut(\"—\")) td.mut(\"—\")) tr(td.ch(\"DO 4\") td.mut(\"off\") td.ctl(span.mut(\"—\")) td.mut(\"—\")) tr(td.ch(\"DO 5\") td.mut(\"off\") td.ctl(span.mut(\"—\")) td.mut(\"—\")) tr(td.ch(\"DO 6\") td.mut(\"off\") td.ctl(span.mut(\"—\")) td.mut(\"—\")) tr(td.ch(\"DO 7\") td.mut(\"off\") td.ctl(span.mut(\"—\")) td.mut(\"—\")) tr(td.ch(\"DO 8\") td.mut(\"off\") td.ctl(span.mut(\"—\")) td.mut(\"—\"))))))"
+  ],
+  "#st-io2": [
+   "\"Safe state (failsafe): no\"",
+   "br",
+   "\"Buzzer: silent (alarms: no MQTT session, configuration rejected)\"",
+   "br",
+   "\"Time: 2025-11-30T16:00:00.000Z · \"",
+   "span.bad(\"no valid time: no MQTT session until the time is valid\")",
+   "\" · RTC ok\""
+  ],
+  "banner": [
+   false,
+   "Hardware fault: no PSRAM. The gateway does not start: no polling and no MQTT. Only the network, this page and the console operate."
+  ],
+  "title": "Gateway RS485 - Sparkplug B"
+ }
+}
