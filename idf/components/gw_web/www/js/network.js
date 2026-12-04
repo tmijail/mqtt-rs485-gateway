@@ -1,15 +1,12 @@
-// Issue #311: the TLS files, the confirmation before the web interface goes off and LISTS of the
-// list handler. The cards Time and Remote syslog (#312), the cards with fields only (#328) and
-// the lists and groups (#329) are components.
+// Issue #311: the TLS files and the confirmation before the web interface goes off. The cards
+// Time and Remote syslog (#312), the cards with fields only (#328) and the lists and groups
+// (#329) are components.
 import { $, api, cfg, WEBOFF } from "./core.js";
 import { esc, field, get } from "./fields.js";
 import { qi } from "./help.js";
 import { ask } from "./dialog.js";
 import { base191 } from "./save.js";
 
-/* #216 #221: the lists of the document (lists.jsx, #329): + and x go to the list handler of
-   actions.js; def: the default of the parser, the first item when + makes the list */
-export const LISTS={ntp:{p:"ntp.servers",max:3,def:"pool.ntp.org"},mbc:{p:"modbus_tcp.allowed_clients",max:8},bk:{p:"mqtt.backup_brokers",max:3}};
 /* #221: the TLS keys of mqtt; the files come from GET /api/files (FILES; null: not known) */
 export let FILES=null,FINFO=null;
 export async function loadFiles(){const r=await api("GET","/api/files");FINFO=r.status===200&&r.json?r.json:null;FILES=FINFO?FINFO.files:null}

@@ -68,7 +68,8 @@ export const xpl = signal(null);
 /* the reference of the rules of input(): the document of the last draw of the form. A copy of a
    top-level key is made at the first input in it after the draw, before the input changes it */
 const refs = new Map();
-function ref(path) {
+/** The value of @p path in the document of the last draw of the form (the reference of input()). */
+export function refOf(path) {
     const top = path.split(".")[0];
     if (!refs.has(top)) refs.set(top, structuredClone(cfg[top]));
     return get({ [top]: refs.get(top) }, path);
@@ -104,7 +105,7 @@ function drop(path) {
         if (!o || typeof o !== "object") break;
         const v = o[ks[n - 1]];
         const empty = n === ks.length || (v && typeof v === "object" && (Array.isArray(v) ? v.every((x) => x === undefined) : !Object.keys(v).length));
-        if (!empty || (n < ks.length && ref(ks.slice(0, n).join(".")) !== undefined)) break;
+        if (!empty || (n < ks.length && refOf(ks.slice(0, n).join(".")) !== undefined)) break;
         delete o[ks[n - 1]];
     }
     refresh(path, true);
@@ -116,14 +117,15 @@ function put(path, v) { set(cfg, path, v); refresh(path, typeof v === "object");
  * "keep" gives the value of that document again (also no key).
  */
 export function input(path, kind, raw, def) {
-    const r = ref(path), [op, v] = rule(kind, raw, r, def);
+    const r = refOf(path), [op, v] = rule(kind, raw, r, def);
     if (op === "put") put(path, v);
     else if (op === "drop" || r === undefined) drop(path);
     else put(path, structuredClone(r));
 }
 
-/** A component writes the value @p v into the key @p path (undefined: no key, as drop()). */
-export function write(path, v) { if (v === undefined) drop(path); else put(path, v); }
+/** A component writes the value @p v into the key @p path (undefined: no key, as drop()). The
+ *  reference of the key is taken first, as at an input. */
+export function write(path, v) { refOf(path); if (v === undefined) drop(path); else put(path, v); }
 
 /** True for an element in a part of the page that a component draws (its mount has data-c). */
 export const owned = (el) => !!(el && el.closest && el.closest("[data-c]"));

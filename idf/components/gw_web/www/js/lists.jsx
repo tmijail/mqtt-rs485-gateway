@@ -2,24 +2,28 @@
 // (ntp.servers, #312) and the allowed clients of Modbus TCP (one list of strings), the backup
 // brokers of MQTT, the device prefix of Sparkplug (#172) and store & forward (#221).
 // + and x of the three lists go to the list handler of actions.js (data-ladd, data-ldel and
-// LISTS of network.js): readForms(), the change, renderForms(). The device prefix and store &
-// forward write their key at each change.
+// LISTS below): readForms(), the change, renderForms(). The device prefix and store & forward
+// write their key at each change.
 import { Fragment } from "preact";
 import { signal } from "@preact/signals";
-import { $, cfg, pfx, setPfx } from "./core.js";
-import { get, keyOf, notesOf, textOf, write } from "./store.js";
+import { $, cfg } from "./core.js";
+import { get, keyOf, notesOf, refOf, textOf, write } from "./store.js";
 import { Control, mount, Notes, noteAttrs, Qi } from "./ui.jsx";
 import { ccBool } from "./cards.js";
 import { grp } from "./status.js";
 
+/** #201 #216 #221: the lists of the document (p: the key, max: the limit, def: the default of the
+ *  parser, the first item when + makes the list); actions.js and the components read them. */
+export const LISTS = { ntp: { p: "ntp.servers", max: 3, def: "pool.ntp.org" }, mbc: { p: "modbus_tcp.allowed_clients", max: 8 }, bk: { p: "mqtt.backup_brokers", max: 3 } };
+
 /**
  * #201 #216 #221: a list of strings of the document: a row for each item, x removes it, + adds an
  * empty row (an empty row is an error at its field, #191; a duplicate item stays, #310). With
- * @p def (the card Time), one empty row without the key shows the default of the parser, and the
- * last row stays: its x is disabled. @p hint shows only at @p max with @p full, else always.
+ * the default of LISTS (the card Time), one empty row without the key shows the default, and the
+ * last row stays: its x is disabled. @p hint shows only at the limit with @p atMax, else always.
  */
-function StrList({ k, path, label, help, cls, item, rm, add, max, ml, ph, def, hint, full }) {
-    const a = keyOf(path).value, ns = notesOf(path).value, items = Array.isArray(a) ? a : undefined;
+function StrList({ k, label, help, cls, item, rm, add, ml, ph, hint, atMax }) {
+    const { p: path, max, def } = LISTS[k], a = keyOf(path).value, ns = notesOf(path).value, items = Array.isArray(a) ? a : undefined;
     const rows = items ?? (def === undefined ? [] : [""]);
     return <>
         <div data-perr={path} tabIndex={-1} {...noteAttrs(ns, cls)}>
@@ -37,16 +41,16 @@ function StrList({ k, path, label, help, cls, item, rm, add, max, ml, ph, def, h
             </div>
             <div class="row ladd">
                 <button type="button" disabled={rows.length >= max} data-ladd={k}>{add}</button>
-                {(!full || rows.length >= max) && <span class="hint">{hint}</span>}
+                {(!atMax || rows.length >= max) && <span class="hint">{hint}</span>}
             </div>
         </div>
         <Notes ns={ns} />
     </>;
 }
-const Time = () => <StrList k="ntp" path="ntp.servers" label="SNTP servers" help="ntp" cls="fld" item="SNTP server"
-    rm="the server" add="+ server" max={3} ml={127} def="pool.ntp.org" hint="3 servers at most." full />;
-const Clients = () => <StrList k="mbc" path="modbus_tcp.allowed_clients" label="Allowed clients" help="mbc" cls="fld lfld"
-    item="Allowed client" rm="the client" add="+ client" max={8} ml={18} ph="a.b.c.d or a.b.c.d/n" hint="Up to 8. Empty = any client." />;
+const Time = () => <StrList k="ntp" label="SNTP servers" help="ntp" cls="fld" item="SNTP server"
+    rm="the server" add="+ server" ml={127} hint="3 servers at most." atMax />;
+const Clients = () => <StrList k="mbc" label="Allowed clients" help="mbc" cls="fld lfld"
+    item="Allowed client" rm="the client" add="+ client" ml={18} ph="a.b.c.d or a.b.c.d/n" hint="Up to 8. Empty = any client." />;
 
 /* #216 #250: the backup brokers. The row of the primary broker shows Broker and Port of the card,
    and the port of the primary is the placeholder of each backup port (a backup without a port
@@ -54,7 +58,7 @@ const Clients = () => <StrList k="mbc" path="modbus_tcp.allowed_clients" label="
    I221MqttTlsPhone); the table cell of the desktop is too narrow for that text. mqtt.tls.enabled
    is a control of the old code: bkLive() gives its state at each input */
 const BKPH = matchMedia("(max-width:600px)");
-const phone = signal(false), tls = signal(false);
+const phone = signal(BKPH.matches), tls = signal(false);
 export function bkLive() { tls.value = ccBool("mqtt.tls.enabled", false); }
 function Brokers() {
     const a = keyOf("mqtt.backup_brokers").value, bk = Array.isArray(a) ? a : [];
@@ -76,49 +80,47 @@ function Brokers() {
             })}
         </tbody></table></div>
         <div class="row" style="margin-top:8px">
-            <button type="button" data-ladd="bk" disabled={bk.length >= 3}>+ broker</button><span class="hint">Up to 3 backup brokers.</span>
+            <button type="button" data-ladd="bk" disabled={bk.length >= LISTS.bk.max}>+ broker</button><span class="hint">Up to 3 backup brokers.</span>
         </div>
     </>;
 }
 
-/* #172: sparkplug.device_prefix as a list of levels (pfx of core.js while the form is open). An
-   empty level stays in the form while the user edits it; the document gets only the levels with
-   text. A field keeps its typed text until the levels draw again (+ level, x, renderForms()) */
-const levels = signal({ n: 0, l: [] });
-const PFX = "sparkplug.device_prefix";
+/* #172: sparkplug.device_prefix as a list of levels while the form is open (null: take them from
+   the document at the next draw). An empty level stays in the form while the user edits it; the
+   document gets only the levels with text. A field keeps its typed text until the levels draw
+   again (+ level, x, renderForms()): only then the counter gen changes */
+const PFX = "sparkplug.device_prefix", gen = signal(0);
+let lv = null;
+/** The levels come from the document again at the next draw (a new view of the form). */
+export function resetPrefix() { lv = null; }
+function storeLevels(l) {
+    lv = l;
+    write(PFX, l.filter((x) => x !== "").join(":") || undefined);
+}
 function setLevels(l, focus) {
-    setPfx(l);
-    const v = l.filter((x) => x !== "").join(":");
-    write(PFX, v === "" ? undefined : v);
-    levels.value = { n: levels.value.n + 1, l: l.slice() };
-    if (focus) { const i = document.querySelectorAll("[data-lvl]"); if (i.length) i[i.length - 1].focus(); }
+    storeLevels(l);
+    gen.value++;
+    if (focus) { const i = $("#f-pfxm").querySelectorAll("[data-lvl]"); if (i.length) i[i.length - 1].focus(); }
 }
 function Prefix() {
-    const { n, l } = levels.value;
-    return <Fragment key={n}>
-        {l.map((x, i) => (
+    return <Fragment key={gen.value}>
+        {lv.map((x, i) => (
             <span class="row" style="gap:2px">
                 {i > 0 && <span class="mut">:</span>}
                 <input data-lvl={i} value={x} maxLength={96} size={12} placeholder={`level ${i + 1}`} aria-label={`Level ${i + 1}`}
-                    onInput={(ev) => {
-                        const c = pfx.slice();
-                        c[i] = ev.target.value.trim().replace(/:/g, "");
-                        setPfx(c);
-                        const v = c.filter((y) => y !== "").join(":");
-                        write(PFX, v === "" ? undefined : v);
-                    }} />
-                <button data-del-lvl={i} title="Remove this level" onClick={() => setLevels(pfx.filter((_, j) => j !== i))}>x</button>
+                    onInput={(ev) => storeLevels(lv.map((y, j) => (j === i ? ev.target.value.trim().replace(/:/g, "") : y)))} />
+                <button data-del-lvl={i} title="Remove this level" onClick={() => setLevels(lv.filter((_, j) => j !== i))}>x</button>
             </span>
         ))}
-        <button data-add-lvl="1" onClick={() => setLevels([...pfx, ""], true)}>+ level</button>
+        <button data-add-lvl="1" onClick={() => setLevels([...lv, ""], true)}>+ level</button>
     </Fragment>;
 }
 
 /* #221: sparkplug.store_forward is true, false or {enabled, sd: {enabled, max_kb}} (gw_config.c
    parse_store_forward). Decision of the product owner: the UI writes true or false when the spill
    keys have their defaults, and an object in the other cases. The form changes the key only when
-   a control differs from the document of the last draw of the form, so the form alone gives no
-   change. Without store & forward the two spill controls are disabled; the GPIO45 caution shows
+   a control differs from the document of the last draw of the form (refOf() of store.js), so the
+   form alone gives no change. Without store & forward the two spill controls are disabled; the GPIO45 caution shows
    while the spill is on; the size in MB is below the field */
 const SFP = "sparkplug.store_forward", SFKB = 131072;
 function sfEff(v) {
@@ -127,20 +129,16 @@ function sfEff(v) {
     return { en: v.enabled === undefined ? true : !!v.enabled, sd: !!sd.enabled, kb: String(sd.max_kb === undefined ? SFKB : sd.max_kb) };
 }
 const sf = signal(sfEff(undefined));
-let sfBase = null, sfDoc;
+const kbOf = (t) => (t.trim() === "" ? SFKB : Number(t));
 function sfSet(s) {
     sf.value = s;
-    const t = s.kb.trim(), b = sfBase;
-    if (s.en === b.en && s.sd === b.sd && (t === b.kb || (t === "" && b.kb === String(SFKB)))) {
-        write(SFP, sfDoc === undefined ? undefined : structuredClone(sfDoc));
-        return;
-    }
-    const kb = t === "" ? SFKB : Number(t);
-    write(SFP, !s.sd && kb === SFKB ? s.en : { enabled: s.en, sd: { enabled: s.sd, max_kb: kb } });
+    const r = refOf(SFP), b = sfEff(r), kb = kbOf(s.kb);
+    if (s.en === b.en && s.sd === b.sd && (s.kb.trim() === b.kb || (s.kb.trim() === "" && b.kb === String(SFKB)))) write(SFP, structuredClone(r));
+    else write(SFP, !s.sd && kb === SFKB ? s.en : { enabled: s.en, sd: { enabled: s.sd, max_kb: kb } });
 }
 function Sf() {
     const s = sf.value, ne = notesOf(`${SFP}.enabled`).value, nsd = notesOf(`${SFP}.sd.enabled`).value, nkb = notesOf(`${SFP}.sd.max_kb`).value;
-    const t = s.kb.trim(), n = t === "" ? SFKB : Number(t);
+    const n = kbOf(s.kb);
     return <>
         <div class="fld"><span class="lbl"><label for="sf-en">Keep the changes without a session</label></span>
             <input type="checkbox" id="sf-en" data-perr="sparkplug.store_forward.enabled" checked={s.en} {...noteAttrs(ne)}
@@ -164,12 +162,8 @@ function Sf() {
 /** renderForms() (form.js): draw the lists and groups again from the document. */
 export function renderLists() {
     bkLive();
-    phone.value = BKPH.matches;
-    if (pfx === null) { const p = get(cfg, PFX); setPfx(typeof p === "string" && p !== "" ? p.split(":") : []); }
-    levels.value = { n: levels.value.n + 1, l: pfx.slice() };
-    sfDoc = structuredClone(get(cfg, SFP));
-    sfBase = sfEff(sfDoc);
-    sf.value = sfBase;
+    if (lv === null) { const p = get(cfg, PFX); lv = typeof p === "string" && p !== "" ? p.split(":") : []; }
+    sf.value = sfEff(get(cfg, SFP));
     mount($("#f-ntp"), <Time />);
     mount($("#f-mbc"), <Clients />);
     mount($("#f-bkm"), <Brokers />);

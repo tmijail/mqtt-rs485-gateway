@@ -1,5 +1,5 @@
 // Issue #311: the actions of the Configuration tab: the tabs, the bar, Export and Import, the
-// device prefix levels, + device, + type, the tag operations, the device type of a device
+// list handler (+ and x of the lists of lists.jsx), + device, + type, the tag operations, the device type of a device
 // (#213), the parameters (#276) and the listeners of the cards (#201 #208 #216 #221).
 import { $, cfg, msg, setCfg, setTab } from "./core.js";
 import { esc, get, set } from "./fields.js";
@@ -7,8 +7,8 @@ import { ask } from "./dialog.js";
 import { ccApply, dtApply, plur, typeOpen, typeSave } from "./cards.js";
 import { updTopics } from "./umh.js";
 import { dtNameErr, dtNames, parText, PMAX } from "./types.js";
-import { LISTS, tlsInfo } from "./network.js";
-import { bkLive } from "./lists.jsx";
+import { tlsInfo } from "./network.js";
+import { bkLive, LISTS } from "./lists.jsx";
 import { readForms, renderForms, show, unset } from "./form.js";
 import { discard290, imp290, save290, upd191 } from "./save.js";
 

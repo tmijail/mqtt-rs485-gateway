@@ -125,7 +125,7 @@ function keyControl(path, v) {
 }
 /** The values that the controls @p sels show, in one call to the page: null for a selector without
  *  a control; checked for a checkbox, the value of an input or a select, and the levels with ":"
- *  for the group of sparkplug.device_prefix (renderPrefix). */
+ *  for the group of sparkplug.device_prefix (lists.jsx). */
 const shownAll = (sels) => page.evaluate((ss) => ss.map((sel) => {
     const e = document.querySelector(sel);
     return !e ? null : e.type === "checkbox" ? e.checked
@@ -1809,6 +1809,17 @@ const fieldDom = (sels, whole = false) => page.evaluate(([ss, all]) => {
         .filter((f) => !f.parentElement.closest(".fld") && !f.querySelector('[data-p="ota.ca_file"]')).map(ser)]));
 }, [sels, whole]);
 
+/** Compare @p got with the part @p name of the fixture @p file, for the selectors @p sels. With
+ *  GW_WEBUI_WRITE_FIELD_DOM=1 it first writes that part (the tests of one fixture run at the same
+ *  time: each one reads the file again before it writes). */
+async function sameDom(file, name, got, sels) {
+    if (process.env.GW_WEBUI_WRITE_FIELD_DOM) {
+        const all = JSON.parse(readFileSync(file, "utf8"));
+        (await import("node:fs")).writeFileSync(file, `${JSON.stringify({ ...all, [name]: got }, null, 1)}\n`);
+    }
+    const want = JSON.parse(readFileSync(file, "utf8"))[name];
+    for (const sel of sels) assert.deepEqual(got[sel], want[sel], sel);
+}
 /* GW_WEBUI_WRITE_FIELD_DOM=1 writes the part of @p name of the fixture (the two tests below run at
  * the same time: each one reads the file again before it writes) */
 for (const [name, doc] of [["full", () => undefined], ["defaults", () => JSON.stringify(fieldDefaults())]]) {
@@ -1818,12 +1829,7 @@ for (const [name, doc] of [["full", () => undefined], ["defaults", () => JSON.st
         const got = await fieldDom(FIELD_CARDS);
         got["#w-nets"] = await page.evaluate(() => { const n = document.getElementById("w-nets"); return [n.className, n.getAttribute("role"), n.getAttribute("aria-label"), n.childElementCount]; });
         await noChanges();
-        if (process.env.GW_WEBUI_WRITE_FIELD_DOM) {
-            const all = JSON.parse(readFileSync(FIELD_DOM, "utf8"));
-            (await import("node:fs")).writeFileSync(FIELD_DOM, `${JSON.stringify({ ...all, [name]: got }, null, 1)}\n`);
-        }
-        const want = JSON.parse(readFileSync(FIELD_DOM, "utf8"))[name];
-        for (const sel of [...FIELD_CARDS, "#w-nets"]) assert.deepEqual(got[sel], want[sel], sel);
+        await sameDom(FIELD_DOM, name, got, [...FIELD_CARDS, "#w-nets"]);
     });
 }
 
@@ -2250,29 +2256,27 @@ test("+ client keeps the typed values of the cards with fields only (#328)", asy
 const LIST_CARDS = ["#f-ntp", "#f-mbc", "#f-bk", "#f-pfx", "#f-sf"];
 const LIST_DOM = join(ROOT, "idf/test/web/fixtures/list-cards.json");
 /** The documents of the DOM test: the full configuration with changes of the lists. */
+/** The full configuration of the tests, changed by @p change, as a JSON text. */
+function fullWith(change) {
+    const d = JSON.parse(readFileSync(FULL_CONFIG, "utf8"));
+    change(d);
+    return JSON.stringify(d);
+}
 const LIST_DOCS = {
     full: () => undefined,
-    none: () => {
-        const d = JSON.parse(readFileSync(FULL_CONFIG, "utf8"));
+    none: () => fullWith((d) => {
         delete d.ntp; delete d.modbus_tcp.allowed_clients; delete d.mqtt.backup_brokers;
         delete d.sparkplug.device_prefix; delete d.sparkplug.store_forward;
-        return JSON.stringify(d);
-    },
-    max: () => {
-        const d = JSON.parse(readFileSync(FULL_CONFIG, "utf8"));
+    }),
+    max: () => fullWith((d) => {
         d.ntp = { servers: ["a", "b", "a"] };
         d.modbus_tcp.allowed_clients = ["10.0.0.1", "10.0.0.2", "10.0.0.3", "10.0.0.4", "10.0.0.5", "10.0.0.6", "10.0.0.7", "10.0.0.7"];
         d.mqtt.backup_brokers = [{ host: "b1" }, { host: "b2", port: 1884 }, { host: "b3", port: 1885 }];
         d.mqtt.tls.enabled = false;
         d.sparkplug.device_prefix = "a:b<c>:d";
         d.sparkplug.store_forward = { enabled: false, sd: { enabled: true, max_kb: 1024 } };
-        return JSON.stringify(d);
-    },
-    sf: () => {
-        const d = JSON.parse(readFileSync(FULL_CONFIG, "utf8"));
-        d.sparkplug.store_forward = { enabled: true, sd: { enabled: false, max_kb: 2048 } };
-        return JSON.stringify(d);
-    },
+    }),
+    sf: () => fullWith((d) => { d.sparkplug.store_forward = { enabled: true, sd: { enabled: false, max_kb: 2048 } }; }),
 };
 for (const [name, doc] of Object.entries(LIST_DOCS)) {
     test(`the lists and groups keep the DOM of main (${name}, #329)`, async () => {
@@ -2280,13 +2284,7 @@ for (const [name, doc] of Object.entries(LIST_DOCS)) {
         await tab("config");
         const got = await fieldDom(LIST_CARDS, true);
         await noChanges();
-        if (process.env.GW_WEBUI_WRITE_FIELD_DOM) {
-            let all = { _comment: "Issue #329: the DOM of the lists and groups (all the children of each container) on main (d2052e9), for the documents of LIST_DOCS of test_webui.mjs. The move to Preact components keeps it. To write it again after an intended change: GW_WEBUI_WRITE_FIELD_DOM=1 node --test --test-name-pattern=\"#329\" test_webui.mjs, then look at the diff." };
-            try { all = JSON.parse(readFileSync(LIST_DOM, "utf8")); } catch { /* the first write */ }
-            (await import("node:fs")).writeFileSync(LIST_DOM, `${JSON.stringify({ ...all, [name]: got }, null, 1)}\n`);
-        }
-        const want = JSON.parse(readFileSync(LIST_DOM, "utf8"))[name];
-        for (const sel of LIST_CARDS) assert.deepEqual(got[sel], want[sel], sel);
+        await sameDom(LIST_DOM, name, got, LIST_CARDS);
     });
 }
 
