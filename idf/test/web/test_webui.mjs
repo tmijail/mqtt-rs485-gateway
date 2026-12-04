@@ -7065,6 +7065,178 @@ test("Esc in the input field closes the dialog of Make a type and changes nothin
     assert.equal(await page.locator('[data-mk-type="0"]').count(), 1, "the device keeps its own tags");
 });
 
+/* #387: more of the contract of ask(): the content of a dialog is mounted for the dialog only (a
+ * component of the body or the field keeps no state for the next dialog), a chain of dialogs, an
+ * empty fact, and Enter in the word field of the factory reset. */
+test("the input field of Make a type keeps the typed text after an error; the next dialog starts with its own value (#213, #387)", async () => {
+    await typeCard(fullWith((d) => { d.devices.push({ name: "Meter2", unit_id: 3, tags: uintTags(2) }); }));
+    await page.click('[data-mk-type="0"]');
+    await dialog("Make a device type from the tags of Meter1");
+    await page.fill("#dlg-n", "PumpType");
+    await page.click("#dlg-ok");
+    await page.locator("#dlg-n.err").waitFor();
+    // the field is not controlled: the draw of the error keeps the typed text
+    assert.equal(await page.inputValue("#dlg-n"), "PumpType");
+    await page.press("#dlg-n", "End");
+    await page.keyboard.type("2");
+    assert.deepEqual([await page.inputValue("#dlg-n"), await page.$eval("#dlg-n", (n) => n.classList.contains("err"))], ["PumpType2", false], "an input after the error clears it and keeps the text");
+    await page.fill("#dlg-n", "Typed");
+    await page.click("#dlg-no");
+    await page.locator("#dlg[open]").waitFor({ state: "detached" });
+    // the dialog of another device: its own value, no error, the hint
+    await page.click('[data-mk-type="2"]');
+    await dialog("Make a device type from the tags of Meter2");
+    const field = () => page.evaluate(() => {
+        const n = document.getElementById("dlg-n"), h = document.getElementById("dlg-nh");
+        return [n.value, n.classList.contains("err"), n.getAttribute("aria-invalid"), h.className, document.activeElement.id];
+    });
+    assert.deepEqual(await field(), ["Meter2", false, null, "hint", "dlg-n"]);
+    // an error, Esc, and the same device again: the value of the device, no error
+    await page.fill("#dlg-n", "PumpType");
+    await page.press("#dlg-n", "Enter");
+    await page.locator("#dlg-n.err").waitFor();
+    await page.keyboard.press("Escape");
+    await page.locator("#dlg[open]").waitFor({ state: "detached" });
+    await page.click('[data-mk-type="2"]');
+    await dialog("Make a device type from the tags of Meter2");
+    assert.deepEqual(await field(), ["Meter2", false, null, "hint", "dlg-n"]);
+    await page.click("#dlg-no");
+    await page.locator("#dlg[open]").waitFor({ state: "detached" });
+    await noChanges();
+});
+
+test("Load a file of the card Certificates: Cancel, then the dialog starts clean; OK with an error keeps the dialog and its state; OK with success closes it (#330, #387)", async () => {
+    await openFiles();
+    let files = FILES0(), fail = true;
+    const seen = await filesRoute(() => files, (q) => {
+        const fl = [{ ...newCa, name: q.get("name") }].concat(q.get("key_name") ? [{ name: q.get("key_name"), kind: "key", key_type: "EC P-256" }] : []);
+        if (q.get("dry_run") === "1") return { status: 200, body: { files: fl } };
+        if (fail) return { status: 500, body: { error: "the flash is full" } };
+        files = { ...files, files: [...files.files, ...fl], count: files.count + fl.length };
+        return { status: 201, body: { files: fl } };
+    });
+    const state = () => page.evaluate(() => {
+        const $ = (id) => document.getElementById(id);
+        return { t: $("dlg-t").textContent, f: $("pn-f").textContent, k: $("pn-k").textContent, n: $("pf-n").value,
+            kf: $("pf-kf").classList.contains("hidden"), kn: $("pf-kn").value, ex: $("pf-ex").textContent, ok: $("dlg-ok").disabled };
+    });
+    const CLEAN = { t: "Load a file", f: "No file", k: "No file", n: "", kf: true, kn: "", ex: "", ok: true };
+    await page.click("#pf-load");
+    await dialog("Load a file");
+    assert.deepEqual(await state(), CLEAN);
+    await pick("f", "a.pem");
+    await pick("k", "a.key", KEYPEM);
+    await page.waitForFunction(() => document.getElementById("pf-kn").value === "a.key");
+    await page.fill("#pf-n", "plant.pem");
+    await waitText("#pf-ex", /^The gateway examined the files\./);
+    await page.click("#dlg-no");
+    await page.locator("#dlg[open]").waitFor({ state: "detached" });
+    await page.click("#pf-load");
+    await dialog("Load a file");
+    assert.deepEqual(await state(), CLEAN, "Cancel unmounts the body: no file, no name, no result");
+    // OK and an error of the gateway: the dialog stays open with its files, names and the error
+    await pick("f", "b.pem");
+    await waitText("#pf-ex", /^The gateway examined the file\./);
+    await page.click("#dlg-ok");
+    await waitText("#pf-ex", /^Not loaded: the flash is full$/);
+    assert.equal(await page.locator("#dlg[open]").count(), 1, "the dialog stays open");
+    assert.deepEqual(await state(), { ...CLEAN, f: "b.pem", n: "b.pem", ex: "Not loaded: the flash is full", ok: false });
+    // OK again with success: the dialog closes, and the next one starts clean
+    fail = false;
+    await page.click("#dlg-ok");
+    await page.locator("#dlg[open]").waitFor({ state: "detached" });
+    await waitText("#pf-msg", /^b\.pem loaded\./);
+    assert.deepEqual(seen.filter((x) => x.startsWith("PUT") && !x.includes("dry_run")), ["PUT /api/files?name=b.pem", "PUT /api/files?name=b.pem"]);
+    await page.click("#pf-load");
+    await dialog("Load a file");
+    assert.deepEqual(await state(), CLEAN);
+    await page.click("#dlg-no");
+});
+
+test("a chain of three dialogs (Save and restart, the web password, the web interface): each shows only its own content, and Cancel or OK acts on that dialog only (#194, #290, #387)", async () => {
+    await open();
+    await tab("config");
+    await page.fill('[data-p="web.password"]', "");
+    await page.uncheck('[data-p="web.enabled"]');
+    const body = () => page.textContent("#dlg-b");
+    const chain = async (stopAt) => {
+        await page.click("#b-save");
+        await saveDialog();
+        assert.match(await body(), /The gateway saves the configuration\./);
+        if (stopAt === 1) return;
+        await page.click("#dlg-ok");
+        await dialog("Remove the web password?");
+        assert.equal(await page.textContent("#dlg .fact"), "web.password: empty");
+        assert.doesNotMatch(await body(), /The gateway saves the configuration\./, "nothing of the first dialog");
+        assert.deepEqual([await page.textContent("#dlg-ok"), await page.isDisabled("#dlg-ok"), await page.getAttribute("#dlg-ok", "class")], ["Remove the password", false, "dgo"]);
+        if (stopAt === 2) return;
+        await page.click("#dlg-ok");
+        await dialog("Turn off the web interface?");
+        assert.equal(await page.textContent("#dlg .fact"), "Web interface · Enabled: off");
+        assert.doesNotMatch(await body(), /commissioning password/, "nothing of the second dialog");
+        assert.equal(await page.locator("#dlg-b p.fact").count(), 1);
+    };
+    // Cancel at the third dialog: no save, and the late close event of the dialogs before does not
+    // close it while it is open
+    await chain(3);
+    await page.waitForTimeout(200);
+    assert.equal(await page.locator("#dlg[open]").count(), 1, "the third dialog stays open");
+    await page.click("#dlg-no");
+    await page.locator("#msg").getByText(/^Not saved\./).waitFor();
+    // Esc at the second dialog
+    await chain(2);
+    await page.keyboard.press("Escape");
+    await page.locator("#dlg[open]").waitFor({ state: "detached" });
+    await page.locator("#msg").getByText(/^Not saved\./).waitFor();
+    assert.deepEqual(writes(), ["PUT /api/config?dry_run=1", "PUT /api/config?dry_run=1"], "only the dry runs");
+    // OK at each dialog: one save
+    await chain(3);
+    await page.click("#dlg-ok");
+    await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
+    assert.equal(await page.locator("#dlg[open]").count(), 0);
+    assert.equal(writes().filter((x) => x === "PUT /api/config").length, 1);
+    assert.equal(saved().web.enabled, false);
+    assert.deepEqual(mock.state.secrets.sort(), ["mqtt", "wifi"], "the web password is removed");
+});
+
+test("Enter in the word field of the factory reset confirms one time; the dialog does not open again (#387)", async () => {
+    await openX();
+    await page.click("#rr-reset");
+    await dialog("Do a factory reset of the gateway?");
+    await page.fill("#dlg-i", "eras");
+    await page.press("#dlg-i", "Enter");
+    await page.waitForTimeout(200);
+    assert.equal(await page.locator("#dlg[open]").count(), 1, "Enter with another text keeps the dialog");
+    await page.fill("#dlg-i", " Erase ");
+    await page.press("#dlg-i", "Enter");
+    await waitRequest("POST", "/api/factory-reset?confirm=1");
+    /* the Enter key does not also reach #rr-reset, which has the focus again after the close. This
+       part fails before #387 (no preventDefault in the keydown of #dlg-i): the dialog opens again */
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator("#dlg[open]").count(), 0, "the dialog does not open again after Enter");
+    assert.deepEqual(writes(), ["POST /api/factory-reset?confirm=1"]);
+});
+
+test("a dialog with an empty fact has no p.fact: the dialogs of the HTTPS certificate when the gateway has no certificate (#330, #387)", async () => {
+    await openFiles({ wcert: { ...WCERT0(), current: null } });
+    await page.click("#wc-new");
+    await dialog("Make a new self-signed certificate?");
+    assert.equal(await page.locator("#dlg-b p.fact").count(), 0);
+    assert.match(await page.textContent("#dlg-b"), /^The gateway makes a new key/, "the body comes first");
+    await page.click("#dlg-no");
+    await page.click("#wc-load");
+    await dialog("Load the HTTPS certificate of the plant");
+    assert.equal(await page.locator("#dlg-b p.fact").count(), 0);
+    assert.match(await page.textContent("#dlg-b"), /^Certificate \(PEM, with the chain\)/, "the body comes first");
+    await page.click("#dlg-no");
+    // a dialog with a fact after them shows it
+    await tab("status");
+    await page.click("#rr-safe");
+    await dialog("Restart into safe mode?");
+    assert.equal(await page.locator("#dlg-b p.fact").count(), 1);
+    await page.click("#dlg-no");
+});
+
 describe("web UI", { concurrency: JOBS }, () => {
     before(async () => {
         browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});
