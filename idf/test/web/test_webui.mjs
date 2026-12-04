@@ -5776,6 +5776,248 @@ test("no card converts a stored value of a wrong type: the bar counts no change,
     assert.deepEqual(JSON.parse(put.body), doc);
 });
 
+/* Issue #333: the summaries of the cards read the document (textNow() and get()), not the DOM; the
+ * card headers are a component (cardHead()); the bar text is made with the DOM API; the paths of
+ * the errors of Local I/O change only at a draw and at a check. */
+const SUM = (cc) => `.card.cc[data-cc="${cc}"] > h2.ch > .tsum`, COLL = (cc) => `.card.cc[data-cc="${cc}"] > h2.ch > button.coll`;
+test("the summaries follow a typed number, a cleared field and the default of an absent checkbox while the card is open (#222, #333)", async () => {
+    await open();
+    await editJson((j) => { delete j.network.ipv6.slaac; });
+    await page.click("#cc-open");
+    // an open card updates its hidden summary at each input
+    await waitText(SUM("v6"), /^On · SLAAC · 2001:db8::50$/, "attached");
+    await page.uncheck('[data-p="network.ipv6.slaac"]');
+    await waitText(SUM("v6"), /^On · 2001:db8::50$/, "attached");
+    await page.check('[data-p="network.ipv6.slaac"]');
+    await waitText(SUM("v6"), /^On · SLAAC · 2001:db8::50$/, "attached");
+    await page.fill('[data-p="mqtt.port"]', "01884");
+    await waitText(SUM("mqtt"), /^192\.168\.1\.10:01884 · TLS · MQTT 5 · 1 backup broker$/, "attached");
+    await page.fill('[data-p="mqtt.port"]', "");
+    await waitText(SUM("mqtt"), /^192\.168\.1\.10:8883 · TLS · MQTT 5 · 1 backup broker$/, "attached");
+    await page.uncheck('[data-p="mqtt.tls.enabled"]');
+    await waitText(SUM("mqtt"), /^192\.168\.1\.10:1883 · MQTT 5 · 1 backup broker$/, "attached");
+    await page.fill('[data-p="mqtt.port"]', "18x");
+    await waitText(SUM("mqtt"), /^192\.168\.1\.10:18x · MQTT 5 · 1 backup broker$/, "attached");
+    await page.fill('[data-p="gateway.name"]', "");
+    await waitText(SUM("gw"), /^Hall B, panel 4$/, "attached");
+    // a closed card shows the same text
+    await page.click(COLL("mqtt"));
+    await waitText(SUM("mqtt"), /^192\.168\.1\.10:18x · MQTT 5 · 1 backup broker$/);
+    await page.click(COLL("v6"));
+    await waitText(SUM("v6"), /^On · SLAAC · 2001:db8::50$/);
+    await tab("json");
+    const j = await rawJson();
+    assert.equal("slaac" in j.network.ipv6, false, "the default of the checkbox adds no key");
+    assert.equal(j.mqtt.port, null, "a typed text that is not a number");
+});
+
+test("the summaries count only the list items with text: the empty rows of + server, + client and the backup brokers (#329, #333)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-open");
+    await ntpAdd().click();
+    await page.click(MBC);
+    await page.waitForTimeout(300);
+    assert.equal(await page.textContent(SUM("ntp")), "pool.ntp.org, 192.168.1.1", "an empty server");
+    assert.equal(await page.textContent(SUM("mbtcp")), "port 502 · 1 allowed client · local unit 100", "an empty client");
+    await page.fill('[data-p="ntp.servers.2"]', " n3 ");
+    await page.fill('[data-p="modbus_tcp.allowed_clients.1"]', "10.0.0.9");
+    await waitText(SUM("ntp"), /^pool\.ntp\.org, 192\.168\.1\.1, n3$/, "attached");
+    await waitText(SUM("mbtcp"), /^port 502 · 2 allowed clients · local unit 100$/, "attached");
+    await page.fill('[data-p="ntp.servers.0"]', "");
+    await waitText(SUM("ntp"), /^192\.168\.1\.1, n3$/, "attached");
+    // a backup broker counts also with an empty host; the last x removes the count
+    await page.click('[data-ladd="bk"]');
+    await waitText(SUM("mqtt"), /· 2 backup brokers$/, "attached");
+    await page.click('[data-ldel="bk.1"]');
+    await page.click('[data-ldel="bk.0"]');
+    await waitText(SUM("mqtt"), /^192\.168\.1\.10:8883 · TLS · MQTT 5$/, "attached");
+});
+
+test("the summary of the card Device types follows a typed name and + device type while the card is open (#213, #333)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-open");
+    await page.fill(dtName(0), "Pump2");
+    await waitText(DT_SUM, /^Pump2$/, "attached");
+    await page.click("#add-dt");
+    await waitText(DT_SUM, /^Pump2, Type1$/, "attached");
+    assert.equal(await page.textContent("#dt-card > h2.ch .ct"), "Device types (2)");
+    await page.click("#dt-card > h2.ch > button.coll");
+    await waitText(DT_SUM, /^Pump2, Type1$/);
+});
+
+test("the header of a card: Enter and Space keep the focus on its button; its (?) button opens the explainer and not the card (#190, #222, #333)", async () => {
+    await open();
+    await tab("config");
+    const H = "#dt-card > h2.ch", B = `${H} > button.coll`;
+    assert.deepEqual(await page.$$eval(`${H} > *`, (es) => es.map((e) => `${e.tagName} ${e.className}`)),
+        ["BUTTON coll", "SPAN tsum", "SPAN ebadge hidden", "BUTTON qi"], "the parts of the header");
+    assert.equal(await page.locator(`${SUM("mqtt")} ~ button.qi`).count(), 0, "a card without data-x has no (?) button");
+    assert.equal(await page.getAttribute(B, "aria-controls"), "ccb-dtypes");
+    assert.equal(await page.getAttribute(B, "aria-expanded"), "false", "the card is closed at the start");
+    // the (?) button of the header
+    const q = page.locator(`${H} > button.qi`);
+    assert.deepEqual([await q.getAttribute("aria-label"), await q.getAttribute("data-t"), await q.getAttribute("data-x")],
+        ["About Device types", "Device types", "dtypes"]);
+    await q.click();
+    await page.locator("#xpl").waitFor();
+    assert.equal(await page.textContent("#xpl-t"), "Device types");
+    assert.equal(await q.getAttribute("aria-expanded"), "true");
+    assert.equal(await page.getAttribute(B, "aria-expanded"), "false", "the card stays closed");
+    assert.equal(await page.isVisible("#f-dt"), false);
+    await page.keyboard.press("Escape");
+    await page.locator("#xpl").waitFor({ state: "hidden" });
+    // the keyboard: the button stays the same element with the focus
+    const btn = await page.$(B);
+    await btn.focus();
+    await page.keyboard.press("Enter");
+    assert.equal(await page.getAttribute(B, "aria-expanded"), "true");
+    assert.equal(await page.textContent(`${B} .car`), "▾");
+    assert.equal(await page.isVisible("#f-dt"), true);
+    assert.equal(await page.isVisible(DT_SUM), false, "an open card hides its summary");
+    assert.equal(await btn.evaluate((b) => b.isConnected && b === document.activeElement), true, "Enter: the focus stays");
+    await page.keyboard.press("Space");
+    assert.equal(await page.getAttribute(B, "aria-expanded"), "false");
+    assert.equal(await page.textContent(`${B} .car`), "▸");
+    assert.equal(await page.isVisible("#f-dt"), false);
+    assert.equal(await page.textContent(DT_SUM), "PumpType");
+    assert.equal(await btn.evaluate((b) => b.isConnected && b === document.activeElement), true, "Space: the focus stays");
+    assert.equal(await page.textContent(`${B} .ct`), "Device types (1)");
+});
+
+test("the bar gives N changes and JSON not valid; Save and the tabs refuse a JSON text that is not valid (#290, #333)", async () => {
+    await open();
+    await tab("config");
+    const k0 = exported().mqtt.keepalive_s;
+    await page.fill('[data-p="mqtt.keepalive_s"]', String(k0 + 1));
+    await waitText("#b-chg", /^1 change, not saved$/);
+    assert.equal(await page.innerHTML("#b-chg"), '<span class="dot"></span>1 change, not saved');
+    await page.fill('[data-p="gateway.name"]', "X");
+    await waitText("#b-chg", /^2 changes, not saved$/);
+    await tab("json");
+    await page.fill("#raw", "{ not json");
+    await waitText("#b-chg", /^JSON not valid, not saved$/);
+    assert.equal(await page.innerHTML("#b-chg"), '<span class="dot"></span>JSON not valid, not saved');
+    assert.equal(await page.isDisabled("#b-disc"), false, "Discard can give the saved document back");
+    await page.click("#b-save");
+    await page.locator("#msg").getByText(/^JSON not valid: /).waitFor();
+    assert.deepEqual(writes(), [], "no dry run");
+    await tab("status");
+    assert.equal(await page.isVisible("#tab-json"), true, "the JSON tab stays");
+    // a valid text again: the form shows it, and the typed values of the form went with the old text
+    const j = exported();
+    j.mqtt.keepalive_s = k0 + 2;
+    await page.fill("#raw", JSON.stringify(j));
+    await waitText("#b-chg", /^1 change, not saved$/);
+    await tab("config");
+    assert.equal(await page.inputValue('[data-p="mqtt.keepalive_s"]'), String(k0 + 2));
+    assert.equal(await page.inputValue('[data-p="gateway.name"]'), exported().gateway.name);
+    await page.fill('[data-p="mqtt.keepalive_s"]', String(k0));
+    await noChanges();
+    assert.equal(await page.innerHTML("#b-chg"), "");
+});
+
+test("Discard of a JSON text that is not valid asks first; then the JSON tab and the form show the saved document (#290, #333)", async () => {
+    await open();
+    await tab("config");
+    await page.fill('[data-p="gateway.name"]', "X");
+    await tab("json");
+    await page.fill("#raw", "{ not json");
+    await waitText("#b-chg", /^JSON not valid, not saved$/);
+    await page.click("#b-disc");
+    await dialog("Discard the changes?");
+    assert.match(await page.textContent("#dlg"), /JSON not valid, not saved/);
+    await page.click("#dlg-no");
+    assert.equal(await page.inputValue("#raw"), "{ not json", "Cancel keeps the text");
+    await page.click("#b-disc");
+    await (await dialog("Discard the changes?")).click();
+    await waitText("#b-chg", /^$/, "attached");
+    assert.deepEqual(await rawJson(), exported());
+    assert.equal(await page.isVisible("#tab-json"), true, "the JSON tab stays open");
+    await tab("config");
+    assert.equal(await page.inputValue('[data-p="gateway.name"]'), exported().gateway.name);
+    await noChanges();
+});
+
+test("in recovery mode the bar shows Recovery mode: no change, with Discard disabled (#290, #333)", async () => {
+    await open(undefined, (p) => p.route("**/api/status", (r) => r.fulfill({ json: { ...fixture("GET /api/status"), mode: "recovery" } })));
+    await tab("config");
+    await waitText("#b-chg", /^Recovery mode: no change$/);
+    assert.equal(await page.innerHTML("#b-chg"), '<span class="mut">Recovery mode: no change</span>');
+    assert.equal(await page.isDisabled("#b-disc"), true);
+    const k0 = exported().mqtt.keepalive_s;
+    await page.fill('[data-p="mqtt.keepalive_s"]', String(k0 + 1));
+    await waitText("#b-chg", /^1 change, not saved$/);
+    assert.equal(await page.isDisabled("#b-disc"), false);
+    await page.fill('[data-p="mqtt.keepalive_s"]', String(k0));
+    await waitText("#b-chg", /^Recovery mode: no change$/);
+    assert.equal(await page.isVisible("#bar"), true);
+    assert.equal(await page.isDisabled("#b-disc"), true);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("an error of a list at the static containers #f-bk, #f-sf and #f-dev stays after a new draw of the form, with the badge (#191, #333)", async () => {
+    await open();
+    for (const [change, sel, cc] of [
+        [(j) => { j.mqtt.backup_brokers = [{ host: "a" }, { host: "b" }, { host: "c" }, { host: "d" }]; }, "#f-bk", "mqtt"],
+        [(j) => { j.sparkplug.store_forward = 5; }, "#f-sf", "spb"],
+        [(j) => { j.devices.push("x"); }, "#f-dev", "dev"],
+    ]) {
+        await validateWith((j) => { Object.assign(j, exported()); change(j); });
+        const e = page.locator(`${sel} + .ferr`), badge = `.card.cc[data-cc="${cc}"] > h2.ch > .ebadge`;
+        await e.waitFor();
+        const text = await e.textContent();
+        assert.equal(await page.getAttribute(sel, "aria-invalid"), "true", sel);
+        assert.equal(await page.textContent(badge), "1 error", sel);
+        await page.click(MBC);                     // + client: a new draw of the form
+        await page.click('[data-ldel="mbc.1"]');   // x: one more draw
+        assert.equal(await e.count(), 1, `${sel}: the error stays`);
+        assert.equal(await e.textContent(), text);
+        assert.equal(await page.getAttribute(sel, "aria-invalid"), "true", sel);
+        assert.equal(await page.getAttribute(sel, "aria-describedby"), await e.getAttribute("id"), sel);
+        assert.equal(await page.textContent(badge), "1 error", `${sel}: the badge stays`);
+        assert.match(await page.textContent("#msg"), /^1 error: /);
+    }
+    // a fixed document and a check remove the last error and the badge
+    await editJson((j) => { j.devices.pop(); j.mqtt.keepalive_s += 1; });
+    assert.equal(await check(), true);
+    assert.equal(await page.locator("#f-dev + .ferr").count(), 0);
+    assert.equal(await page.getAttribute("#f-dev", "aria-invalid"), null);
+    assert.equal(await page.locator('.card.cc[data-cc="dev"] > h2.ch > .ebadge.hidden').count(), 1);
+});
+
+test("the error paths of Local I/O move to the items of the document at the next check (#191, #331, #333)", async () => {
+    await open();
+    await validateWith((j) => { j.local_io.rules = [{ di: 2, do: 1 }, { di: 3, do: 3, mode: "bad" }]; });
+    await page.locator(`${lio("do", 2, "mode")} ~ .ferr`).waitFor();
+    await page.selectOption(lio("do", 0, "rule"), "0");          // the form removes rules[0]
+    assert.equal(await page.getAttribute(lio("do", 2, "mode"), "data-perr"), "local_io.rules.1.mode", "the path of the check stays");
+    assert.equal(await page.locator(`${lio("do", 2, "mode")} ~ .ferr`).count(), 1);
+    assert.equal(await check(), false);
+    await page.locator(`${lio("do", 2, "mode")} ~ .ferr`).waitFor();
+    assert.equal(await page.getAttribute(lio("do", 2, "mode"), "data-perr"), "local_io.rules.0.mode", "the path of the new check");
+    assert.equal(await page.getAttribute(lio("do", 2, "rule"), "data-perr"), "local_io.rules.0");
+    assert.equal(await page.getAttribute(lio("do", 0, "rule"), "data-perr"), null);
+    assert.match(await page.textContent("#msg"), /^1 error: Local I\/O · DO 3 · Mode/);
+    assert.equal(await page.locator("#lio-do .ferr").count(), 1);
+});
+
+/* #333: lioMarks() runs at a draw of Local I/O and at a check, not at each input: an error stays at
+ * its channel also after the debounce of the bar (150 ms). On main, the read of the form at each
+ * input moved the paths, and the error left its channel. */
+test("an error of Local I/O stays at its channel after the debounce, until the next check (#191, #331, #333)", async () => {
+    await open();
+    await validateWith((j) => { j.local_io.rules = [{ di: 2, do: 1 }, { di: 3, do: 3, mode: "bad" }]; });
+    const M = `${lio("do", 2, "mode")} ~ .ferr`;
+    await page.locator(M).waitFor();
+    await page.selectOption(lio("do", 0, "rule"), "0");
+    await page.waitForTimeout(400);
+    assert.equal(await page.locator(M).count(), 1, "the error stays at DO 3");
+    assert.equal(await page.getAttribute(lio("do", 2, "mode"), "data-perr"), "local_io.rules.1.mode");
+    assert.equal(await page.locator("#lio-do .ferr").count(), 1);
+});
+
 describe("web UI", { concurrency: JOBS }, () => {
     before(async () => {
         browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});
