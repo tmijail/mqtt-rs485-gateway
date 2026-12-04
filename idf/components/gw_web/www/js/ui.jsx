@@ -39,14 +39,14 @@ const sameNum = (t, v) => (t.trim() === "" ? v == null : Number(t) === v || (Num
  * "pw", "int", "num", "bool" or "sel". An int or num field keeps its typed text (typedOf). @p def: the default of the parser (a bool, or the default option
  * of a sel). @p opts: the options of a sel. @p ml: the byte limit, @p ph: the placeholder,
  * @p aria: the accessible name of a control without a label, @p desc: the id of its description
- * (a note replaces it), @p x: more attributes of the control. The IPv4 normalization (#226) is ip4Blur() of ip4.js: it sets the value
+ * (a note replaces it). The IPv4 normalization (#226) is ip4Blur() of ip4.js: it sets the value
  * and sends an input event.
  */
-export function Control({ path, kind, opts, def, ml, ph, aria, desc, x }) {
+export function Control({ path, kind, opts, def, ml, ph, aria, desc }) {
     const v = keyOf(path).value, ns = notesOf(path).value;
     /* the value at the mount: a sel shows a refused value as "(invalid value)" */
     const first = useRef(v).current;
-    const a = { id: `i-${path}`, "data-p": path, "data-k": kind, "aria-label": aria, "aria-describedby": desc, ...x, ...noteAttrs(ns) };
+    const a = { id: `i-${path}`, "data-p": path, "data-k": kind, "aria-label": aria, "aria-describedby": desc, ...noteAttrs(ns) };
     let c;
     if (kind === "bool") {
         c = <input type="checkbox" {...a} data-def={def ? 1 : 0} checked={shownOf(path, kind, opts, def)}
