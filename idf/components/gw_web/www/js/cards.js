@@ -6,9 +6,8 @@ import { qi } from "./help.js";
 import { tblUpd } from "./tags.js";
 import { val } from "./umh.js";
 import { devTagN, dtUsersNow } from "./types.js";
-import { FILES } from "./network.js";
 import { cap1 } from "./firmware.js";
-import { WCERT } from "./certs.js";
+import { pf, wc } from "./files.jsx";
 
 /* #222: each card of the Configuration tab (.card.cc, data-cc = its key, data-t = its title)
    closes and opens with the button of its header. All the cards are open by default; a card with
@@ -55,7 +54,7 @@ export function ccReveal(el){if(!el||!el.closest)return;const d=el.closest(".dbo
 export function ccBadge(){document.querySelectorAll("#tab-config .card.cc").forEach(c=>{const n=c.querySelectorAll(".ferr").length,e=c.querySelector(":scope>h2.ch>.ebadge");
  if(e){e.textContent=n?`${n} error${n>1?"s":""}`:"";e.classList.toggle("hidden",!n)}})}
 /* the summaries of the values, from the form (not the live status) */
-export function ccBool(p,d){const e=document.querySelector(`[data-p="${p}"]`);if(e&&e.type==="checkbox")return e.checked;const v=get(cfg,p);return v==null?d:!!v}
+function ccBool(p,d){const e=document.querySelector(`[data-p="${p}"]`);if(e&&e.type==="checkbox")return e.checked;const v=get(cfg,p);return v==null?d:!!v}
 function ccList(p){return [...document.querySelectorAll(`[data-p^="${p}."]`)].map(e=>e.value.trim()).filter(x=>x)}
 export const plur=(n,w)=>`${n} ${w}${n===1?"":"s"}`,jn=a=>a.filter(x=>x).join(" · ");
 const CCSUM={
@@ -69,7 +68,7 @@ const CCSUM={
  spb:()=>`Group ${val("sparkplug.group_id")} · Edge Node ${val("sparkplug.edge_node_id")} · naming ${val("sparkplug.naming")||"sparkplug"}`,
  ota:()=>jn([`Update from MQTT: ${ccBool("ota.mqtt",false)?"on":"off"}`,val("ota.ca_file")?`CA ${val("ota.ca_file")}`:""]),
  web:()=>ccBool("web.enabled",true)?jn([ccBool("web.https",true)?`HTTPS · port ${val("web.https_port")||443}`:`HTTP · port ${val("web.port")||80}`,`user ${val("web.username")||"admin"}`]):"Off",
- certs:()=>{const c=WCERT&&WCERT.current,w=c?`HTTPS ${c.source==="loaded"?"plant certificate":"self-signed"}${WCERT.pending?" (new one waits for the restart)":""}`:"";if(!FILES)return w;
+ certs:()=>{const W=wc.value,FILES=pf.value&&pf.value.files,c=W&&W.current,w=c?`HTTPS ${c.source==="loaded"?"plant certificate":"self-signed"}${W.pending?" (new one waits for the restart)":""}`:"";if(!FILES)return w;
   const d=FILES.flatMap(f=>(f.certs||[]).map(c=>c.not_after)).filter(x=>x).sort()[0];
   return jn([w,FILES.length?plur(FILES.length,"PEM file"):"No PEM files",d?`first expiry ${d}`:""])},
  mbtcp:()=>{if(!ccBool("modbus_tcp.enabled",false))return "Off";const n=ccList("modbus_tcp.allowed_clients").length,u=+val("modbus_tcp.local_unit_id")||0;

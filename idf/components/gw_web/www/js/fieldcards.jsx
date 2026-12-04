@@ -9,6 +9,7 @@ import { $, api, NAMING, PAR, PROTO, ROLE, WEBOFF } from "./core.js";
 import { keyOf, newPw, notesOf, textOf } from "./store.js";
 import { Control, Field, mount, Notes, noteAttrs, Qi } from "./ui.jsx";
 import { narrow } from "./help.js";
+import { OtaCa, Tls } from "./files.jsx";
 
 
 const Gateway = () => <>
@@ -145,7 +146,10 @@ const Spb = () => <>
 /* #223: ota.mqtt, the only control of the card (an update from the Status tab is always possible);
    its hint names the NCMD topic of this Edge Node. Only the hint reads the two keys */
 const OtaHint = () => `Off by default. Turn it on only when the broker lets only your Sparkplug host publish to spBv1.0/${textOf("sparkplug.group_id")}/NCMD/${textOf("sparkplug.edge_node_id")}.`;
-const Ota = () => <Field path="ota.mqtt" label="Update from MQTT" kind="bool" def={false} help="otamqtt" hid="h-otamqtt" hint={<OtaHint />} />;
+const Ota = () => <>
+    <Field path="ota.mqtt" label="Update from MQTT" kind="bool" def={false} help="otamqtt" hid="h-otamqtt" hint={<OtaHint />} />
+    <OtaCa />
+</>;
 
 /* #221: the warnings of web.enabled and web.https at their fields while they are off (#193) */
 function WebWarn({ p, children }) {
@@ -199,7 +203,7 @@ const Rs485 = () => <>
 </>;
 
 const CARDS = [["#f-gw", Gateway], ["#f-net", Net], ["#f-wifi", WifiA], ["#f-wifi2", WifiB], ["#f-wnets", WifiNets],
-    ["#f-wifi-ip", () => <Ip4 p="network.wifi" />], ["#f-v6", V6], ["#f-mqtt", Mqtt], ["#f-bk2", Failover], ["#f-spb", Spb],
-    ["#f-otam", Ota], ["#f-web", Web], ["#f-mbtcp", MbTcp], ["#f-mbloc", MbLocal], ["#f-rs485", Rs485]];
+    ["#f-wifi-ip", () => <Ip4 p="network.wifi" />], ["#f-v6", V6], ["#f-mqtt", Mqtt], ["#f-tls", Tls], ["#f-bk2", Failover], ["#f-spb", Spb],
+    ["#f-ota", Ota], ["#f-web", Web], ["#f-mbtcp", MbTcp], ["#f-mbloc", MbLocal], ["#f-rs485", Rs485]];
 /** renderForms() (form.js): draw the cards with fields only again. */
 export function renderFieldCards() { CARDS.forEach(([sel, C]) => mount($(sel), <C />)); }

@@ -4266,13 +4266,13 @@ def check_csrf(gw, since):
     st_cli, _, b_cli = http("PUT", dry, doc)
     st_page, _, served = http("GET", "/")
     # the three writes of the page: the API helper and the PEM file load (fetch, an object of
-    # headers), and the image upload (#215, XMLHttpRequest.setRequestHeader)
+    # headers; files.jsx since #330), and the image upload (#215, XMLHttpRequest.setRequestHeader)
     page = webui_source()
     sends = {"API helper": page.count('const h={"X-Requested-With":"gateway"}'),
-             "PEM file load": page.count('headers:{"Content-Type":"application/x-pem-file",'
-                                         '"X-Requested-With":"gateway"}'),
+             "PEM file load": page.count('headers: { "Content-Type": "application/x-pem-file", '
+                                         '"X-Requested-With": "gateway" }'),
              "image upload": page.count('x.setRequestHeader("X-Requested-With","gateway")')}
-    ui_sends = page.count('"X-Requested-With":"gateway"') + \
+    ui_sends = page.count('"X-Requested-With":"gateway"') + page.count('"X-Requested-With": "gateway"') + \
         page.count('setRequestHeader("X-Requested-With","gateway")')
     up = gw.wait_log(r"restart requested through the REST API", 0.5, since) is None
     check("Issue #100 CSRF: writes without X-Requested-With or from another origin (Origin, "
@@ -9649,7 +9649,7 @@ def check_web_controls_221(doc, page_text):
           "store_forward paths": all(f'data-perr="sparkplug.store_forward{p}"' in page_text
                                      for p in ("", ".enabled", ".sd.enabled", ".sd.max_kb")),
           "GPIO45 caution": "pull-up on D0 (GPIO45)" in page_text,
-          "ota.ca_file field": 'fileFld("ota.ca_file","CA file of the image server"' in page_text
+          "ota.ca_file field": 'path="ota.ca_file" label="CA file of the image server"' in page_text
           and 'id="ota-msg"' in page_text,
           "no Restart in the bottom card": 'id="b-restart"' not in page_text
           and 'id="rr-restart"' in page_text}

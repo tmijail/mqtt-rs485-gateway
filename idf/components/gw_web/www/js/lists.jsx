@@ -9,7 +9,6 @@ import { signal } from "@preact/signals";
 import { $, cfg } from "./core.js";
 import { get, keyOf, notesOf, refOf, textOf, write } from "./store.js";
 import { Control, mount, Notes, noteAttrs, Qi } from "./ui.jsx";
-import { ccBool } from "./cards.js";
 import { grp } from "./status.js";
 
 /** #201 #216 #221: the lists of the document (p: the key, max: the limit, def: the default of the
@@ -55,15 +54,12 @@ const Clients = () => <StrList k="mbc" label="Allowed clients" help="mbc" cls="f
 /* #216 #250: the backup brokers. The row of the primary broker shows Broker and Port of the card,
    and the port of the primary is the placeholder of each backup port (a backup without a port
    uses it). On a phone the placeholder says where the port comes from (prototype
-   I221MqttTlsPhone); the table cell of the desktop is too narrow for that text. mqtt.tls.enabled
-   is a control of the old code: bkLive() gives its state after each draw of it (renderTls()) and
-   at each input in it */
+   I221MqttTlsPhone); the table cell of the desktop is too narrow for that text */
 const BKPH = matchMedia("(max-width:600px)");
-const phone = signal(BKPH.matches), tls = signal(false);
-export function bkLive() { tls.value = ccBool("mqtt.tls.enabled", false); }
+const phone = signal(BKPH.matches);
 function Brokers() {
     const a = keyOf("mqtt.backup_brokers").value, bk = Array.isArray(a) ? a : [];
-    const port = textOf("mqtt.port") || (tls.value ? "8883" : "1883"), ph = phone.value ? `${port} (the port of the primary broker)` : port;
+    const port = textOf("mqtt.port") || (keyOf("mqtt.tls.enabled").value ? "8883" : "1883"), ph = phone.value ? `${port} (the port of the primary broker)` : port;
     return <>
         <div class="tbox"><table><colgroup><col /><col /><col /><col /></colgroup><tbody>
             <tr class="bkh"><th>Order</th><th>Host</th><th>Port</th><th /></tr>
