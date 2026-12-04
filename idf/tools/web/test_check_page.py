@@ -112,10 +112,10 @@ class CheckPage(unittest.TestCase):
         versions and hashes. A component in JSX is an input."""
         self.assertEqual({n for n in self.inputs if "node_modules" in n}, set())
         self.assertIn("idf/tools/web/package-lock.json", self.inputs)
-        self.assertIn(f"{WWW}/js/time.jsx", self.inputs)
-        f = self.repo / WWW / "js" / "time.jsx"
+        self.assertIn(f"{WWW}/js/lists.jsx", self.inputs)
+        f = self.repo / WWW / "js" / "lists.jsx"
         f.write_text(f.read_text() + "\n")
-        self.refused("js/time.jsx: changed after the build of the page")
+        self.refused("js/lists.jsx: changed after the build of the page")
 
     def test_a_damaged_list_is_refused_with_its_line(self):
         listing = self.work / "index.html.sources"

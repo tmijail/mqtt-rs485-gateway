@@ -299,16 +299,16 @@ button.coll .car{display:inline-block;width:1.1em;color:var(--mut)}
  <div class="grp">MQTT and Sparkplug</div>
  <div class="card cc" data-cc="mqtt" data-t="MQTT"><div class="grid" id="f-mqtt"></div>
   <div class="tsec"><h2 class="lbl">Backup brokers<button type="button" class="qi" data-x="bk" data-t="Backup brokers" aria-label="About Backup brokers" aria-expanded="false" aria-controls="xpl">?</button></h2>
-   <div id="f-bk" data-perr="mqtt.backup_brokers" tabindex="-1"></div><div class="grid" id="f-bk2" style="margin-top:10px"></div></div>
+   <div id="f-bk" data-perr="mqtt.backup_brokers" tabindex="-1"><div id="f-bkm" style="display:contents"></div></div><div class="grid" id="f-bk2" style="margin-top:10px"></div></div>
   <div class="tsec"><h2 class="lbl">TLS<button type="button" class="qi" data-x="tls" data-t="TLS" aria-label="About TLS" aria-expanded="false" aria-controls="xpl">?</button></h2>
    <div class="grid" id="f-tls"></div>
    <div class="row" style="margin-top:10px"><input type="file" id="tls-file" class="hidden" accept=".pem,.crt,.cer,.key,application/x-pem-file"><span class="mut">Replace and remove the files in the card <a href="#certs">Certificates</a>.</span></div>
    <div id="tls-msg" class="mut" aria-live="polite"></div></div></div>
  <div class="card cc" data-cc="spb" data-t="Sparkplug"><div class="grid" id="f-spb"></div>
   <h2 class="lbl" style="margin-top:12px">Device prefix (location)<button type="button" class="qi" data-x="pfx" data-t="Device prefix (location)" aria-label="About Device prefix (location)" aria-expanded="false" aria-controls="xpl">?</button></h2>
-  <div id="f-pfx" class="row" data-perr="sparkplug.device_prefix" tabindex="-1"></div>
+  <div id="f-pfx" class="row" data-perr="sparkplug.device_prefix" tabindex="-1"><div id="f-pfxm" style="display:contents"></div></div>
   <div class="tsec"><h2 class="lbl">Store &amp; forward<button type="button" class="qi" data-x="sf" data-t="Store &amp; forward" aria-label="About Store and forward" aria-expanded="false" aria-controls="xpl">?</button></h2>
-   <div class="grid" id="f-sf" data-perr="sparkplug.store_forward" tabindex="-1"></div></div></div>
+   <div class="grid" id="f-sf" data-perr="sparkplug.store_forward" tabindex="-1"><div id="f-sfm" style="display:contents"></div></div></div></div>
  <div class="card cc" data-cc="ota" data-t="Firmware updates" id="c-ota"><div class="grid" id="f-ota"><div id="f-otam" style="display:contents"></div><div id="f-otaca" style="display:contents"></div></div><div id="ota-msg" class="mut" aria-live="polite"></div><p class="mut" style="margin:10px 0 0">Install an image in the card Firmware of the Status tab.</p></div>
  <div class="grp">Services</div>
  <div class="card cc" data-cc="web" data-t="Web interface"><div class="grid" id="f-web"></div></div>

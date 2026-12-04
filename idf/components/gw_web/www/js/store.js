@@ -58,6 +58,8 @@ const sig = (m, p, init) => { let s = m.get(p); if (!s) m.set(p, (s = signal(ini
 const shown = (v) => (Array.isArray(v) ? v.slice() : v && typeof v === "object" ? { ...v } : v);
 /** The signal of the value of the key @p path in the document. */
 export const keyOf = (p) => sig(keys, p, () => shown(get(cfg, p)));
+/** The text of the key @p path as a field shows it ("" without the key). */
+export const textOf = (p) => { const v = keyOf(p).value; return v == null ? "" : String(v); };
 /** The signal of the notes of @p path: [{text, cls ("err" or "wrn"), id}], the last one first. */
 export const notesOf = (p) => sig(notes, p, () => []);
 /** The signal of the open explainer: {b (the button), pin, sheet, left, top} or null (help.js). */
@@ -119,6 +121,9 @@ export function input(path, kind, raw, def) {
     else if (op === "drop" || r === undefined) drop(path);
     else put(path, structuredClone(r));
 }
+
+/** A component writes the value @p v into the key @p path (undefined: no key, as drop()). */
+export function write(path, v) { if (v === undefined) drop(path); else put(path, v); }
 
 /** True for an element in a part of the page that a component draws (its mount has data-c). */
 export const owned = (el) => !!(el && el.closest && el.closest("[data-c]"));
