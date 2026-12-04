@@ -14,8 +14,11 @@ import { renderLists, resetPrefix } from "./lists.jsx";
 import { renderSyslog } from "./syslog.jsx";
 import { loadCert, loadFiles } from "./files.jsx";
 import { drawn, INV, rule } from "./store.js";
+import { unmountIn } from "./ui.jsx";
 
 export function renderForms(){
+ /* #332: the tag tables go with the innerHTML of their cards below: unmount them first */
+ unmountIn($("#f-dt"));unmountIn($("#f-dev"));
  /* #312: the reference of the rules of the components (store.js), and no note stays at a component */
  drawn();
  /* #328: the cards with fields only (fieldcards.jsx) */

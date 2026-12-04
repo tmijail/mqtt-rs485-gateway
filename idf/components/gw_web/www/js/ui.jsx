@@ -5,7 +5,7 @@
 import { Fragment, render } from "preact";
 import { batch } from "@preact/signals";
 import { useRef } from "preact/hooks";
-import { input, INV, keyOf, notesOf, owned, typedOf, xpl } from "./store.js";
+import { input, INV, keyOf, notesOf, owned, shownOf, typedOf, xpl } from "./store.js";
 import { inv191 } from "./fields.js";
 import { HELP } from "./helptext.js";
 
@@ -17,6 +17,10 @@ export function mount(el, vnode) {
     if (!owned(el)) el.setAttribute("data-c", "");
     render(<Fragment key={++mounts}>{vnode}</Fragment>, el);
 }
+
+/** Unmount the components in @p root before an innerHTML of the old code replaces it (the tag
+ *  tables of the device and type cards): else their signals keep the old trees alive. */
+export function unmountIn(root) { root.querySelectorAll("[data-c]").forEach((el) => render(null, el)); }
 
 /* #191: the notes of a key after its control, the last one first (as note191 of save.js) */
 export const Notes = ({ ns }) => ns.map((n) => <span key={n.id} class={n.cls === "err" ? "ferr" : "fwarn"} id={n.id}>{n.text}</span>);
@@ -45,7 +49,7 @@ export function Control({ path, kind, opts, def, ml, ph, aria, desc }) {
     const a = { id: `i-${path}`, "data-p": path, "data-k": kind, "aria-label": aria, "aria-describedby": desc, ...noteAttrs(ns) };
     let c;
     if (kind === "bool") {
-        c = <input type="checkbox" {...a} data-def={def ? 1 : 0} checked={v == null ? !!def : !!v}
+        c = <input type="checkbox" {...a} data-def={def ? 1 : 0} checked={shownOf(path, kind, opts, def)}
             onChange={(ev) => input(path, kind, ev.target.checked, def)} />;
     } else if (kind === "sel") {
         /* q8 of #310: a value that the parser refuses shows as "(invalid value)" until the form
@@ -72,10 +76,10 @@ export function Control({ path, kind, opts, def, ml, ph, aria, desc }) {
 /**
  * The field() of fields.js: the label, the (?) button of @p help, the control, the @p hint (@p hid:
  * its id, the description of the control) and the @p children (a warning at the field). @p wide:
- * the field takes the full width of the grid.
+ * the field takes the full width of the grid; @p cls: more classes of the field.
  */
-export const Field = ({ label, help, hint, hid, wide, children, ...p }) => (
-    <div class="fld" style={wide ? "grid-column:1/-1" : undefined}>
+export const Field = ({ label, help, hint, hid, wide, cls, children, ...p }) => (
+    <div class={cls ? `fld ${cls}` : "fld"} style={wide ? "grid-column:1/-1" : undefined}>
         <span class="lbl"><label for={`i-${p.path}`}>{label}</label>{help && <Qi k={help} t={label} />}</span>
         <Control {...p} desc={hid} />
         {hint && <span class="hint" id={hid}>{hint}</span>}

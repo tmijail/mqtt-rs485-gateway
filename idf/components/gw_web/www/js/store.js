@@ -53,7 +53,8 @@ export function newPw(v) { const s = v == null ? "" : String(v); return s !== ""
 
 const keys = new Map(), notes = new Map(), typed = new Map();
 let nnote = 0;
-const sig = (m, p, init) => { let s = m.get(p); if (!s) m.set(p, (s = signal(init()))); return s; };
+/** The signal of the key @p p in the map @p m, made with the value init() at the first call. */
+export const sig = (m, p, init) => { let s = m.get(p); if (!s) m.set(p, (s = signal(init()))); return s; };
 /* a list or an object goes into its signal as a copy: a change in place then also changes the signal */
 const shown = (v) => (Array.isArray(v) ? v.slice() : v && typeof v === "object" ? { ...v } : v);
 /** The signal of the value of the key @p path in the document. */
@@ -66,6 +67,14 @@ export const typedOf = (p) => sig(typed, p, () => null);
 export function textOf(p) {
     const t = typedOf(p).value, v = keyOf(p).value;
     return t !== null ? t : v == null ? "" : String(v);
+}
+/** What the control of @p path shows (the text of a field is textOf()): the state of a checkbox
+ *  ("bool", @p def its default), or the option of a select ("sel": the default option @p def or,
+ *  without one, the first of @p opts for an absent key; a refused value as its text). */
+export function shownOf(path, kind, opts, def) {
+    const v = keyOf(path).value;
+    if (kind === "bool") return v == null ? !!def : !!v;
+    return v == null ? (def ?? opts[0]) : String(v);
 }
 /** The signal of the notes of @p path: [{text, cls ("err" or "wrn"), id}], the last one first. */
 export const notesOf = (p) => sig(notes, p, () => []);
@@ -85,13 +94,19 @@ export function refOf(path) {
 /* the signals of @p path, of its keys (@p sub: the change can add or remove keys) and of its
    parents (only when a parent comes or goes, or with @p sub) again from the document */
 function refresh(path, sub) {
-    batch(() => keys.forEach((s, p) => {
-        if (p === path || (sub && p.startsWith(`${path}.`))) s.value = shown(get(cfg, p));
-        else if (path.startsWith(`${p}.`)) {
+    batch(() => {
+        const s0 = keys.get(path);
+        if (s0) s0.value = shown(get(cfg, path));
+        /* the keys below the path: a walk of all the signals only when the change can add or remove keys */
+        if (sub) { const pre = `${path}.`; keys.forEach((s, p) => { if (p.startsWith(pre)) s.value = shown(get(cfg, p)); }); }
+        const ks = path.split(".");
+        for (let n = ks.length - 1; n > 0; n--) {
+            const p = ks.slice(0, n).join("."), s = keys.get(p);
+            if (!s) continue;
             const v = get(cfg, p);
             if (sub || (v === undefined) !== (s.value === undefined)) s.value = shown(v);
         }
-    }));
+    });
 }
 /** renderForms(): a new reference for the rules, the signals from cfg, no note and no typed text stay. */
 export function drawn() {

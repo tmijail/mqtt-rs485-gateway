@@ -28,7 +28,7 @@ export function selOpts(v,opts,def){
    #170: x = {ml: maxlength (the byte limits of gw_config.h), help: a key of HELP (#190: the
    explainer of the (?) button after the label), ph: a placeholder, aria: the accessible name of
    a control without a label (#189: a cell of the tag table)} */
-export function ctl(path,kind,opts,optional,x){
+function ctl(path,kind,opts,optional,x){
  const v=get(cfg,path);x=x||{};const a=` id="i-${path}" data-p="${path}"${x.aria?` aria-label="${esc(x.aria)}"`:""}`;
  if(kind==="bool")return `<input type="checkbox"${a} data-k="bool" data-def="${opts?1:0}" ${(v==null?opts:v)?"checked":""}>`;
  if(kind==="sel"){const d=typeof optional==="string"?optional:undefined;return `<select${a} data-k="sel"${d!==undefined?` data-def="${esc(d)}"`:""}>${selOpts(v,opts,d)}</select>`}
