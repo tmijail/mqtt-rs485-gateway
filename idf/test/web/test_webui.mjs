@@ -1786,9 +1786,12 @@ function fieldDefaults() {
  * the tag, the id, the classes, the other attributes in order of the name, the value or the state
  * that the user sees (=value, :checked, :selected) and the children. The attributes that the
  * browser keeps as properties (value, checked, selected) come from the properties, and a style
- * as the browser reads it.
+ * as the browser reads it. @p whole: all the children of each container, not only its fields.
  */
-const fieldDom = (sels) => page.evaluate((ss) => {
+const fieldDom = (sels, whole = false) => page.evaluate(([ss, all]) => {
+    /* #329: a container with display:contents (the mount of a component in a static container) is
+       not a part of the layout: its children count as the children of its parent */
+    const kids = (n) => [...n.childNodes].flatMap((c) => (c.nodeType === 1 && c.style.display === "contents" ? kids(c) : [c]));
     const ser = (n) => {
         if (n.nodeType === 3) return n.textContent.trim() ? JSON.stringify(n.textContent) : "";
         if (n.nodeType !== 1) return "";
@@ -1798,12 +1801,13 @@ const fieldDom = (sels) => page.evaluate((ss) => {
         if (n.tagName === "INPUT") s += n.type === "checkbox" ? (n.checked ? ":checked" : ":unchecked") : `=${JSON.stringify(n.value)}`;
         if (n.tagName === "SELECT" || n.tagName === "OPTION") s += `=${JSON.stringify(n.value)}`;
         if (n.tagName === "OPTION" && n.selected) s += ":selected";
-        const c = [...n.childNodes].map(ser).filter(Boolean);
+        const c = kids(n).map(ser).filter(Boolean);
         return c.length ? `${s}(${c.join(" ")})` : s;
     };
+    if (all) return Object.fromEntries(ss.map((sel) => [sel, kids(document.querySelector(sel)).map(ser).filter(Boolean)]));
     return Object.fromEntries(ss.map((sel) => [sel, [...document.querySelectorAll(`${sel} .fld`)]
         .filter((f) => !f.parentElement.closest(".fld") && !f.querySelector('[data-p="ota.ca_file"]')).map(ser)]));
-}, sels);
+}, [sels, whole]);
 
 /* GW_WEBUI_WRITE_FIELD_DOM=1 writes the part of @p name of the fixture (the two tests below run at
  * the same time: each one reads the file again before it writes) */
@@ -2232,6 +2236,235 @@ test("+ client keeps the typed values of the cards with fields only (#328)", asy
     assert.equal(await page.isVisible("#pw2-f"), true);
     assert.equal(await page.inputValue("#i-pw2"), "");
     await waitText("#b-chg", /^6 changes, not saved$/);
+});
+
+/* Issue #329: the lists and groups (the card Time, the allowed clients of Modbus TCP, the backup
+ * brokers, the device prefix, store & forward) move to Preact components. These tests examine the
+ * behaviour on main (d2052e9): the move must keep it. */
+const LIST_CARDS = ["#f-ntp", "#f-mbc", "#f-bk", "#f-pfx", "#f-sf"];
+const LIST_DOM = join(ROOT, "idf/test/web/fixtures/list-cards.json");
+/** The documents of the DOM test: the full configuration with changes of the lists. */
+const LIST_DOCS = {
+    full: () => undefined,
+    none: () => {
+        const d = JSON.parse(readFileSync(FULL_CONFIG, "utf8"));
+        delete d.ntp; delete d.modbus_tcp.allowed_clients; delete d.mqtt.backup_brokers;
+        delete d.sparkplug.device_prefix; delete d.sparkplug.store_forward;
+        return JSON.stringify(d);
+    },
+    max: () => {
+        const d = JSON.parse(readFileSync(FULL_CONFIG, "utf8"));
+        d.ntp = { servers: ["a", "b", "a"] };
+        d.modbus_tcp.allowed_clients = ["10.0.0.1", "10.0.0.2", "10.0.0.3", "10.0.0.4", "10.0.0.5", "10.0.0.6", "10.0.0.7", "10.0.0.7"];
+        d.mqtt.backup_brokers = [{ host: "b1" }, { host: "b2", port: 1884 }, { host: "b3", port: 1885 }];
+        d.mqtt.tls.enabled = false;
+        d.sparkplug.device_prefix = "a:b<c>:d";
+        d.sparkplug.store_forward = { enabled: false, sd: { enabled: true, max_kb: 1024 } };
+        return JSON.stringify(d);
+    },
+    sf: () => {
+        const d = JSON.parse(readFileSync(FULL_CONFIG, "utf8"));
+        d.sparkplug.store_forward = { enabled: true, sd: { enabled: false, max_kb: 2048 } };
+        return JSON.stringify(d);
+    },
+};
+for (const [name, doc] of Object.entries(LIST_DOCS)) {
+    test(`the lists and groups keep the DOM of main (${name}, #329)`, async () => {
+        await open({ config: doc() });
+        await tab("config");
+        const got = await fieldDom(LIST_CARDS, true);
+        await noChanges();
+        if (process.env.GW_WEBUI_WRITE_FIELD_DOM) {
+            let all = { _comment: "Issue #329: the DOM of the lists and groups (all the children of each container) on main (d2052e9), for the documents of LIST_DOCS of test_webui.mjs. The move to Preact components keeps it. To write it again after an intended change: GW_WEBUI_WRITE_FIELD_DOM=1 node --test --test-name-pattern=\"#329\" test_webui.mjs, then look at the diff." };
+            try { all = JSON.parse(readFileSync(LIST_DOM, "utf8")); } catch { /* the first write */ }
+            (await import("node:fs")).writeFileSync(LIST_DOM, `${JSON.stringify({ ...all, [name]: got }, null, 1)}\n`);
+        }
+        const want = JSON.parse(readFileSync(LIST_DOM, "utf8"))[name];
+        for (const sel of LIST_CARDS) assert.deepEqual(got[sel], want[sel], sel);
+    });
+}
+
+const MBC = '[data-ladd="mbc"]';
+const mbcRows = () => page.$$eval('[data-p^="modbus_tcp.allowed_clients."]', (is) => is.map((i) => i.value));
+
+test("+ client adds an empty row with the focus, up to 8; x removes a row; a duplicate stays (#216, #310, #329)", async () => {
+    await open();
+    await tab("config");
+    assert.deepEqual(await mbcRows(), ["192.168.1.0/24"]);
+    await page.click(MBC);
+    assert.deepEqual(await mbcRows(), ["192.168.1.0/24", ""]);
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.p), "modbus_tcp.allowed_clients.1");
+    await page.fill('[data-p="modbus_tcp.allowed_clients.1"]', "010.000.000.000/8");
+    await page.focus('[data-p="modbus_tcp.local_unit_id"]');
+    assert.equal(await page.inputValue('[data-p="modbus_tcp.allowed_clients.1"]'), "10.0.0.0/8", "the IPv4 normalization of a network (#226)");
+    for (let i = 2; i < 8; i++) await page.click(MBC);
+    assert.equal(await page.isDisabled(MBC), true, "8 clients at most");
+    await page.click('[data-ldel="mbc.7"]');
+    await page.fill('[data-p="modbus_tcp.allowed_clients.2"]', "192.168.1.0/24");
+    assert.equal(await page.isDisabled(MBC), false);
+    // an empty row is an error at its field (#191); a duplicate item stays (#310)
+    await check();
+    const e = page.locator('[data-p="modbus_tcp.allowed_clients.3"] + .ferr');
+    await e.waitFor();
+    assert.equal(await page.getAttribute('[data-p="modbus_tcp.allowed_clients.3"]', "aria-invalid"), "true");
+    for (let i = 6; i >= 3; i--) await page.click(`[data-ldel="mbc.${i}"]`);
+    assert.deepEqual(await mbcRows(), ["192.168.1.0/24", "10.0.0.0/8", "192.168.1.0/24"]);
+    await tab("json");
+    assert.deepEqual((await rawJson()).modbus_tcp.allowed_clients, ["192.168.1.0/24", "10.0.0.0/8", "192.168.1.0/24"]);
+    await tab("config");
+    assert.equal((await fieldSums()).mbtcp, "port 502 · 3 allowed clients · local unit 100");
+    for (let i = 2; i >= 0; i--) await page.click(`[data-ldel="mbc.${i}"]`);
+    await tab("json");
+    assert.equal("allowed_clients" in (await rawJson()).modbus_tcp, false, "the last x removes the key");
+});
+
+test("+ broker adds a backup broker with the focus on its host, up to 3; the port of the primary is the placeholder (#216, #250, #329)", async () => {
+    await open();
+    await tab("config");
+    await page.click('[data-ladd="bk"]');
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.p), "mqtt.backup_brokers.1.host");
+    await page.fill('[data-p="mqtt.backup_brokers.1.host"]', "10.0.0.2");
+    await page.click('[data-ladd="bk"]');
+    assert.equal(await page.isDisabled('[data-ladd="bk"]'), true, "3 backup brokers at most");
+    assert.deepEqual(await page.$$eval("#f-bk td.bko", (t) => t.map((x) => x.textContent)), ["Backup 1", "Backup 2", "Backup 3"]);
+    assert.equal(await page.getAttribute('[data-p="mqtt.backup_brokers.2.port"]', "placeholder"), "8883");
+    await page.fill('[data-p="mqtt.port"]', "");
+    await page.uncheck('[data-p="mqtt.tls.enabled"]');
+    assert.equal(await page.textContent("#bk-p"), "1883", "without TLS the default port is 1883");
+    assert.equal(await page.getAttribute('[data-p="mqtt.backup_brokers.2.port"]', "placeholder"), "1883");
+    await page.fill('[data-p="mqtt.backup_brokers.0.port"]', "");
+    await page.fill('[data-p="mqtt.backup_brokers.2.host"]', "10.0.0.3");
+    await page.fill('[data-p="mqtt.backup_brokers.2.port"]', "1885");
+    await tab("json");
+    assert.deepEqual((await rawJson()).mqtt.backup_brokers, [{ host: "192.168.1.11" }, { host: "10.0.0.2" }, { host: "10.0.0.3", port: 1885 }]);
+    await tab("config");
+    await page.click('[data-ldel="bk.1"]');
+    assert.deepEqual(await page.$$eval('[data-p$=".host"][data-p^="mqtt.backup_brokers."]', (i) => i.map((x) => x.value)), ["192.168.1.11", "10.0.0.3"]);
+    assert.equal((await fieldSums()).mqtt, "192.168.1.10:1883 · MQTT 5 · 2 backup brokers");
+    // at a phone width the placeholder says where the port comes from
+    await page.setViewportSize({ width: 390, height: 800 });
+    await tab("json");
+    await tab("config");
+    assert.equal(await page.getAttribute('[data-p="mqtt.backup_brokers.0.port"]', "placeholder"), "1883 (the port of the primary broker)");
+});
+
+test("an error of a backup broker shows at its field; an error of the list at the list (#191, #329)", async () => {
+    await open();
+    await tab("config");
+    await page.click('[data-ladd="bk"]');
+    await check();
+    const f = '[data-p="mqtt.backup_brokers.1.host"]';
+    await page.locator(`${f} + .ferr`).waitFor();
+    assert.equal(await page.getAttribute(f, "aria-invalid"), "true");
+    assert.match(await page.textContent("#msg"), /^1 error: MQTT · Host of backup broker 2 · /);
+    await page.click('[data-ldel="bk.1"]');
+    assert.equal(await page.locator("#f-bk .ferr").count(), 0);
+    await validateWith((j) => { j.mqtt.backup_brokers = [{ host: "a" }, { host: "b" }, { host: "c" }, { host: "d" }]; });
+    await page.locator("#f-bk + .ferr").waitFor();
+    assert.equal(await page.textContent('.card.cc[data-cc="mqtt"] > h2.ch > .ebadge'), "1 error");
+});
+
+const LEVEL = (i) => `[data-lvl="${i}"]`;
+const topic0 = () => page.textContent('[data-topic="0"]');
+
+test("the device prefix: + level, the levels with text go into the document, x removes a level (#172, #329)", async () => {
+    await open();
+    await tab("config");
+    assert.deepEqual(await page.$$eval("[data-lvl]", (is) => is.map((i) => [i.value, i.placeholder, i.getAttribute("aria-label")])),
+        [["acme", "level 1", "Level 1"], ["berlin", "level 2", "Level 2"]]);
+    await page.click("[data-add-lvl]");
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.lvl), "2");
+    // an empty level stays in the form, and the document has only the levels with text
+    await noChanges();
+    await page.fill(LEVEL(2), " pack:ing ");
+    assert.match(await topic0(), /\/acme:berlin:packing:Meter1 /);
+    assert.equal(await page.inputValue(LEVEL(2)), " pack:ing ", "the field keeps the typed text");
+    await page.click("[data-add-lvl]");
+    assert.equal(await page.inputValue(LEVEL(2)), "packing", "a new draw of the levels shows the stored form");
+    await page.fill(LEVEL(3), "line3");
+    await page.fill(LEVEL(0), "");
+    await tab("json");
+    assert.equal((await rawJson()).sparkplug.device_prefix, "berlin:packing:line3");
+    await tab("config");
+    // a new view of the form draws the levels of the document
+    assert.deepEqual(await page.$$eval("[data-lvl]", (is) => is.map((i) => i.value)), ["berlin", "packing", "line3"]);
+    await page.click('[data-del-lvl="1"]');
+    assert.deepEqual(await page.$$eval("[data-lvl]", (is) => is.map((i) => i.value)), ["berlin", "line3"]);
+    for (let i = 1; i >= 0; i--) await page.click(`[data-del-lvl="${i}"]`);
+    await tab("json");
+    assert.equal("device_prefix" in (await rawJson()).sparkplug, false, "no level with text: no key");
+    await tab("config");
+    assert.match(await topic0(), /\/GW01\/Meter1 /);
+});
+
+test("an error of the device prefix shows at its levels (#172, #191, #329)", async () => {
+    await open();
+    await tab("config");
+    await validateWith((j) => { j.sparkplug.device_prefix = "a".repeat(60) + ":" + "b".repeat(60); });
+    await page.locator("#f-pfx + .ferr").waitFor();
+    assert.equal(await page.getAttribute("#f-pfx", "aria-invalid"), "true");
+    assert.match(await page.textContent("#msg"), /^1 error: Sparkplug · Device prefix \(location\) · /);
+});
+
+const SF = { en: "#sf-en", sd: "#sf-sd", kb: "#sf-kb" };
+const sfState = () => page.evaluate(() => ["sf-en", "sf-sd", "sf-kb"].map((id) => { const e = document.getElementById(id); return e.type === "checkbox" ? [e.checked, e.disabled] : [e.value, e.disabled]; })
+    .concat([[document.getElementById("sf-sd-h").className, document.getElementById("sf-sd-h").textContent], [document.getElementById("sf-kb-h").textContent.replace(/\s/g, " ")]]));
+
+test("store & forward: the spill controls follow Keep the changes, and the form writes true, false or an object (#221, #329)", async () => {
+    await open({ config: LIST_DOCS.sf() });
+    await tab("config");
+    assert.deepEqual(await sfState(), [[true, false], [false, false], ["2048", false], ["hidden", ""], ["= 2 MB. 64 to 4 194 304 KB."]]);
+    await page.check(SF.sd);
+    assert.deepEqual((await sfState())[3], ["lwarn", "The board has a pull-up on D0 (GPIO45), a strapping pin. The spill does not change its level at reset: an eFuse of the module sets the voltage of the flash. Read more"]);
+    assert.equal(await page.getAttribute("#sf-sd-h a", "href"), "https://mijail.ar/mqtt-rs485-gateway/reference/store-and-forward/#the-microsd-card-and-gpio45");
+    await page.fill(SF.kb, "1536");
+    assert.equal((await sfState())[4][0], "= 1.5 MB. 64 to 4 194 304 KB.");
+    await tab("json");
+    assert.deepEqual((await rawJson()).sparkplug.store_forward, { enabled: true, sd: { enabled: true, max_kb: 1536 } });
+    await tab("config");
+    // back to the stored values: no change
+    await page.uncheck(SF.sd);
+    await page.fill(SF.kb, "2048");
+    await noChanges();
+    // without store & forward the spill controls are off and disabled
+    await page.uncheck(SF.en);
+    assert.deepEqual(await sfState(), [[false, false], [false, true], ["2048", true], ["hint", "Turn on store & forward first."], ["= 2 MB. 64 to 4 194 304 KB."]]);
+    await tab("json");
+    assert.deepEqual((await rawJson()).sparkplug.store_forward, { enabled: false, sd: { enabled: false, max_kb: 2048 } });
+    await tab("config");
+    await page.check(SF.en);
+    await page.fill(SF.kb, "");
+    assert.equal((await sfState())[4][0], "= 128 MB. 64 to 4 194 304 KB.");
+    await tab("json");
+    assert.equal((await rawJson()).sparkplug.store_forward, true, "the default spill keys give true");
+});
+
+test("an error of store & forward shows at its control (#191, #221, #329)", async () => {
+    await open();
+    await tab("config");
+    await page.fill(SF.kb, "10");
+    await check();
+    const e = page.locator(`${SF.kb} + .ferr`);
+    await e.waitFor();
+    assert.equal(await page.getAttribute(SF.kb, "aria-invalid"), "true");
+    assert.equal(await page.getAttribute(SF.kb, "aria-describedby"), await e.getAttribute("id"));
+    assert.match(await page.textContent("#msg"), /^1 error: Sparkplug · Space on the card \(KB\) · /);
+    await page.fill(SF.kb, "131072");
+    assert.equal(await check(), true);
+    assert.equal(await page.locator("#f-sf .ferr").count(), 0);
+});
+
+test("the lists keep a stored value of a wrong type when the form only shows it (A1, #329)", async () => {
+    const doc = JSON.parse(readFileSync(FULL_CONFIG, "utf8"));
+    doc.modbus_tcp.allowed_clients = [5, "10.0.0.0/8"];
+    doc.mqtt.backup_brokers = [{ host: "b1", port: "1884" }];
+    doc.sparkplug.device_prefix = 5;
+    await open({ config: JSON.stringify(doc) });
+    await tab("config");
+    await noChanges();
+    await tab("json");
+    const j = await rawJson();
+    assert.deepEqual([j.modbus_tcp.allowed_clients, j.mqtt.backup_brokers, j.sparkplug.device_prefix], [[5, "10.0.0.0/8"], [{ host: "b1", port: "1884" }], 5]);
 });
 
 describe("web UI", { concurrency: JOBS }, () => {

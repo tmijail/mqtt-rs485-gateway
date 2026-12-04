@@ -1,0 +1,90 @@
+{
+ "_comment": "Issue #329: the DOM of the lists and groups (all the children of each container) on main (d2052e9), for the documents of LIST_DOCS of test_webui.mjs. The move to Preact components keeps it. To write it again after an intended change: GW_WEBUI_WRITE_FIELD_DOM=1 node --test --test-name-pattern=\"#329\" test_webui.mjs, then look at the diff.",
+ "full": {
+  "#f-ntp": [
+   "div.fld[data-perr=ntp.servers][tabindex=-1](span.lbl(span#l-ntp(\"SNTP servers\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About SNTP servers][data-t=SNTP servers][data-x=ntp][type=button](\"?\")) div.lst[aria-labelledby=l-ntp][role=group](div.lrow(span.num(\"1\") input#i-ntp.servers.0[aria-label=SNTP server 1][data-k=str][data-p=ntp.servers.0][maxlength=127]=\"pool.ntp.org\" button[aria-label=Remove the server 1][data-ldel=ntp.0][type=button](\"x\")) div.lrow(span.num(\"2\") input#i-ntp.servers.1[aria-label=SNTP server 2][data-k=str][data-p=ntp.servers.1][maxlength=127]=\"192.168.1.1\" button[aria-label=Remove the server 2][data-ldel=ntp.1][type=button](\"x\"))) div.ladd.row(button[data-ladd=ntp][type=button](\"+ server\")))"
+  ],
+  "#f-mbc": [
+   "div.fld.lfld[data-perr=modbus_tcp.allowed_clients][tabindex=-1](span.lbl(span#l-mbc(\"Allowed clients\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Allowed clients][data-t=Allowed clients][data-x=mbc][type=button](\"?\")) div.lst[aria-labelledby=l-mbc][role=group](div.lrow(span.num(\"1\") input#i-modbus_tcp.allowed_clients.0[aria-label=Allowed client 1][data-k=str][data-p=modbus_tcp.allowed_clients.0][maxlength=18][placeholder=a.b.c.d or a.b.c.d/n]=\"192.168.1.0/24\" button[aria-label=Remove the client 1][data-ldel=mbc.0][type=button](\"x\"))) div.ladd.row(button[data-ladd=mbc][type=button](\"+ client\") span.hint(\"Up to 8. Empty = any client.\")))"
+  ],
+  "#f-bk": [
+   "div.tbox(table(colgroup(col col col col) tbody(tr.bkh(th(\"Order\") th(\"Host\") th(\"Port\") th) tr.bkp(td.mut(span.bko(\"Primary\")) td.mut(span#bk-h(\"192.168.1.10\") span.hint(\"(Broker and Port above)\")) td.mut(span#bk-p(\"8883\")) td) tr(td.bko(\"Backup 1\") td.bkf(label.bkl[for=i-mqtt.backup_brokers.0.host](\"Host\") input#i-mqtt.backup_brokers.0.host[aria-label=Host of backup broker 1][data-k=str][data-p=mqtt.backup_brokers.0.host][maxlength=127]=\"192.168.1.11\") td.bkf(label.bkl[for=i-mqtt.backup_brokers.0.port](\"Port\") input#i-mqtt.backup_brokers.0.port[aria-label=Port of backup broker 1][data-k=int][data-p=mqtt.backup_brokers.0.port][placeholder=8883]=\"8883\") td.bkx(button[aria-label=Remove backup broker 1][data-ldel=bk.0][type=button](\"x\"))))))",
+   "div.row[style=margin-top: 8px;](button[data-ladd=bk][type=button](\"+ broker\") span.hint(\"Up to 3 backup brokers.\"))"
+  ],
+  "#f-pfx": [
+   "span.row[style=gap: 2px;](input[aria-label=Level 1][data-lvl=0][maxlength=96][placeholder=level 1][size=12]=\"acme\" button[data-del-lvl=0][title=Remove this level](\"x\"))",
+   "span.row[style=gap: 2px;](span.mut(\":\") input[aria-label=Level 2][data-lvl=1][maxlength=96][placeholder=level 2][size=12]=\"berlin\" button[data-del-lvl=1][title=Remove this level](\"x\"))",
+   "button[data-add-lvl=1](\"+ level\")"
+  ],
+  "#f-sf": [
+   "div.fld(span.lbl(label[for=sf-en](\"Keep the changes without a session\")) input#sf-en[data-perr=sparkplug.store_forward.enabled][type=checkbox]:checked)",
+   "div.fld(span.lbl(label[for=sf-sd](\"Spill to the microSD card\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Spill to the microSD card][data-t=Spill to the microSD card][data-x=sfsd][type=button](\"?\")) input#sf-sd[aria-describedby=sf-sd-h][data-perr=sparkplug.store_forward.sd.enabled][type=checkbox]:checked span#sf-sd-h.lwarn(\"The board has a pull-up on D0 (GPIO45), a strapping pin. The spill does not change its level at reset: an eFuse of the module sets the voltage of the flash. \" a[href=https://mijail.ar/mqtt-rs485-gateway/reference/store-and-forward/#the-microsd-card-and-gpio45][rel=noopener][target=_blank](\"Read more\")))",
+   "div.fld(span.lbl(label[for=sf-kb](\"Space on the card (KB)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Space on the card (KB)][data-t=Space on the card (KB)][data-x=sfkb][type=button](\"?\")) input#sf-kb[aria-describedby=sf-kb-h][data-perr=sparkplug.store_forward.sd.max_kb][inputmode=numeric][placeholder=131072]=\"131072\" span#sf-kb-h.hint(\"= 128 MB. 64 to 4 194 304 KB.\"))"
+  ]
+ },
+ "none": {
+  "#f-ntp": [
+   "div.fld[data-perr=ntp.servers][tabindex=-1](span.lbl(span#l-ntp(\"SNTP servers\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About SNTP servers][data-t=SNTP servers][data-x=ntp][type=button](\"?\")) div.lst[aria-labelledby=l-ntp][role=group](div.lrow(span.num(\"1\") input#i-ntp.servers.0[aria-label=SNTP server 1][data-k=str][data-p=ntp.servers.0][maxlength=127][placeholder=pool.ntp.org (default)]=\"\" button[aria-label=Remove the server 1][data-ldel=ntp.0][disabled=][type=button](\"x\"))) div.ladd.row(button[data-ladd=ntp][type=button](\"+ server\")))"
+  ],
+  "#f-mbc": [
+   "div.fld.lfld[data-perr=modbus_tcp.allowed_clients][tabindex=-1](span.lbl(span#l-mbc(\"Allowed clients\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Allowed clients][data-t=Allowed clients][data-x=mbc][type=button](\"?\")) div.lst[aria-labelledby=l-mbc][role=group] div.ladd.row(button[data-ladd=mbc][type=button](\"+ client\") span.hint(\"Up to 8. Empty = any client.\")))"
+  ],
+  "#f-bk": [
+   "div.tbox(table(colgroup(col col col col) tbody(tr.bkh(th(\"Order\") th(\"Host\") th(\"Port\") th) tr.bkp(td.mut(span.bko(\"Primary\")) td.mut(span#bk-h(\"192.168.1.10\") span.hint(\"(Broker and Port above)\")) td.mut(span#bk-p(\"8883\")) td))))",
+   "div.row[style=margin-top: 8px;](button[data-ladd=bk][type=button](\"+ broker\") span.hint(\"Up to 3 backup brokers.\"))"
+  ],
+  "#f-pfx": [
+   "button[data-add-lvl=1](\"+ level\")"
+  ],
+  "#f-sf": [
+   "div.fld(span.lbl(label[for=sf-en](\"Keep the changes without a session\")) input#sf-en[data-perr=sparkplug.store_forward.enabled][type=checkbox]:unchecked)",
+   "div.fld(span.lbl(label[for=sf-sd](\"Spill to the microSD card\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Spill to the microSD card][data-t=Spill to the microSD card][data-x=sfsd][type=button](\"?\")) input#sf-sd[aria-describedby=sf-sd-h][data-perr=sparkplug.store_forward.sd.enabled][disabled=][type=checkbox]:unchecked span#sf-sd-h.hint(\"Turn on store & forward first.\"))",
+   "div.fld(span.lbl(label[for=sf-kb](\"Space on the card (KB)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Space on the card (KB)][data-t=Space on the card (KB)][data-x=sfkb][type=button](\"?\")) input#sf-kb[aria-describedby=sf-kb-h][data-perr=sparkplug.store_forward.sd.max_kb][disabled=][inputmode=numeric][placeholder=131072]=\"131072\" span#sf-kb-h.hint(\"= 128 MB. 64 to 4 194 304 KB.\"))"
+  ]
+ },
+ "max": {
+  "#f-ntp": [
+   "div.fld[data-perr=ntp.servers][tabindex=-1](span.lbl(span#l-ntp(\"SNTP servers\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About SNTP servers][data-t=SNTP servers][data-x=ntp][type=button](\"?\")) div.lst[aria-labelledby=l-ntp][role=group](div.lrow(span.num(\"1\") input#i-ntp.servers.0[aria-label=SNTP server 1][data-k=str][data-p=ntp.servers.0][maxlength=127]=\"a\" button[aria-label=Remove the server 1][data-ldel=ntp.0][type=button](\"x\")) div.lrow(span.num(\"2\") input#i-ntp.servers.1[aria-label=SNTP server 2][data-k=str][data-p=ntp.servers.1][maxlength=127]=\"b\" button[aria-label=Remove the server 2][data-ldel=ntp.1][type=button](\"x\")) div.lrow(span.num(\"3\") input#i-ntp.servers.2[aria-label=SNTP server 3][data-k=str][data-p=ntp.servers.2][maxlength=127]=\"a\" button[aria-label=Remove the server 3][data-ldel=ntp.2][type=button](\"x\"))) div.ladd.row(button[data-ladd=ntp][disabled=][type=button](\"+ server\") span.hint(\"3 servers at most.\")))"
+  ],
+  "#f-mbc": [
+   "div.fld.lfld[data-perr=modbus_tcp.allowed_clients][tabindex=-1](span.lbl(span#l-mbc(\"Allowed clients\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Allowed clients][data-t=Allowed clients][data-x=mbc][type=button](\"?\")) div.lst[aria-labelledby=l-mbc][role=group](div.lrow(span.num(\"1\") input#i-modbus_tcp.allowed_clients.0[aria-label=Allowed client 1][data-k=str][data-p=modbus_tcp.allowed_clients.0][maxlength=18][placeholder=a.b.c.d or a.b.c.d/n]=\"10.0.0.1\" button[aria-label=Remove the client 1][data-ldel=mbc.0][type=button](\"x\")) div.lrow(span.num(\"2\") input#i-modbus_tcp.allowed_clients.1[aria-label=Allowed client 2][data-k=str][data-p=modbus_tcp.allowed_clients.1][maxlength=18][placeholder=a.b.c.d or a.b.c.d/n]=\"10.0.0.2\" button[aria-label=Remove the client 2][data-ldel=mbc.1][type=button](\"x\")) div.lrow(span.num(\"3\") input#i-modbus_tcp.allowed_clients.2[aria-label=Allowed client 3][data-k=str][data-p=modbus_tcp.allowed_clients.2][maxlength=18][placeholder=a.b.c.d or a.b.c.d/n]=\"10.0.0.3\" button[aria-label=Remove the client 3][data-ldel=mbc.2][type=button](\"x\")) div.lrow(span.num(\"4\") input#i-modbus_tcp.allowed_clients.3[aria-label=Allowed client 4][data-k=str][data-p=modbus_tcp.allowed_clients.3][maxlength=18][placeholder=a.b.c.d or a.b.c.d/n]=\"10.0.0.4\" button[aria-label=Remove the client 4][data-ldel=mbc.3][type=button](\"x\")) div.lrow(span.num(\"5\") input#i-modbus_tcp.allowed_clients.4[aria-label=Allowed client 5][data-k=str][data-p=modbus_tcp.allowed_clients.4][maxlength=18][placeholder=a.b.c.d or a.b.c.d/n]=\"10.0.0.5\" button[aria-label=Remove the client 5][data-ldel=mbc.4][type=button](\"x\")) div.lrow(span.num(\"6\") input#i-modbus_tcp.allowed_clients.5[aria-label=Allowed client 6][data-k=str][data-p=modbus_tcp.allowed_clients.5][maxlength=18][placeholder=a.b.c.d or a.b.c.d/n]=\"10.0.0.6\" button[aria-label=Remove the client 6][data-ldel=mbc.5][type=button](\"x\")) div.lrow(span.num(\"7\") input#i-modbus_tcp.allowed_clients.6[aria-label=Allowed client 7][data-k=str][data-p=modbus_tcp.allowed_clients.6][maxlength=18][placeholder=a.b.c.d or a.b.c.d/n]=\"10.0.0.7\" button[aria-label=Remove the client 7][data-ldel=mbc.6][type=button](\"x\")) div.lrow(span.num(\"8\") input#i-modbus_tcp.allowed_clients.7[aria-label=Allowed client 8][data-k=str][data-p=modbus_tcp.allowed_clients.7][maxlength=18][placeholder=a.b.c.d or a.b.c.d/n]=\"10.0.0.7\" button[aria-label=Remove the client 8][data-ldel=mbc.7][type=button](\"x\"))) div.ladd.row(button[data-ladd=mbc][disabled=][type=button](\"+ client\") span.hint(\"Up to 8. Empty = any client.\")))"
+  ],
+  "#f-bk": [
+   "div.tbox(table(colgroup(col col col col) tbody(tr.bkh(th(\"Order\") th(\"Host\") th(\"Port\") th) tr.bkp(td.mut(span.bko(\"Primary\")) td.mut(span#bk-h(\"192.168.1.10\") span.hint(\"(Broker and Port above)\")) td.mut(span#bk-p(\"8883\")) td) tr(td.bko(\"Backup 1\") td.bkf(label.bkl[for=i-mqtt.backup_brokers.0.host](\"Host\") input#i-mqtt.backup_brokers.0.host[aria-label=Host of backup broker 1][data-k=str][data-p=mqtt.backup_brokers.0.host][maxlength=127]=\"b1\") td.bkf(label.bkl[for=i-mqtt.backup_brokers.0.port](\"Port\") input#i-mqtt.backup_brokers.0.port[aria-label=Port of backup broker 1][data-k=int][data-p=mqtt.backup_brokers.0.port][placeholder=8883]=\"\") td.bkx(button[aria-label=Remove backup broker 1][data-ldel=bk.0][type=button](\"x\"))) tr(td.bko(\"Backup 2\") td.bkf(label.bkl[for=i-mqtt.backup_brokers.1.host](\"Host\") input#i-mqtt.backup_brokers.1.host[aria-label=Host of backup broker 2][data-k=str][data-p=mqtt.backup_brokers.1.host][maxlength=127]=\"b2\") td.bkf(label.bkl[for=i-mqtt.backup_brokers.1.port](\"Port\") input#i-mqtt.backup_brokers.1.port[aria-label=Port of backup broker 2][data-k=int][data-p=mqtt.backup_brokers.1.port][placeholder=8883]=\"1884\") td.bkx(button[aria-label=Remove backup broker 2][data-ldel=bk.1][type=button](\"x\"))) tr(td.bko(\"Backup 3\") td.bkf(label.bkl[for=i-mqtt.backup_brokers.2.host](\"Host\") input#i-mqtt.backup_brokers.2.host[aria-label=Host of backup broker 3][data-k=str][data-p=mqtt.backup_brokers.2.host][maxlength=127]=\"b3\") td.bkf(label.bkl[for=i-mqtt.backup_brokers.2.port](\"Port\") input#i-mqtt.backup_brokers.2.port[aria-label=Port of backup broker 3][data-k=int][data-p=mqtt.backup_brokers.2.port][placeholder=8883]=\"1885\") td.bkx(button[aria-label=Remove backup broker 3][data-ldel=bk.2][type=button](\"x\"))))))",
+   "div.row[style=margin-top: 8px;](button[data-ladd=bk][disabled=][type=button](\"+ broker\") span.hint(\"Up to 3 backup brokers.\"))"
+  ],
+  "#f-pfx": [
+   "span.row[style=gap: 2px;](input[aria-label=Level 1][data-lvl=0][maxlength=96][placeholder=level 1][size=12]=\"a\" button[data-del-lvl=0][title=Remove this level](\"x\"))",
+   "span.row[style=gap: 2px;](span.mut(\":\") input[aria-label=Level 2][data-lvl=1][maxlength=96][placeholder=level 2][size=12]=\"b<c>\" button[data-del-lvl=1][title=Remove this level](\"x\"))",
+   "span.row[style=gap: 2px;](span.mut(\":\") input[aria-label=Level 3][data-lvl=2][maxlength=96][placeholder=level 3][size=12]=\"d\" button[data-del-lvl=2][title=Remove this level](\"x\"))",
+   "button[data-add-lvl=1](\"+ level\")"
+  ],
+  "#f-sf": [
+   "div.fld(span.lbl(label[for=sf-en](\"Keep the changes without a session\")) input#sf-en[data-perr=sparkplug.store_forward.enabled][type=checkbox]:unchecked)",
+   "div.fld(span.lbl(label[for=sf-sd](\"Spill to the microSD card\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Spill to the microSD card][data-t=Spill to the microSD card][data-x=sfsd][type=button](\"?\")) input#sf-sd[aria-describedby=sf-sd-h][data-perr=sparkplug.store_forward.sd.enabled][disabled=][type=checkbox]:checked span#sf-sd-h.hint(\"Turn on store & forward first.\"))",
+   "div.fld(span.lbl(label[for=sf-kb](\"Space on the card (KB)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Space on the card (KB)][data-t=Space on the card (KB)][data-x=sfkb][type=button](\"?\")) input#sf-kb[aria-describedby=sf-kb-h][data-perr=sparkplug.store_forward.sd.max_kb][disabled=][inputmode=numeric][placeholder=131072]=\"1024\" span#sf-kb-h.hint(\"= 1 MB. 64 to 4 194 304 KB.\"))"
+  ]
+ },
+ "sf": {
+  "#f-ntp": [
+   "div.fld[data-perr=ntp.servers][tabindex=-1](span.lbl(span#l-ntp(\"SNTP servers\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About SNTP servers][data-t=SNTP servers][data-x=ntp][type=button](\"?\")) div.lst[aria-labelledby=l-ntp][role=group](div.lrow(span.num(\"1\") input#i-ntp.servers.0[aria-label=SNTP server 1][data-k=str][data-p=ntp.servers.0][maxlength=127]=\"pool.ntp.org\" button[aria-label=Remove the server 1][data-ldel=ntp.0][type=button](\"x\")) div.lrow(span.num(\"2\") input#i-ntp.servers.1[aria-label=SNTP server 2][data-k=str][data-p=ntp.servers.1][maxlength=127]=\"192.168.1.1\" button[aria-label=Remove the server 2][data-ldel=ntp.1][type=button](\"x\"))) div.ladd.row(button[data-ladd=ntp][type=button](\"+ server\")))"
+  ],
+  "#f-mbc": [
+   "div.fld.lfld[data-perr=modbus_tcp.allowed_clients][tabindex=-1](span.lbl(span#l-mbc(\"Allowed clients\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Allowed clients][data-t=Allowed clients][data-x=mbc][type=button](\"?\")) div.lst[aria-labelledby=l-mbc][role=group](div.lrow(span.num(\"1\") input#i-modbus_tcp.allowed_clients.0[aria-label=Allowed client 1][data-k=str][data-p=modbus_tcp.allowed_clients.0][maxlength=18][placeholder=a.b.c.d or a.b.c.d/n]=\"192.168.1.0/24\" button[aria-label=Remove the client 1][data-ldel=mbc.0][type=button](\"x\"))) div.ladd.row(button[data-ladd=mbc][type=button](\"+ client\") span.hint(\"Up to 8. Empty = any client.\")))"
+  ],
+  "#f-bk": [
+   "div.tbox(table(colgroup(col col col col) tbody(tr.bkh(th(\"Order\") th(\"Host\") th(\"Port\") th) tr.bkp(td.mut(span.bko(\"Primary\")) td.mut(span#bk-h(\"192.168.1.10\") span.hint(\"(Broker and Port above)\")) td.mut(span#bk-p(\"8883\")) td) tr(td.bko(\"Backup 1\") td.bkf(label.bkl[for=i-mqtt.backup_brokers.0.host](\"Host\") input#i-mqtt.backup_brokers.0.host[aria-label=Host of backup broker 1][data-k=str][data-p=mqtt.backup_brokers.0.host][maxlength=127]=\"192.168.1.11\") td.bkf(label.bkl[for=i-mqtt.backup_brokers.0.port](\"Port\") input#i-mqtt.backup_brokers.0.port[aria-label=Port of backup broker 1][data-k=int][data-p=mqtt.backup_brokers.0.port][placeholder=8883]=\"8883\") td.bkx(button[aria-label=Remove backup broker 1][data-ldel=bk.0][type=button](\"x\"))))))",
+   "div.row[style=margin-top: 8px;](button[data-ladd=bk][type=button](\"+ broker\") span.hint(\"Up to 3 backup brokers.\"))"
+  ],
+  "#f-pfx": [
+   "span.row[style=gap: 2px;](input[aria-label=Level 1][data-lvl=0][maxlength=96][placeholder=level 1][size=12]=\"acme\" button[data-del-lvl=0][title=Remove this level](\"x\"))",
+   "span.row[style=gap: 2px;](span.mut(\":\") input[aria-label=Level 2][data-lvl=1][maxlength=96][placeholder=level 2][size=12]=\"berlin\" button[data-del-lvl=1][title=Remove this level](\"x\"))",
+   "button[data-add-lvl=1](\"+ level\")"
+  ],
+  "#f-sf": [
+   "div.fld(span.lbl(label[for=sf-en](\"Keep the changes without a session\")) input#sf-en[data-perr=sparkplug.store_forward.enabled][type=checkbox]:checked)",
+   "div.fld(span.lbl(label[for=sf-sd](\"Spill to the microSD card\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Spill to the microSD card][data-t=Spill to the microSD card][data-x=sfsd][type=button](\"?\")) input#sf-sd[aria-describedby=sf-sd-h][data-perr=sparkplug.store_forward.sd.enabled][type=checkbox]:unchecked span#sf-sd-h.hidden)",
+   "div.fld(span.lbl(label[for=sf-kb](\"Space on the card (KB)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Space on the card (KB)][data-t=Space on the card (KB)][data-x=sfkb][type=button](\"?\")) input#sf-kb[aria-describedby=sf-kb-h][data-perr=sparkplug.store_forward.sd.max_kb][inputmode=numeric][placeholder=131072]=\"2048\" span#sf-kb-h.hint(\"= 2 MB. 64 to 4 194 304 KB.\"))"
+  ]
+ }
+}
