@@ -27,7 +27,7 @@ export function noteAttrs(ns, cls) {
     return { class: [cls, ...c].filter(Boolean).join(" "), "aria-invalid": c.includes("err") ? "true" : undefined, "aria-describedby": ns[0].id };
 }
 
-/* the same number: the typed text of an int control stays while it gives the value of the document */
+/* the same number: the typed text of an int or num control stays while it gives the value of the document */
 const sameNum = (t, v) => (t.trim() === "" ? v == null : Number(t) === v || (Number.isNaN(Number(t)) && Number.isNaN(v)));
 
 /**
@@ -52,16 +52,17 @@ export function Control({ path, kind, opts, def, ml, ph, aria, desc }) {
            draws again; a selection of it gives that value back */
         const inv = first != null && !opts.includes(first), bad = v != null && !opts.includes(v), s = v ?? def;
         c = <select {...a} data-def={def} onChange={(ev) => input(path, kind, inv191(ev.target) ? INV : ev.target.value, def)}>
-            {inv && <option value={String(first)} data-inv selected={bad}>(invalid value)</option>}
+            {inv && <option value={String(first)} data-inv="" selected={bad}>(invalid value)</option>}
             {opts.map((x) => <option value={x} selected={!bad && x === s}>{def != null && x === def ? `${x} (default)` : x}</option>)}
         </select>;
     } else {
-        /* the typed text of an int (typedOf of store.js) stays while it gives the value of the document */
-        const t = kind === "int" ? typedOf(path).value : null, typed = t !== null && sameNum(t, v);
+        /* the typed text of an int or a num (typedOf of store.js) stays while it gives the value of
+           the document: "0514", or "1." while the user types a decimal */
+        const num = kind === "int" || kind === "num", t = num ? typedOf(path).value : null, typed = t !== null && sameNum(t, v);
         c = <input {...a} type={kind === "pw" ? "password" : undefined} autocomplete={kind === "pw" ? "new-password" : undefined}
             maxLength={ml} placeholder={ph} value={typed ? t : v == null ? "" : String(v)}
             onInput={(ev) => batch(() => {
-                if (kind === "int") typedOf(path).value = ev.target.value;
+                if (num) typedOf(path).value = ev.target.value;
                 input(path, kind, ev.target.value, def);
             })} />;
     }

@@ -3,7 +3,8 @@
 import { $, cfg, msg, setCfg, setTab, tab } from "./core.js";
 import { field, get, inv191, set } from "./fields.js";
 import { ccHead, ccSum, devClosed } from "./cards.js";
-import { devMore, tagsInit, tagTable } from "./tags.js";
+import { devMore, tagBox, tagsInit } from "./tags.js";
+import { mountTags } from "./tags.jsx";
 import { updTopics } from "./umh.js";
 import { lioMarks, renderLio } from "./localio.jsx";
 import { devParams, devTinfo, dtSel, readParams, renderTypes } from "./types.js";
@@ -28,9 +29,9 @@ export function renderForms(){
  <p class="offnote${d.enabled===false?"":" hidden"}" id="off-${i}">Disabled. The gateway does not poll this device and sends no DBIRTH. The validation still examines it.</p>
  ${devMore(i)}
  <div class="topic" data-topic="${i}"></div>
- ${typed?devParams(d,i)+devTinfo(d,i):tagTable(d,`devices.${i}`)}
+ ${typed?devParams(d,i)+devTinfo(d,i):tagBox(`devices.${i}`)}
  <div class="row" style="margin-top:10px">${typed?"":`<button data-add-tag="devices.${i}">+ tag</button><button data-mk-type="${i}">Make a type from these tags</button>`}<button data-del-dev="${i}">Remove device</button></div></div></div>`}).join("");
- tagsInit();updTopics();ccSum();
+ mountTags();tagsInit();updTopics();ccSum();
 }
 export function readForms(){
  readParams();

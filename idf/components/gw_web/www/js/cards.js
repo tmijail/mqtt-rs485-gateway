@@ -3,7 +3,7 @@
 import { $, cfg } from "./core.js";
 import { esc, get } from "./fields.js";
 import { qi } from "./help.js";
-import { tblUpd } from "./tags.js";
+import { tblUpd } from "./tags.jsx";
 import { val } from "./umh.js";
 import { devTagN, dtUsersNow } from "./types.js";
 import { cap1 } from "./firmware.js";
