@@ -2093,8 +2093,14 @@ test("a Wi-Fi scan that does not end stops after 20 s with its message (#208, #3
     await tab("config");
     const seen = await wifiRoute({ status: 200, body: { state: "done", networks: NETS } }, 1000);
     await page.click("#w-find");
-    await until(() => seen.length >= 1, "the first request of the scan");
-    await page.clock.fastForward(20000);
+    // the page sets the limit after the first answer, then polls each 1 s: one step of the fake
+    // clock for each poll, and a wait for the request of that poll (none after the limit)
+    const ended = async () => (await page.locator("#w-nets").filter({ hasText: /^No list/ }).count()) > 0;
+    for (let i = 0; i < 40 && !(await ended()); i++) {
+        const k = seen.length;
+        await page.clock.runFor(1000);
+        await until(() => seen.length > k, "the next poll", 1000).catch(() => {});
+    }
     await waitText("#w-nets", /^No list of the networks \(202\): the search did not end$/);
     assert.equal(seen[0], "?new=1");
     assert.ok(seen.length <= 21, String(seen.length));
