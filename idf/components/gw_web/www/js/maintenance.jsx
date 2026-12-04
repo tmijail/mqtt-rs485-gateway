@@ -1,13 +1,12 @@
 // Issue #311: the microSD card, the access point (#187), the
 // buttons of the Status tab, Identify (#207) and the card Restart and reset (#209 #203). #334: the
 // state of the card and of the access point are components mounted once that read the answer of
-// the poll (stat of status.jsx), and an effect sets their buttons and the card Restart and reset;
-// the dialogs (ask() of dialog.js) still take an HTML text, with esc().
+// the poll (stat of status.jsx), and an effect sets their buttons and the card Restart and reset.
+// #387: the dialogs (ask() of dialog.jsx) take their content as nodes.
 import { effect } from "@preact/signals";
 import { $, api } from "./core.js";
 import { mount } from "./ui.jsx";
-import { esc } from "./fields.js";
-import { ask, RST } from "./dialog.js";
+import { ask, RST } from "./dialog.jsx";
 import { poll, st0, stat } from "./status.jsx";
 
 const CS={unsupported:"not supported in this build",unchecked:"not checked",absent:"no card",not_mounted:"cannot mount",mounted:"mounted",formatting:"formatting",formatted:"formatted"},SP={off:"off",not_started:"did not start",on:"on",failed:"FAILED",stopped:"stopped"};
@@ -56,7 +55,7 @@ export function idShow(left){const b=$("#ident"),m=$("#id-msg");clearTimeout(idT
 /* #209 #203: the card Restart and reset. The first line of a dialog tells which gateway it is. */
 function rrmsg(t,c){const m=$("#rr-msg");m.textContent=t;m.className=c||"mut"}
 export function who(){const s=st0||{},g=s.gateway||{},sp=s.sparkplug,i=((s.network||{}).interfaces||[]).find(x=>x.active);
- return [g.name&&esc(g.name),sp&&esc(`${sp.group_id} / ${sp.edge_node_id}`),esc((i&&i.ipv4)||location.hostname),s.firmware&&`firmware ${esc(s.firmware)}`].filter(x=>x).join(" &middot; ")}
+ return [g.name,sp&&`${sp.group_id} / ${sp.edge_node_id}`,(i&&i.ipv4)||location.hostname,s.firmware&&`firmware ${s.firmware}`].filter(x=>x).join(" · ")}
 const apOf=()=>{const a=(st0||{}).ap||{};return a.available&&a.ssid?a.ssid:""};
 
 /* the wiring of the elements of this part: main.js calls it once, in the order of the page */
@@ -64,13 +63,13 @@ export function init(){
 mount($("#st-sd"),<Sd />);mount($("#st-ap"),<Ap />);
 effect(stSync);
 $("#ap-stop").onclick=async()=>{const a=apl(),n=a.clients||0;if(!await ask({title:"Close the access point?",action:"Close the access point",danger:true,
-  html:`<p>${esc(a.ssid||"The access point")} stops in a few seconds. ${n?`Its ${n} client${n>1?"s lose":" loses"} the connection.`:"It has no client now."}</p>${a.request_via_ap?'<p class="warnline">This browser uses the access point: this page then stops.</p>':""}<p class="mut">To start it again, push the BOOT button for 2 to 10 s.</p>`}))return;
+  body:<><p>{`${a.ssid||"The access point"} stops in a few seconds. ${n?`Its ${n} client${n>1?"s lose":" loses"} the connection.`:"It has no client now."}`}</p>{!!a.request_via_ap&&<p class="warnline">This browser uses the access point: this page then stops.</p>}<p class="mut">To start it again, push the BOOT button for 2 to 10 s.</p></>}))return;
  const r=await api("POST","/api/ap/stop"),m=$("#ap-msg");m.textContent=r.status===202?"The access point stops in a few seconds.":`Not closed (${r.status}): ${(r.json||{}).error||""}`;m.className=r.status===202?"ok":"bad"};
 $("#sd-fmt").onclick=async()=>{const c=sdc(),n=c.other_entries||0;
- if(!await ask({title:"Format the microSD card?",action:"Format the card",danger:true,word:"FORMAT",fact:[c.name&&esc(c.name),c.size_mb&&mb(c.size_mb),esc(CS[c.state]||c.state||"")].filter(x=>x).join(" · "),
-  html:`<ul><li>The format erases <b>all</b> the contents of the card, also the samples that wait for the send.</li>${n>0?`<li>The card has <b>${n} ${n>1?"files or folders":"file or folder"}</b> that ${n>1?"are":"is"} not from the gateway. The format also erases ${n>1?"them":"it"}.</li>`:""}<li>The card is only for the gateway. Restart the gateway after the format.</li></ul>`}))return;
+ if(!await ask({title:"Format the microSD card?",action:"Format the card",danger:true,word:"FORMAT",fact:[c.name,c.size_mb&&mb(c.size_mb),CS[c.state]||c.state||""].filter(x=>x).join(" · "),
+  body:<ul><li>The format erases <b>all</b> the contents of the card, also the samples that wait for the send.</li>{n>0&&<li>The card has <b>{`${n} ${n>1?"files or folders":"file or folder"}`}</b>{` that ${n>1?"are":"is"} not from the gateway. The format also erases ${n>1?"them":"it"}.`}</li>}<li>The card is only for the gateway. Restart the gateway after the format.</li></ul>}))return;
  const r=await api("POST","/api/card/format?confirm=1");sdmsg(r.status===202?"Format started: the card state above shows the progress.":`Not formatted (${r.status}): ${(r.json||{}).error||""}`,r.status===202?"ok":"bad")};
-$("#cd-del").onclick=async()=>{if(!await ask({title:"Erase the core dump?",action:"Erase the core dump",danger:true,html:"<p>The gateway erases the dump from the flash. You cannot download it again. Download it first.</p>"}))return;const r=await api("DELETE","/api/coredump"),m=$("#cd-msg");m.textContent=r.status===200?"Erased.":`Not erased (${r.status}): ${(r.json||{}).error||""}`;m.className=r.status===200?"ok":"bad"};
+$("#cd-del").onclick=async()=>{if(!await ask({title:"Erase the core dump?",action:"Erase the core dump",danger:true,body:<p>The gateway erases the dump from the flash. You cannot download it again. Download it first.</p>}))return;const r=await api("DELETE","/api/coredump"),m=$("#cd-msg");m.textContent=r.status===200?"Erased.":`Not erased (${r.status}): ${(r.json||{}).error||""}`;m.className=r.status===200?"ok":"bad"};
 $("#settime").onclick=async()=>{const r=await api("POST","/api/time",JSON.stringify({utc_ms:Date.now()})),m=$("#tm-msg");m.textContent=r.status===200?"Time set.":`Time not set (${r.status}): ${(r.json||{}).error||""}`;m.className=r.status===200?"ok":"bad";poll(true)};
 $("#rebirth").onclick=async()=>{const r=await api("POST","/api/rebirth"),m=$("#rb-msg");m.textContent=r.status===202?"NBIRTH and every DBIRTH requested.":`No rebirth (${r.status}): ${(r.json||{}).error||""}`;m.className=r.status===202?"ok":"bad"};
 $("#sd-rst").onclick=async()=>{if(!await ask(RST))return;const r=await api("POST","/api/restart");sdmsg(r.status===202?"Restarting…":`Not restarted (${r.status}): ${(r.json||{}).error||""}`,r.status===202?"":"bad")};
@@ -78,9 +77,9 @@ $("#ident").onclick=async()=>{const r=await api("POST","/api/identify"),j=r.json
  if(r.status===202||(r.status===409&&j.identify_left_s))idShow(j.identify_left_s||10);else{const m=$("#id-msg");m.className="bad";m.textContent=`Not started (${r.status}): ${j.error||""}`}};
 $("#rr-restart").onclick=async()=>{if(!await ask(RST))return;const r=await api("POST","/api/restart");rrmsg(r.status===202?"Restarting…":`Not restarted (${r.status}): ${(r.json||{}).error||""}`,r.status===202?"":"bad")};
 $("#rr-safe").onclick=async()=>{const ap=apOf();if(!await ask({title:"Restart into safe mode?",action:"Restart into safe mode",danger:true,fact:who(),
-  html:`<p>The gateway restarts in safe mode. It does not poll and does not connect to MQTT: the hosts get the NDEATH and show the tags as stale.</p><p>Only the network, this page, the shell and the firmware upload operate.${ap?` The access point <b>${esc(ap)}</b> starts.`:""} The configuration stays.</p><p class="mut">Safe mode ends after 60 min, or with a restart.</p>`}))return;
+  body:<><p>The gateway restarts in safe mode. It does not poll and does not connect to MQTT: the hosts get the NDEATH and show the tags as stale.</p><p>Only the network, this page, the shell and the firmware upload operate.{ap&&<> The access point <b>{ap}</b> starts.</>} The configuration stays.</p><p class="mut">Safe mode ends after 60 min, or with a restart.</p></>}))return;
  const r=await api("POST","/api/restart?safe=1");rrmsg(r.status===202?"Restarting into safe mode…":`Not restarted (${r.status}): ${(r.json||{}).error||""}`,r.status===202?"":"bad")};
 $("#rr-reset").onclick=async()=>{const ap=apOf();if(!await ask({title:"Do a factory reset of the gateway?",action:"Erase and restart",danger:true,word:"ERASE",fact:who(),
-  html:`<ul><li>The gateway erases the configuration, the secrets (for example the MQTT password), the certificate of the web UI, the web password and the pulse counters of the DIs. The restart also sets the Modbus counters to 0.</li><li>Then it restarts in commissioning mode: no polling and no MQTT until it gets a new configuration.</li>${ap?`<li>The access point <b>${esc(ap)}</b> starts. Its Wi-Fi password is a new commissioning password: only the serial console shows it.</li>`:""}<li>The web UI gets a new certificate: the browser shows a warning again.</li></ul><p class="warnline">This page stops. <a href="/api/config?download=1" download>Export the configuration</a> first if you need it again.</p>`}))return;
+  body:<><ul><li>The gateway erases the configuration, the secrets (for example the MQTT password), the certificate of the web UI, the web password and the pulse counters of the DIs. The restart also sets the Modbus counters to 0.</li><li>Then it restarts in commissioning mode: no polling and no MQTT until it gets a new configuration.</li>{ap&&<li>The access point <b>{ap}</b> starts. Its Wi-Fi password is a new commissioning password: only the serial console shows it.</li>}<li>The web UI gets a new certificate: the browser shows a warning again.</li></ul><p class="warnline">This page stops. <a href="/api/config?download=1" download>Export the configuration</a> first if you need it again.</p></>}))return;
  const r=await api("POST","/api/factory-reset?confirm=1");rrmsg(r.status===202?"Erased: the gateway restarts in commissioning mode. This page stops: open the web UI again with the commissioning password of the serial console.":`Not erased (${r.status}): ${(r.json||{}).error||""}`,r.status===202?"ok":"bad")};
 }

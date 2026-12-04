@@ -7,7 +7,7 @@ const names=a=>(Array.isArray(a)?a:[]).map(t=>t&&t.name!=null?String(t.name):"")
 export function dtNames(){return names(cfg&&cfg.device_types)}
 /* #332: the names of the types in the document of the last draw. The name field of a type writes
    at each input, but the field Device type of a device keeps the old name until the change of the
-   name field (actions.js): the device card and the type rows find the type of a device with these
+   name field (actions.jsx): the device card and the type rows find the type of a device with these
    names */
 export function dtNamesDrawn(){return names(refOf("device_types"))}
 /* #276: the template parameters that the user defines. A type has a list of {name, type, default}

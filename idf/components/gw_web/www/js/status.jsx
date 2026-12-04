@@ -4,9 +4,9 @@
 // parts, and an element that stays (a (?) button, a DO button) keeps the focus and its explainer.
 import { effect, signal } from "@preact/signals";
 import { $, api } from "./core.js";
-import { ask } from "./dialog.js";
+import { ask } from "./dialog.jsx";
 import { plur } from "./cards.js";
-import { rec290, upd191 } from "./save.js";
+import { rec290, upd191 } from "./save.jsx";
 import { lines, mount, Qi } from "./ui.jsx";
 import { xSync } from "./help.js";
 import { fwUp, setFwW } from "./firmware.jsx";
@@ -103,8 +103,8 @@ async function doClick(n, on, p, now) {
     const act = p ? `Pulse DO ${n}` : `Turn ${on ? "on" : "off"} DO ${n}`;
     if (!doAsked) {
         if (!await ask({ title: `${act}?`, action: act, danger: true, fact: `DO ${n} · now ${now ? "on" : "off"} · ${p ? `pulse DO, ${grp(p)} ms` : "no local rule"}`,
-            html: `<p class="warnline">${on ? `Make sure that it is safe to start the machine on DO ${n}. A machine or a device on this output can start immediately.` : `Make sure that it is safe to stop the machine on DO ${n}. A machine or a device on this output can stop immediately.`}</p>` +
-                `<ul>${p ? `<li>The DO is on for ${grp(p)} ms, and then off.</li>` : ""}<li>The new state goes to the Sparkplug host in the next NDATA, as for an NCMD.</li><li>An NCMD from a host, or the safe state (failsafe), can change the DO again.</li><li>This page does not ask again for the next changes. It asks again after you load the page again.</li></ul>` })) return;
+            body: <><p class="warnline">{on ? `Make sure that it is safe to start the machine on DO ${n}. A machine or a device on this output can start immediately.` : `Make sure that it is safe to stop the machine on DO ${n}. A machine or a device on this output can stop immediately.`}</p>
+                <ul>{!!p && <li>{`The DO is on for ${grp(p)} ms, and then off.`}</li>}<li>The new state goes to the Sparkplug host in the next NDATA, as for an NCMD.</li><li>An NCMD from a host, or the safe state (failsafe), can change the DO again.</li><li>This page does not ask again for the next changes. It asks again after you load the page again.</li></ul></> })) return;
         doAsked = true;
     }
     doBusy.value = new Set(doBusy.value).add(n);

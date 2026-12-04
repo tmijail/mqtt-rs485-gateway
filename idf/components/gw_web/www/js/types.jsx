@@ -3,7 +3,7 @@
 // "Remove type" is disabled while devices use the type (decision of the product owner); the
 // validation also refuses a device with a type that does not exist.
 // + tag, x, Remove type, + parameter, x of a parameter, a new name of a type or a parameter and
-// another type of a parameter go to the handlers of actions.js (data-add-tag, data-del-tag,
+// another type of a parameter go to the handlers of actions.jsx (data-add-tag, data-del-tag,
 // data-del-dt, data-add-par, data-del-par, and the change of a field): the change,
 // renderForms(). The header of a type row and its summary follow the signals (RowHead of ui.jsx).
 import { useComputed } from "@preact/signals";
@@ -30,7 +30,7 @@ export function dtApply(j, open, save) {
 
 /* the devices that use the type @p j, with their live names (#362): the devices and their types of
    the document of the draw (the field Device type of a device keeps the type of the draw until the
-   handler of actions.js draws the form again), and the name of the type of the draw */
+   handler of actions.jsx draws the form again), and the name of the type of the draw */
 function typeUsers(j) {
     const n = dtNamesDrawn()[j] ?? "", ds = refOf("devices");
     return n === "" || !Array.isArray(ds) ? [] : ds.flatMap((d, i) => (d && typeof d === "object" && d.type != null && String(d.type) === n ? [textOf(`devices.${i}.name`) || `Device ${i + 1}`] : []));

@@ -146,7 +146,7 @@ const setCh = (t, i, k, v) => { const s = st.value; lioWrite({ ...s, [t]: s[t].m
 /* the lists of the last draw of the form or the last check: a note of a check keeps its control
    until the next check or draw, also when the form adds or removes an item (as the old readLio()) */
 const lists = signal({});
-/** renderLio() and a check (save290() of save.js): the paths of the errors from the lists of the document. */
+/** renderLio() and a check (save290() of save.jsx): the paths of the errors from the lists of the document. */
 export function lioMarks() { lists.value = { ru: get(cfg, "local_io.rules"), fc: get(cfg, "local_io.fast_counters"), rl: get(cfg, "local_io.run_hours") }; }
 const marks = computed(() => {
     const { ru, fc, rl } = lists.value, m = { di: [], dout: [] };

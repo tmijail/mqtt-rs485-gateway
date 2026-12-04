@@ -2,15 +2,14 @@
 // as Preact components: the file fields (mqtt.tls.*_file, ota.ca_file), the card Certificates
 // and its dialogs. The list of the files and the certificate are signals: a load or a removal
 // changes each file field and the card at once.
-import { render } from "preact";
 import { useRef, useState } from "preact/hooks";
 import { signal } from "@preact/signals";
 import { $, api, cfg, setCfg, tab } from "./core.js";
 import { input, keyOf, notesOf, set, textOf, write } from "./store.js";
 import { Field, lines, mount, Notes, noteAttrs, Qi } from "./ui.jsx";
-import { ask, RST } from "./dialog.js";
+import { ask, RST } from "./dialog.jsx";
 import { ccSum, plur } from "./cards.js";
-import { upd191 } from "./save.js";
+import { upd191 } from "./save.jsx";
 
 /** GET /api/files (the list in .files) and GET /api/web/certificate: null when the gateway did not
  *  send it, undefined before the first answer (the cards say "Reading…"). */
@@ -141,9 +140,9 @@ function Cert() {
 const outcome = (r, s, okT, badT) => (r.status === s ? { t: okT, c: "ok" } : { t: `${badT} (${r.status}): ${(r.json || {}).error || ""}`, c: "bad" });
 async function wcNew() {
     const w = wc.value, c = w && w.current, h = w ? w.hostname : "gateway";
-    if (!await askWith({ title: "Make a new self-signed certificate?", action: "Make a new certificate", danger: true },
-        c ? `Now: ${cn(c.subject)} · ${wcShort(c)} · until ${c.not_after}` : "",
-        <ul><li>{`The gateway makes a new key (EC P-256) and a certificate for ${h}.local and ${h}, valid until 2099-12-31.`}</li><li>{c && c.source === "loaded" ? "It deletes the certificate of the plant and its key. To use them again, load them again." : "It replaces the current certificate and its key."}</li><li><b>The new certificate applies after a restart.</b></li><li>Then the browser gives a warning, because no CA signs the new certificate. Compare its SHA-256 fingerprint with the console of the gateway.</li></ul>)) return;
+    if (!await ask({ title: "Make a new self-signed certificate?", action: "Make a new certificate", danger: true,
+        fact: c ? `Now: ${cn(c.subject)} · ${wcShort(c)} · until ${c.not_after}` : "",
+        body: <ul><li>{`The gateway makes a new key (EC P-256) and a certificate for ${h}.local and ${h}, valid until 2099-12-31.`}</li><li>{c && c.source === "loaded" ? "It deletes the certificate of the plant and its key. To use them again, load them again." : "It replaces the current certificate and its key."}</li><li><b>The new certificate applies after a restart.</b></li><li>Then the browser gives a warning, because no CA signs the new certificate. Compare its SHA-256 fingerprint with the console of the gateway.</li></ul> })) return;
     const r = await api("POST", "/api/web/certificate/new");
     await loadCert();
     wcMsg.value = outcome(r, 201, "A new self-signed certificate waits for the restart.", "No new certificate");
@@ -210,24 +209,11 @@ function Files() {
 }
 
 /* ---- the dialogs of the card Certificates (#193: a sheet on a phone) ---- */
-/* a part of the one <dialog> of dialog.js that a component draws; the component goes when the dialog closes */
-function host() {
-    const h = document.createElement("div");
-    h.style.display = "contents";
-    $("#dlg-b").append(h);
-    return h;
-}
-/** ask() of dialog.js with the fact @p fact and the content @p body as components. */
-function askWith(o, fact, body) {
-    const p = ask(o), h = host();
-    render(<>{fact && <p class="fact">{fact}</p>}{body}</>, h);
-    return p.finally(() => render(null, h));
-}
 /* the dialog of a load: @p Body gets ctl, and sets ctl.go (does the load, gives true to close the
    dialog); ctl.ready() sets the OK button */
 function certDlg(title, action, fact, Body) {
     const ctl = { go: async () => false, ready: (on) => { $("#dlg-ok").disabled = !on; } };
-    return askWith({ title, action, locked: true, go: () => ctl.go() }, fact, <Body ctl={ctl} />);
+    return ask({ title, action, locked: true, go: () => ctl.go(), fact, body: <Body ctl={ctl} /> });
 }
 /* a file picker of a dialog: the button, the name and the size of the chosen file; @p onFile gets
    {name, size, text} (the text of a file up to 64 KB) */
@@ -329,9 +315,9 @@ async function pfRemove(n) {
     const f = (filesOf() || []).find((x) => x.name === n);
     if (!f) return;
     const c = (f.certs || [])[0];
-    if (!await askWith({ title: `Remove ${n}?`, action: "Remove the file", danger: true },
-        `${kindText(f) ?? "Not PEM"}${c ? ` · ${cn(c.subject)} · ${days(c.not_after) < 0 ? "expired" : "until"} ${c.not_after}` : ""} · not used`,
-        <p>The gateway deletes the file from its flash. You cannot get it back from the gateway.</p>)) return;
+    if (!await ask({ title: `Remove ${n}?`, action: "Remove the file", danger: true,
+        fact: `${kindText(f) ?? "Not PEM"}${c ? ` · ${cn(c.subject)} · ${days(c.not_after) < 0 ? "expired" : "until"} ${c.not_after}` : ""} · not used`,
+        body: <p>The gateway deletes the file from its flash. You cannot get it back from the gateway.</p> })) return;
     const r = await api("DELETE", `/api/files/${encodeURIComponent(n)}`);
     await loadFiles();
     pfMsg.value = outcome(r, 200, `${n} removed.`, `${n} is not removed`);

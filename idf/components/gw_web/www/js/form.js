@@ -6,7 +6,7 @@ import { tblUpd } from "./tags.jsx";
 import { renderLio } from "./localio.jsx";
 import { renderTypes } from "./types.jsx";
 import { renderDevices } from "./devices.jsx";
-import { upd191 } from "./save.js";
+import { upd191 } from "./save.jsx";
 import { renderFieldCards } from "./fieldcards.jsx";
 import { renderLists, resetPrefix } from "./lists.jsx";
 import { renderSyslog } from "./syslog.jsx";

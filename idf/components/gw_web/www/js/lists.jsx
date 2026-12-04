@@ -1,7 +1,7 @@
 // Issue #329: the lists and groups of the configuration as Preact components: the card Time
 // (ntp.servers, #312) and the allowed clients of Modbus TCP (one list of strings), the backup
 // brokers of MQTT, the device prefix of Sparkplug (#172) and store & forward (#221).
-// + and x of the three lists go to the list handler of actions.js (data-ladd, data-ldel and
+// + and x of the three lists go to the list handler of actions.jsx (data-ladd, data-ldel and
 // LISTS below): the change, renderForms(). The device prefix and store & forward
 // write their key at each change.
 import { Fragment } from "preact";
@@ -12,7 +12,7 @@ import { Control, mount, Noted, Notes, noteAttrs, Qi } from "./ui.jsx";
 import { grp } from "./status.jsx";
 
 /** #201 #216 #221: the lists of the document (p: the key, max: the limit, def: the default of the
- *  parser, the first item when + makes the list); actions.js and the components read them. */
+ *  parser, the first item when + makes the list); actions.jsx and the components read them. */
 export const LISTS = { ntp: { p: "ntp.servers", max: 3, def: "pool.ntp.org" }, mbc: { p: "modbus_tcp.allowed_clients", max: 8 }, bk: { p: "mqtt.backup_brokers", max: 3 } };
 
 /**
