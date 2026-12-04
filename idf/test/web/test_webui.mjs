@@ -6359,6 +6359,141 @@ test("two DO requests at the same time keep their two buttons disabled until eac
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
+/* Issue #334, part 2: the cards Firmware (#215), microSD card, Access point (#187) and Log (#199,
+ * #200) move to Preact components. These tests examine the behaviour on main (fe84c1e): the move
+ * must keep it. */
+const TAB2_SELS = ["#fw-card", "div.card:has(> #st-sd)", "div.card:has(> #st-ap)"];
+const TAB2_DOM = join(ROOT, "idf/test/web/fixtures/status-cards-2.json");
+const BAD = '<img src=x onerror="window.__xss=1">';
+/** The answers [GET /api/status, GET /api/firmware] of the tests of part 2. */
+const TAB2_DOCS = {
+    normal: () => [fixture("GET /api/status"), fixture("GET /api/firmware")],
+    busy: () => {
+        const s = fixture("GET /api/status"), w = fixture("GET /api/firmware");
+        s.card = { state: "mounted", name: "SD16", size_mb: 15200, fat: "FAT32", cluster: 32768, free_mb: 15000, other_entries: 2 };
+        s.spill = { state: "on", detail: "", waiting: 120, ready: false, overwritten: 3, holes: 1, stranded: 0 };
+        s.card_format = { state: "running", elapsed_s: 7 };
+        s.ap = { ...s.ap, running: true, security: "wpa2", key: "web_password", clients: 1, left_s: 300 };
+        Object.assign(w, { phase: "downloading", state: "downloading e2e-v2", progress: 42, bytes: 420000, total: 1000000 });
+        return [s, w];
+    },
+    failsha: () => {
+        const s = fixture("GET /api/status"), w = fixture("GET /api/firmware");
+        s.card = { state: "formatted", name: "SD8", size_mb: 7600 };
+        s.card_format = { state: "done", duration_s: 12, fat: "FAT32", cluster: 32768, size_mb: 7600, simulated: true };
+        s.ap = { ...s.ap, running: true, simulated: true, security: "open", open_left_s: 90, left_s: null, clients: 0 };
+        Object.assign(w, { phase: "failed", state: "failed: the SHA-256 does not agree", sha256_expected: "a".repeat(64), sha256_file: "b".repeat(64) });
+        return [s, w];
+    },
+    trial: () => {
+        const s = fixture("GET /api/status"), w = fixture("GET /api/firmware");
+        s.card = { state: "not_mounted", detail: "no FAT" };
+        s.spill = { state: "failed", detail: "the card went away", stranded: 40 };
+        s.card_format = { state: "failed", duration_s: 3, error: "write error" };
+        s.ap = { ...s.ap, running: false, last_stop: "idle" };
+        Object.assign(w, { phase: "testing", state: "testing e2e-v3", trial: true, trial_left_s: 25, expected_mode: "normal", other: "0.8.0", other_state: "previous", can_boot_other: false });
+        return [s, w];
+    },
+    recovery: () => {
+        const s = fixture("GET /api/status"), w = fixture("GET /api/firmware");
+        s.mode = "recovery";
+        s.config = { ...s.config, error: "devices[0].unit_id: out of range <b>x</b>" };
+        s.ap = { available: false };
+        Object.assign(w, { other: "e2e-v2", other_state: "rejected", other_why: "restarted during the test (panic)", can_boot_other: true,
+            cfg_prev: { version: "0.8.0", saved: 1764500000, schema: 3 }, cfg_prev_restore: true });
+        return [s, w];
+    },
+    safe: () => {
+        const s = fixture("GET /api/status"), w = fixture("GET /api/firmware");
+        s.mode = "recovery";
+        s.safe_mode = { active: true, cause: "crash", left_s: 1200 };
+        Object.assign(w, { safe_mode: true, boot_count: 3, other: "0.8.0", other_state: "invalid", can_boot_other: false });
+        return [s, w];
+    },
+    rolledback: () => {
+        const s = fixture("GET /api/status"), w = fixture("GET /api/firmware");
+        Object.assign(w, { phase: "rolled_back", state: "rolled back from e2e-v2: restarted during the test (panic)", other: "e2e-v2", other_state: "rejected",
+            other_why: "restarted during the test (panic)", can_boot_other: true });
+        return [s, w];
+    },
+};
+/** Open the page with the answers @p st and @p fw of GET /api/status and GET /api/firmware, and wait
+ *  for the first draw of the card Firmware. */
+async function openTab2(st, fw) {
+    await open(undefined, async (p) => {
+        await p.route("**/api/status", (r) => r.fulfill({ json: st }));
+        await p.route("**/api/firmware", (r) => (r.request().method() === "GET" ? r.fulfill({ json: fw }) : r.continue()));
+    });
+    await page.waitForFunction(() => document.getElementById("fw-run").textContent !== "…" && document.getElementById("st-sd").textContent !== "");
+}
+for (const name of Object.keys(TAB2_DOCS)) {
+    test(`the cards Firmware, microSD card and Access point keep the DOM of main (${name}, #334)`, async () => {
+        await openTab2(...TAB2_DOCS[name]());
+        const got = await fieldDom(TAB2_SELS, true);
+        await sameDom(TAB2_DOM, name, got, TAB2_SELS);
+        await page.unrouteAll({ behavior: "ignoreErrors" });
+    });
+}
+
+test("the box of a refusal of the pre-flight check keeps the DOM of main, and its values are text (#192, #215, #334)", async () => {
+    await openTab2(...TAB2_DOCS.normal());
+    const er = `pre-flight check: image e2e-v9 refused: ${BAD} reason; NVS format 3 (this firmware reads 2); force installs it into recovery mode`;
+    await page.route("**/api/firmware", (r) => (r.request().method() === "POST" ? r.fulfill({ status: 409, json: { error: er } }) : r.fallback()));
+    await page.click('#fw-card [data-src="file"]');
+    await page.setInputFiles("#fw-file", { name: "gw<b>.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(4096, 0xe9) });
+    await page.click("#fw-go");
+    await (await dialog("Install gw<b>.bin?")).click();
+    await page.locator("#fw-ref:not(.hidden)").waitFor();
+    const got = await fieldDom(["#fw-ref"], true);
+    await sameDom(TAB2_DOM, "refusal", got, ["#fw-ref"]);
+    assert.equal(await page.locator("#fw-ref img, #fw-ref b:not(:first-child)").count(), 0);
+    assert.equal(await page.evaluate(() => window.__xss), undefined);
+    await page.click("#fw-rno");
+    assert.equal(await page.isVisible("#fw-ref"), false, "Cancel closes the box");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("the cards of part 2 show the values as text: the firmware, the card, the access point and a log tag (#334)", async () => {
+    const [s, w] = TAB2_DOCS.busy();
+    s.card.name = BAD;
+    s.ap.ssid = BAD;
+    w.running = BAD;
+    w.state = `downloading ${BAD}`;
+    const lv = fixture("GET /api/log/level");
+    lv.changed = [{ tag: BAD, level: "debug" }];
+    await openTab2(s, w);
+    await page.route("**/api/log/level", (r) => (r.request().method() === "GET" ? r.fulfill({ json: lv }) : r.fallback()));
+    await page.click("#lg-card > summary");
+    await page.locator("#lg-chg .pill").waitFor();
+    assert.equal(await page.locator("#fw-card img, #st-sd img, #st-ap img, #lg-card img").count(), 0);
+    assert.equal(await page.evaluate(() => window.__xss), undefined);
+    assert.match(await page.textContent("#st-ap"), /<img src=x/);
+    assert.match(await page.textContent("#lg-chg"), /<img src=x/);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("the card Log keeps the DOM of main: live, paused with waiting lines, an error, and the changed levels (#199, #200, #334)", async () => {
+    const lv = fixture("GET /api/log/level");
+    lv.changed = [{ tag: "edge", level: "debug" }, { tag: "poll", level: "warn" }];
+    await open(undefined, (p) => p.route("**/api/log/level", (r) => (r.request().method() === "GET" ? r.fulfill({ json: lv }) : r.fallback())));
+    const sels = ["#lg-st", "#lg-info", "#lg-chg", "#lg-tag", "#lg-lvl", "#lg-lines"];
+    const dom = async () => ({ ...(await fieldDom(sels, true)), chg: await page.evaluate(() => document.getElementById("lg-chg").className) });
+    await page.click("#lg-card > summary");
+    await page.locator("#lg-lines .ln").first().waitFor();
+    await page.locator("#lg-chg .pill").first().waitFor();
+    const live = await dom();
+    await page.click("#lg-pause");
+    mock.answer("GET /api/log", { ...fixture("GET /api/log"), since: 2, last: 4, lines: ["I (40000) web: one", "E (40001) bus: two"] });
+    await waitText("#lg-st", /^Paused: 2 new lines wait$/);
+    const paused = await dom();
+    await page.click("#lg-pause");
+    mock.answer("GET /api/log", { error: "busy" }, 503);
+    await waitText("#lg-st", /^No log lines \(503\): busy$/);
+    const failed = await dom();
+    await sameDom(TAB2_DOM, "log", { live, paused, failed }, ["live", "paused", "failed"]);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 describe("web UI", { concurrency: JOBS }, () => {
     before(async () => {
         browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});
