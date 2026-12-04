@@ -1,7 +1,6 @@
 // Issue #311: the Configuration form: renderForms, readForms, the
 // agreement of the form and the JSON tab (sync), and the tabs (show).
 import { $, cfg, msg, setCfg, setTab, tab } from "./core.js";
-import { get, inv191, set } from "./fields.js";
 import { ccSum } from "./cards.js";
 import { tblUpd } from "./tags.jsx";
 import { lioMarks, renderLio } from "./localio.jsx";
@@ -12,7 +11,7 @@ import { renderFieldCards } from "./fieldcards.jsx";
 import { renderLists, resetPrefix } from "./lists.jsx";
 import { renderSyslog } from "./syslog.jsx";
 import { loadCert, loadFiles } from "./files.jsx";
-import { drawn, INV, rule } from "./store.js";
+import { drawn, get } from "./store.js";
 
 export function renderForms(){
  /* #312: the reference of the rules of the components (store.js), and no note stays at a component */
@@ -27,17 +26,10 @@ export function renderForms(){
  renderDevices();
  tblUpd();ccSum();
 }
-export function readForms(){
- /* #331: the paths of the errors of the list items of Local I/O follow the lists of the read */
- lioMarks();
- /* #312: a control of a component (data-c) writes its key into cfg at each input; the rules of
-    each kind are rule() of store.js, also for the components */
- document.querySelectorAll("[data-p]:not([data-c] [data-p])").forEach(e=>{
-  const p=e.dataset.p.replace(/\.(\d+)(?=\.|$)/g,".$1"),k=e.dataset.k;
-  const [op,v]=rule(k,k==="bool"?e.checked:k==="sel"&&inv191(e)?INV:e.value,get(cfg,p),k==="bool"?e.dataset.def==="1":e.dataset.def);
-  if(op==="drop")unset(p);else if(op==="put")set(cfg,p,v);
- });
-}
+/* #312 #333: each control is a part of a component and writes its key into cfg at each input (the
+   rules of each kind are rule() of store.js), thus the form has nothing to read. #331: the paths of
+   the errors of the list items of Local I/O follow the lists of the read */
+export function readForms(){lioMarks()}
 export function unset(p){const ks=p.split(".");const o=get(cfg,ks.slice(0,-1).join("."));if(o)delete o[ks[ks.length-1]]}
 export function sync(from){
  try{

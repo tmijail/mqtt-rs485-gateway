@@ -1741,9 +1741,9 @@ test("the explainer formats its text: paragraphs, the last line in grey, code (#
 });
 
 // Decision A1 of the product owner (2026-12-03): a moved component does not convert a stored value
-// of a wrong type when the form only shows it; the validation marks it at its field. This test does
-// NOT pass on main (1082f87): there readForms() converts the values ("514" -> 514, 5 -> "5") and the
-// bar counts 3 changes without an edit. The old cards keep that conversion until they move.
+// of a wrong type when the form only shows it; the validation marks it at its field. This test did
+// NOT pass on main before #312 (1082f87): there readForms() converted the values ("514" -> 514, 5 ->
+// "5") and the bar counted 3 changes without an edit. Since #333 readForms() converts nothing.
 test("a moved card keeps a stored value of a wrong type when the form only shows it (A1, #312)", async () => {
     const doc = JSON.parse(readFileSync(FULL_CONFIG, "utf8"));
     doc.syslog.port = "514";

@@ -4,11 +4,10 @@ import { $, api, cfg, msg, setCfg, setTab, tab } from "./core.js";
 import { ask } from "./dialog.js";
 import { ccBadge, ccReveal, ccSum, plur } from "./cards.js";
 import { revealField } from "./tags.js";
-import { val } from "./umh.js";
 import { webOff } from "./network.js";
 import { readForms, renderForms, show, sync } from "./form.js";
 import { st0 } from "./status.js";
-import { addNote, clearNotes, get, newPw, owned } from "./store.js";
+import { addNote, clearNotes, get, newPw, owned, textOf } from "./store.js";
 import { who } from "./maintenance.js";
 import { resetPrefix } from "./lists.jsx";
 
@@ -62,9 +61,9 @@ function lbl191(e){const c=e.cloneNode(true);c.querySelectorAll("button.qi").for
 function where191(el){
  const p=(el.dataset.p||el.dataset.perr||"").split("."),w=[];
  /* "devices" or "device_types" without an index (the list itself): the card, as for other keys */
- if(p[0]==="devices"&&p[1]!==undefined){w.push(val(`devices.${p[1]}.name`)||`Device ${+p[1]+1}`);if(p[2]==="tags"&&p[3]!==undefined)w.push(val(`devices.${p[1]}.tags.${p[3]}.name`)||`Tag ${+p[3]+1}`)}
- else if(p[0]==="device_types"&&p[1]!==undefined){w.push(`Type ${val(`device_types.${p[1]}.name`)||+p[1]+1}`);if(p[2]==="tags"&&p[3]!==undefined)w.push(val(`device_types.${p[1]}.tags.${p[3]}.name`)||`Tag ${+p[3]+1}`);
-  if(p[2]==="params"&&p[3]!==undefined&&p[4]!=="name")w.push(val(`device_types.${p[1]}.params.${p[3]}.name`)||`Parameter ${+p[3]+1}`)}
+ if(p[0]==="devices"&&p[1]!==undefined){w.push(textOf(`devices.${p[1]}.name`)||`Device ${+p[1]+1}`);if(p[2]==="tags"&&p[3]!==undefined)w.push(textOf(`devices.${p[1]}.tags.${p[3]}.name`)||`Tag ${+p[3]+1}`)}
+ else if(p[0]==="device_types"&&p[1]!==undefined){w.push(`Type ${textOf(`device_types.${p[1]}.name`)||+p[1]+1}`);if(p[2]==="tags"&&p[3]!==undefined)w.push(textOf(`device_types.${p[1]}.tags.${p[3]}.name`)||`Tag ${+p[3]+1}`);
+  if(p[2]==="params"&&p[3]!==undefined&&p[4]!=="name")w.push(textOf(`device_types.${p[1]}.params.${p[3]}.name`)||`Parameter ${+p[3]+1}`)}
  else{const h=el.closest(".card"),h2=h&&h.querySelector("h2");if(h&&h.dataset.t)w.push(h.dataset.t);else if(h2)w.push(lbl191(h2))}
  let l=el.getAttribute("aria-label")||"",f;
  if(!l&&el.id&&(f=document.querySelector(`label[for="${el.id}"]`)))l=f.textContent;
@@ -136,11 +135,12 @@ export async function discard290(){const n=doc191()===undefined?-1:ndiff191(base
 function ndiff191(a,b){if(a===b)return 0;
  if(a&&b&&typeof a==="object"&&typeof b==="object"&&Array.isArray(a)===Array.isArray(b)){let n=0;for(const k of new Set([...Object.keys(a),...Object.keys(b)]))n+=ndiff191(a[k],b[k]);return n}
  return 1}
-/* the document of the open tab; readForms runs on a copy, cfg does not change */
+/* the document of the open tab: in the Configuration tab, the controls write cfg at each input
+   (#333: readForms() only updates the paths of the errors of Local I/O) */
 function doc191(){
  if(tab==="json"){try{return JSON.parse($("#raw").value)}catch(e){return undefined}}
- if(tab!=="config"||!cfg)return cfg;
- const keep=cfg;setCfg(JSON.parse(JSON.stringify(keep)));try{readForms();return cfg}finally{setCfg(keep)}
+ if(tab==="config"&&cfg)readForms();
+ return cfg;
 }
 export function upd191(){
  const bar=$("#bar");if(tab==="status"){bar.classList.add("hidden");return}
@@ -149,7 +149,8 @@ export function upd191(){
  /* #290: no change, no bar; the result of a save or of a failed load stays (pin290) */
  if(!on&&!bar.classList.contains("hidden")){msg("");$("#msg").title=""}
  bar.classList.toggle("hidden",!on);$("#b-disc").disabled=!n||busy290;
- $("#b-chg").innerHTML=n<0?'<span class="dot"></span>JSON not valid, not saved':n?`<span class="dot"></span>${n} change${n>1?"s":""}, not saved`:rec290()?'<span class="mut">Recovery mode: no change</span>':"";
+ {const s=document.createElement("span");if(n){s.className="dot";$("#b-chg").replaceChildren(s,n<0?"JSON not valid, not saved":`${n} change${n>1?"s":""}, not saved`)}
+  else if(rec290()){s.className="mut";s.textContent="Recovery mode: no change";$("#b-chg").replaceChildren(s)}else $("#b-chg").replaceChildren()}
 }
 export async function load(){
  const r=await api("GET","/api/config");

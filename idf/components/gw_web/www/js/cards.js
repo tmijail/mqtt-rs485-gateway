@@ -1,10 +1,8 @@
 // Issue #311: the collapsible cards of the Configuration tab (#222), the device and type rows,
 // the error count of each card (#191) and the summaries of the closed cards.
 import { $, cfg } from "./core.js";
-import { esc, get } from "./fields.js";
-import { qi } from "./help.js";
+import { shownOf, textOf } from "./store.js";
 import { tblUpd } from "./tags.jsx";
-import { val } from "./umh.js";
 import { cap1 } from "./firmware.js";
 import { pf, wc } from "./files.jsx";
 import { dtApply } from "./types.jsx";
@@ -20,16 +18,20 @@ const CCKEY="gw.cfg.cards",DEVKEY="gw.cfg.devices";
 function lsGet(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v&&typeof v==="object"?v:d}catch(e){return d}}
 function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 export const ccSt=lsGet(CCKEY,{}),devClosed=new Set(Object.keys(lsGet(DEVKEY,{})));
-export const ccHead=(id,body,t,open,cls)=>`<button type="button" class="coll" ${cls}="${esc(id)}" aria-expanded="${open}" aria-controls="${body}"><span class="car" aria-hidden="true">${open?"▾":"▸"}</span><span class="ct">${esc(t)}</span></button><span class="tsum${open&&cls==="data-cc"?" hidden":""}"></span><span class="ebadge hidden"></span>`;
+/* #333: an element @p tag with the attributes @p a (class: its class) and the children @p ch */
+function el(tag,a,...ch){const e=document.createElement(tag);Object.entries(a).forEach(([k,v])=>e.setAttribute(k,v));e.append(...ch);return e}
+/* the header of a card: its button (the caret and the title), the summary, the error count and
+   the (?) button of data-x (as Qi of ui.jsx). RowHead of ui.jsx draws the same header for a row */
+function ccHead(c,h,b){h.append(el("button",{type:"button",class:"coll","data-cc":c.dataset.cc,"aria-expanded":"false","aria-controls":b.id},el("span",{class:"car","aria-hidden":"true"}),el("span",{class:"ct"},c.dataset.t)),
+  el("span",{class:"tsum"}),el("span",{class:"ebadge hidden"}));
+ if(c.dataset.x)h.append(el("button",{type:"button",class:"qi","data-x":c.dataset.x,"data-t":c.dataset.t,"aria-label":`About ${c.dataset.t}`,"aria-expanded":"false","aria-controls":"xpl"},"?"))}
 function ccInit(){document.querySelectorAll("#tab-config .card.cc").forEach(c=>{const id=c.dataset.cc,b=document.createElement("div"),h=document.createElement("h2");
- b.className="ccb";b.id="ccb-"+id;b.append(...c.childNodes);h.className="ch";c.append(h,b);ccApply(c,ccOpenOf(c));
- if(c.dataset.x)h.insertAdjacentHTML("beforeend",qi(c.dataset.x,c.dataset.t))})}
+ b.className="ccb";b.id="ccb-"+id;b.append(...c.childNodes);h.className="ch";c.append(h,b);ccHead(c,h,b);ccApply(c,ccOpenOf(c))})}
 function ccOpenOf(c){const v=ccSt[c.dataset.cc];return typeof v==="boolean"?v:!c.hasAttribute("data-closed")}
 /* open (true) or close a card; save: keep the state in the browser. The header button stays the
    same element (a keyboard user keeps the focus): only its state and its caret change */
 export function ccApply(c,open,save){const h=c.querySelector(":scope>h2.ch"),b=c.querySelector(":scope>.ccb"),btn=h.querySelector(":scope>button.coll");
- if(btn){btn.setAttribute("aria-expanded",open);btn.querySelector(".car").textContent=open?"▾":"▸";h.querySelector(":scope>.tsum").classList.toggle("hidden",open)}
- else h.innerHTML=ccHead(c.dataset.cc,b.id,c.dataset.t,open,"data-cc");
+ btn.setAttribute("aria-expanded",open);btn.querySelector(".car").textContent=open?"▾":"▸";h.querySelector(":scope>.tsum").classList.toggle("hidden",open);
  c.classList.toggle("open",open);b.classList.toggle("hidden",!open);
  if(save){ccSt[c.dataset.cc]=open;lsSet(CCKEY,ccSt)}
  if(open)tblUpd();ccSum()}
@@ -48,8 +50,8 @@ export function ccReveal(el){if(!el||!el.closest)return;const d=el.closest(".dbo
 /* the number of errors at the fields of each card, in its header */
 export function ccBadge(){document.querySelectorAll("#tab-config .card.cc").forEach(c=>{const n=c.querySelectorAll(".ferr").length,e=c.querySelector(":scope>h2.ch>.ebadge");
  if(e){e.textContent=n?`${n} error${n>1?"s":""}`:"";e.classList.toggle("hidden",!n)}})}
-/* the summaries of the values, from the form (not the live status) */
-function ccBool(p,d){const e=document.querySelector(`[data-p="${p}"]`);if(e&&e.type==="checkbox")return e.checked;const v=get(cfg,p);return v==null?d:!!v}
+/* the summaries of the values, from the form (not the live status): the signals of the store */
+const ccBool=(p,d)=>shownOf(p,"bool",undefined,d),val=textOf;
 function ccList(p){return [...document.querySelectorAll(`[data-p^="${p}."]`)].map(e=>e.value.trim()).filter(x=>x)}
 export const plur=(n,w)=>`${n} ${w}${n===1?"":"s"}`,jn=a=>a.filter(x=>x).join(" · ");
 const CCSUM={

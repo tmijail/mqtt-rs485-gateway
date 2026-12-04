@@ -2,7 +2,7 @@
 // list handler (+ and x of the lists of lists.jsx), + device, + type, the tag operations, the device type of a device
 // (#213), the parameters (#276) and the listeners of the cards (#201 #208 #216 #221).
 import { $, cfg, msg, setCfg, setTab } from "./core.js";
-import { esc, get, inv191, set } from "./fields.js";
+import { esc } from "./fields.js";
 import { ask } from "./dialog.js";
 import { ccApply, plur, typeOpen, typeSave } from "./cards.js";
 import { dtApply } from "./types.jsx";
@@ -10,7 +10,7 @@ import { dtNameErr, dtNames, parText, PMAX } from "./types.js";
 import { LISTS } from "./lists.jsx";
 import { readForms, renderForms, show, unset } from "./form.js";
 import { discard290, imp290, save290, upd191 } from "./save.js";
-import { refOf } from "./store.js";
+import { get, inv191, refOf, set } from "./store.js";
 
 /* q5 of the decisions of #310: the first free <base><n> from 1, without a difference of case */
 function free191(base,names){const ns=names.map(n=>String(n).toLowerCase());let k=1;while(ns.includes((base+k).toLowerCase()))k++;return base+k}

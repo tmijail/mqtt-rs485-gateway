@@ -5,18 +5,18 @@
 //
 // The document stays the object cfg of core.js. This module imports only core.js, which imports
 // nothing (ESLint), so it is the bottom of the import graph of the components.
-// The adapter to the modules that did not move:
+// The links to the other modules:
 //   - renderForms() (form.js) calls drawn(): a new reference for the rules below, the signals of
 //     the keys from cfg, and no notes; mount() (ui.jsx) then draws the components again;
-//   - readForms() (form.js) reads no control of a component, and uses rule() for the others;
-//   - note191() and clear191() (save.js) call addNote() and clearNotes();
+//   - note191() and clear191() (save.js) call addNote() and clearNotes() for an element of a
+//     component (owned()), and mark a static element of index.html in the DOM;
 //   - help.js publishes the open explainer in xpl.
 // Preact draws at once (init below): a module that reads the DOM after a change finds the result.
 import { options } from "preact";
 import { batch, signal } from "@preact/signals";
 import { cfg } from "./core.js";
 
-/* the path access of the document ("." before an array index); fields.js exports them too */
+/* the path access of the document ("." before an array index) */
 export function get(o, p) { return p.split(".").reduce((a, k) => (a == null ? undefined : a[k]), o); }
 export function set(o, p, v) {
     const ks = p.split(".");
@@ -150,9 +150,17 @@ export function input(path, kind, raw, def) {
  *  reference of the key is taken first, as at an input. */
 export function write(path, v) { refOf(path); if (v === undefined) drop(path); else put(path, v); }
 
-/** True for an element in a part of the page that a component draws (its mount has data-c). The
- *  mount itself is static: its data-perr keeps the error of its key as the old code (#f-dt). */
-export const owned = (el) => { const c = el && el.closest && el.closest("[data-c]"); return !!c && c !== el; };
+/* the mounts of the components (mount() of ui.jsx) */
+const mounts = new WeakSet();
+/** mount() of ui.jsx: @p el is the mount of a component. */
+export const addMount = (el) => { mounts.add(el); };
+/** True for an element that a component draws: an element in a mount. A mount and the other
+ *  containers of index.html are static: their data-perr keeps the error of its key in the DOM, also
+ *  after a new draw of the form (#f-dt, #f-bk, #f-pfx, #f-sf). */
+export const owned = (el) => { for (let p = el && el.parentElement; p; p = p.parentElement) if (mounts.has(p)) return true; return false; };
+/** q8 of #310: true when the select @p el shows the option "(invalid value)" (data-inv): the
+ *  control keeps the stored value until a selection. */
+export const inv191 = (el) => !!el.selectedOptions[0]?.hasAttribute("data-inv");
 /** note191(): a note at the control of @p path. */
 export function addNote(path, text, cls) {
     const s = notesOf(path);

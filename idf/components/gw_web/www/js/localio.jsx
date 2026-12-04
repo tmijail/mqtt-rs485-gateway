@@ -7,8 +7,7 @@
 import { cloneElement } from "preact";
 import { batch, computed, signal } from "@preact/signals";
 import { $, cfg } from "./core.js";
-import { get, INV, notesOf, refOf, write } from "./store.js";
-import { inv191 } from "./fields.js";
+import { get, INV, inv191, notesOf, refOf, write } from "./store.js";
 import { Field, mount, Notes, noteAttrs, Qi } from "./ui.jsx";
 
 const SAFE = ["off", "on", "hold"], MODE = ["follow", "invert", "toggle"];

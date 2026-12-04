@@ -1,21 +1,20 @@
-// Issue #312: the Preact components of the form: Control and Field (the field() of fields.js:
-// the label, the control, the explainer and the notes at the field), Qi (the (?) button) and
+// Issue #312: the Preact components of the form: Control and Field (the label, the control, the
+// explainer and the notes at the field), Qi (the (?) button) and
 // Explainer (the one popup of the explainers, #190). #332: RowHead, the header of a device row
 // and of a type row, and the open state of these rows (rowOf, rowApply). A component reads the signals of store.js:
 // it draws again only when one of them changes. JSX escapes each value.
 import { Fragment, render } from "preact";
 import { batch } from "@preact/signals";
 import { useRef } from "preact/hooks";
-import { input, INV, keyOf, notesOf, owned, shownOf, sig, typedOf, xpl } from "./store.js";
-import { inv191 } from "./fields.js";
+import { addMount, input, INV, inv191, keyOf, notesOf, shownOf, sig, typedOf, xpl } from "./store.js";
 import { HELP } from "./helptext.js";
 
 let mounts = 0;
-/** Draw @p vnode into @p el; data-c marks the part of the page that the components draw. Each
- *  call (renderForms()) mounts the components again, as the innerHTML of the other cards: a typed
- *  text or the option "(invalid value)" lasts until the next draw of the form. */
+/** Draw @p vnode into @p el, the mount of a part of the page (addMount() of store.js). Each call
+ *  (renderForms()) mounts the components again: a typed text or the option "(invalid value)" lasts
+ *  until the next draw of the form. */
 export function mount(el, vnode) {
-    if (!owned(el)) el.setAttribute("data-c", "");
+    addMount(el);
     render(<Fragment key={++mounts}>{vnode}</Fragment>, el);
 }
 
@@ -72,7 +71,7 @@ export function Control({ path, kind, opts, def, ml, ph, aria, desc }) {
 }
 
 /**
- * The field() of fields.js: the label, the (?) button of @p help, the control, the @p hint (@p hid:
+ * A field: the label, the (?) button of @p help, the control, the @p hint (@p hid:
  * its id, the description of the control) and the @p children (a warning at the field). @p wide:
  * the field takes the full width of the grid; @p cls: more classes of the field.
  */
@@ -87,7 +86,7 @@ export const Field = ({ label, help, hint, hid, wide, cls, children, ...p }) => 
 
 /**
  * #332: the header of a device row (@p attr "data-dcc") or of a type row ("data-tcc"), the markup of
- * ccHead() of cards.js: the button of the row @p i with the title @p title, which opens and closes
+ * the header of a card (ccHead() of cards.js): the button of the row @p i with the title @p title, which opens and closes
  * the body @p body, and the summary @p sum of the row.
  */
 export const RowHead = ({ attr, i, body, title, open, sum }) => (
