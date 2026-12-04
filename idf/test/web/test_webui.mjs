@@ -2471,6 +2471,349 @@ test("the lists keep a stored value of a wrong type when the form only shows it 
     assert.deepEqual([j.modbus_tcp.allowed_clients, j.mqtt.backup_brokers, j.sparkplug.device_prefix], [[5, "10.0.0.0/8"], [{ host: "b1", port: "1884" }], 5]);
 });
 
+/* #329: the tests of the review of the coverage of the move. They pass on main (d2052e9), except
+ * the A1 tests: main converts a stored value of a wrong type. */
+const lvls = () => page.$$eval("[data-lvl]", (is) => is.map((i) => i.value));
+const bkHosts = () => page.$$eval('[data-p^="mqtt.backup_brokers."][data-p$=".host"]', (is) => is.map((i) => i.value));
+async function discardAll() {
+    await page.click("#b-disc");
+    await page.locator("#dlg[open]").waitFor();
+    await page.click("#dlg-ok");
+    await page.locator("#bar").waitFor({ state: "hidden" });
+}
+test("the bar counts the changes of the device prefix and of store & forward (#329)", async () => {
+    await open();
+    await tab("config");
+    await page.fill(LEVEL(0), "plant");
+    await waitText("#b-chg", /^1 change, not saved$/);
+    await page.uncheck("#sf-sd");                       // the object becomes true: 1 leaf
+    await waitText("#b-chg", /^2 changes, not saved$/);
+    await page.check("#sf-sd");                         // back to the stored object
+    await waitText("#b-chg", /^1 change, not saved$/);
+    await page.fill("#sf-kb", "2048");
+    await waitText("#b-chg", /^2 changes, not saved$/);
+    await page.fill(LEVEL(0), "acme");
+    await page.fill("#sf-kb", "131072");
+    await noChanges();
+});
+
+test("Discard draws each list and group again from the saved document (#329)", async () => {
+    await open();
+    await tab("config");
+    await page.click("[data-add-lvl]");
+    await page.fill(LEVEL(2), "x");
+    await page.fill(LEVEL(0), "");
+    await page.uncheck("#sf-en");
+    await page.click(MBC);
+    await page.click('[data-ladd="bk"]');
+    await page.click('[data-ldel="ntp.0"]');
+    await discardAll();
+    assert.deepEqual(await lvls(), ["acme", "berlin"]);
+    assert.deepEqual(await sfState(), [[true, false], [true, false], ["131072", false], ["lwarn", (await sfState())[3][1]], ["= 128 MB. 64 to 4 194 304 KB."]]);
+    assert.deepEqual(await mbcRows(), ["192.168.1.0/24"]);
+    assert.deepEqual(await bkHosts(), ["192.168.1.11"]);
+    assert.deepEqual((await ntpRows()).map((r) => r.value), ["pool.ntp.org", "192.168.1.1"]);
+    assert.match(await topic0(), /\/acme:berlin:Meter1 /);
+    await tab("json");
+    assert.deepEqual(await rawJson(), exported());
+});
+
+test("the JSON tab draws each list and group again (#329)", async () => {
+    await open();
+    await tab("config");
+    await editJson((j) => {
+        j.sparkplug.device_prefix = "x:y:z";
+        j.sparkplug.store_forward = { enabled: true, sd: { enabled: false, max_kb: 4096 } };
+        j.modbus_tcp.allowed_clients = ["10.0.0.1", "10.0.0.2"];
+        j.mqtt.backup_brokers = [{ host: "h1" }, { host: "h2", port: 1 }];
+        j.ntp.servers = ["n1"];
+    });
+    assert.deepEqual(await lvls(), ["x", "y", "z"]);
+    assert.deepEqual((await sfState()).slice(0, 3), [[true, false], [false, false], ["4096", false]]);
+    assert.deepEqual(await mbcRows(), ["10.0.0.1", "10.0.0.2"]);
+    assert.deepEqual(await bkHosts(), ["h1", "h2"]);
+    assert.deepEqual((await ntpRows()).map((r) => r.value), ["n1"]);
+    assert.match(await topic0(), /\/x:y:z:Meter1 /);
+    await waitText("#b-chg", /changes, not saved/);
+});
+
+test("Save and restart sends the device prefix and store & forward of the form (#329)", async () => {
+    await open();
+    await tab("config");
+    await page.click("[data-add-lvl]");
+    await page.fill(LEVEL(2), " li:ne ");
+    await page.click("[data-add-lvl]");                 // an empty level: not in the document
+    await page.fill("#sf-kb", "1024");
+    await save();
+    await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
+    const s = saved();
+    assert.equal(s.sparkplug.device_prefix, "acme:berlin:line");
+    assert.deepEqual(s.sparkplug.store_forward, { enabled: true, sd: { enabled: true, max_kb: 1024 } });
+});
+
+test("store & forward with a wrong type: no change; the checkbox writes true, then the stored value (#329)", async () => {
+    await open({ config: fullWith((d) => { d.sparkplug.store_forward = "yes"; }) });
+    await tab("config");
+    await noChanges();
+    assert.deepEqual((await sfState()).slice(0, 3), [[false, false], [false, true], ["131072", true]]);
+    await page.check("#sf-en");
+    await waitText("#b-chg", /^1 change, not saved$/);
+    await page.uncheck("#sf-en");
+    await noChanges();
+    await tab("json");
+    assert.equal((await rawJson()).sparkplug.store_forward, "yes");
+    await tab("config");
+    await page.check("#sf-en");
+    await tab("json");
+    assert.equal((await rawJson()).sparkplug.store_forward, true);
+});
+
+test("store & forward off, the JSON tab, on again and the spill again: no change (#329)", async () => {
+    await open();
+    await tab("config");
+    await page.uncheck("#sf-en");
+    await tab("json");
+    assert.equal((await rawJson()).sparkplug.store_forward, false);
+    await tab("config");
+    assert.deepEqual((await sfState()).slice(0, 3), [[false, false], [false, true], ["131072", true]]);
+    await page.check("#sf-en");
+    await page.check("#sf-sd");
+    await noChanges();
+    await tab("json");
+    assert.deepEqual((await rawJson()).sparkplug.store_forward, exported().sparkplug.store_forward);
+});
+
+test("the errors of store & forward at Keep the changes, at the spill and at the group (#329)", async () => {
+    await open();
+    await tab("config");
+    await validateWith((j) => { j.sparkplug.store_forward = { enabled: "x" }; });
+    await page.locator("#sf-en + .ferr").waitFor();
+    assert.equal(await page.getAttribute("#sf-en", "aria-invalid"), "true");
+    assert.match(await page.textContent("#msg"), /^1 error: Sparkplug · Keep the changes without a session · /);
+    await validateWith((j) => { j.sparkplug.store_forward = { enabled: true, sd: { enabled: "y" } }; });
+    await page.locator("#sf-sd + .ferr").waitFor();
+    assert.equal(await page.getAttribute("#sf-sd", "aria-invalid"), "true");
+    await validateWith((j) => { j.sparkplug.store_forward = 5; });
+    await page.locator("#f-sf + .ferr").waitFor();
+    assert.match(await page.textContent("#f-sf + .ferr"), /^Expected true, false or an object/);
+});
+
+test("the placeholder of a backup port follows the phone width and mqtt.port without a new draw (#329)", async () => {
+    await open();
+    await tab("config");
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.waitForFunction(() => document.querySelector('[data-p="mqtt.backup_brokers.0.port"]').placeholder === "8883 (the port of the primary broker)");
+    await page.fill('[data-p="mqtt.port"]', "1884");
+    assert.equal(await page.getAttribute('[data-p="mqtt.backup_brokers.0.port"]', "placeholder"), "1884 (the port of the primary broker)");
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.waitForFunction(() => document.querySelector('[data-p="mqtt.backup_brokers.0.port"]').placeholder === "1884");
+});
+
+test("the summaries of Time, MQTT and Modbus TCP follow + and x of the lists (#329)", async () => {
+    await open();
+    await tab("config");
+    await page.click('[data-ladd="bk"]');
+    await page.click(MBC);
+    await page.fill('[data-p="modbus_tcp.allowed_clients.1"]', "10.0.0.9");
+    await page.click('[data-ldel="ntp.0"]');
+    const s = await fieldSums();
+    assert.equal(s.mqtt, "192.168.1.10:8883 · TLS · MQTT 5 · 2 backup brokers");
+    assert.equal(s.mbtcp, "port 502 · 2 allowed clients · local unit 100");
+    await page.click('.card.cc[data-cc="ntp"] > h2.ch > button.coll');
+    assert.equal(await page.textContent('.card.cc[data-cc="ntp"] > h2.ch > .tsum'), "192.168.1.1");
+});
+
+test("the IPv4 form of a backup host and the change that it gives (#329)", async () => {
+    await open();
+    await tab("config");
+    await page.fill('[data-p="mqtt.backup_brokers.0.host"]', " 192.168.001.011 ");
+    await page.focus('[data-p="mqtt.backup_brokers.0.port"]');
+    assert.equal(await page.inputValue('[data-p="mqtt.backup_brokers.0.host"]'), "192.168.1.11");
+    await noChanges();
+    await page.fill('[data-p="mqtt.backup_brokers.0.host"]', "010.000.000.002");
+    await page.focus('[data-p="mqtt.backup_brokers.0.port"]');
+    assert.equal(await page.inputValue('[data-p="mqtt.backup_brokers.0.host"]'), "10.0.0.2");
+    await waitText("#b-chg", /^1 change, not saved$/);
+    await tab("json");
+    assert.equal((await rawJson()).mqtt.backup_brokers[0].host, "10.0.0.2");
+});
+
+test("an error of an allowed client sent from the JSON tab links to its row (#329)", async () => {
+    await open();
+    await tab("config");
+    await tab("json");
+    const j = await rawJson();
+    j.modbus_tcp.allowed_clients = ["192.168.1.0/24", "300.1.1.1"];
+    await page.fill("#raw", JSON.stringify(j, null, 2));
+    await check();
+    await page.locator("#msg").getByText(/^1 error: Modbus TCP · Allowed client 2: /).waitFor();
+    await page.locator("#msg a").getByText("Show in the form").click();
+    await page.locator('[data-p="modbus_tcp.allowed_clients.1"] + .ferr').waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.p), "modbus_tcp.allowed_clients.1");
+    assert.equal(await page.inputValue('[data-p="modbus_tcp.allowed_clients.1"]'), "300.1.1.1");
+});
+
+test("an error of store & forward and of the device prefix sent from the JSON tab links to its control (#329)", async () => {
+    await open();
+    await tab("config");
+    await tab("json");
+    const j = await rawJson();
+    j.sparkplug.store_forward.sd.max_kb = 10;
+    await page.fill("#raw", JSON.stringify(j, null, 2));
+    await check();
+    await page.locator("#msg").getByText(/^1 error: Sparkplug · Space on the card \(KB\): /).waitFor();
+    await page.locator("#msg a").getByText("Show in the form").click();
+    await page.locator("#sf-kb + .ferr").waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.id), "sf-kb");
+    assert.equal(await page.inputValue("#sf-kb"), "10");
+});
+
+test("the keyboard: Enter on x of a level and on + level (#329)", async () => {
+    await open();
+    await tab("config");
+    await page.focus('[data-del-lvl="0"]');
+    await page.keyboard.press("Enter");
+    assert.deepEqual(await lvls(), ["berlin"]);
+    await page.focus("[data-add-lvl]");
+    await page.keyboard.press("Space");
+    assert.deepEqual(await lvls(), ["berlin", ""]);
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.lvl), "1");
+    await page.keyboard.type("hall");
+    await tab("json");
+    assert.equal((await rawJson()).sparkplug.device_prefix, "berlin:hall");
+});
+
+test("an empty level and a typed level stay after + client and + broker (#329)", async () => {
+    await open();
+    await tab("config");
+    await page.click("[data-add-lvl]");
+    await page.fill(LEVEL(1), " ber:lin ");
+    await page.click(MBC);
+    assert.deepEqual(await lvls(), ["acme", "berlin", ""]);
+    await page.click('[data-ladd="bk"]');
+    assert.deepEqual(await lvls(), ["acme", "berlin", ""]);
+    await page.fill(LEVEL(2), "x");
+    await page.click('[data-ldel="bk.1"]');
+    assert.deepEqual(await lvls(), ["acme", "berlin", "x"]);
+    assert.match(await topic0(), /\/acme:berlin:x:Meter1 /);
+});
+
+test("the last x of a backup broker removes the key; + broker adds {host: \"\"} (#329)", async () => {
+    await open();
+    await tab("config");
+    await page.click('[data-ladd="bk"]');
+    await tab("json");
+    assert.deepEqual((await rawJson()).mqtt.backup_brokers, [{ host: "192.168.1.11", port: 8883 }, { host: "" }]);
+    await tab("config");
+    await page.click('[data-ldel="bk.1"]');
+    await page.click('[data-ldel="bk.0"]');
+    assert.equal(await page.locator("#f-bk tr").count(), 2, "the header and the primary");
+    await tab("json");
+    assert.equal("backup_brokers" in (await rawJson()).mqtt, false);
+});
+
+test("a wrong type in a list stays after + client (A1, #329)", async () => {
+    const doc = JSON.parse(readFileSync(FULL_CONFIG, "utf8"));
+    doc.modbus_tcp.allowed_clients = [5, "10.0.0.0/8"];
+    doc.mqtt.backup_brokers = [{ host: "b1", port: "1884" }];
+    await open({ config: JSON.stringify(doc) });
+    await tab("config");
+    await page.click(MBC);
+    await tab("json");
+    const j = await rawJson();
+    assert.deepEqual([j.modbus_tcp.allowed_clients, j.mqtt.backup_brokers], [[5, "10.0.0.0/8", ""], [{ host: "b1", port: "1884" }]]);
+});
+
+test("a wrong-type device prefix stays after + client (A1, #329)", async () => {
+    await open({ config: fullWith((d) => { d.sparkplug.device_prefix = 5; }) });
+    await tab("config");
+    await page.click(MBC);
+    await tab("json");
+    assert.equal((await rawJson()).sparkplug.device_prefix, 5);
+});
+
+test("a not-a-number space on the card: no MB, and the document gets null (#329)", async () => {
+    await open();
+    await tab("config");
+    await page.fill("#sf-kb", "abc");
+    assert.equal((await sfState())[4][0], "64 to 4 194 304 KB.");
+    await waitText("#b-chg", /^1 change, not saved$/);
+    await tab("json");
+    assert.deepEqual((await rawJson()).sparkplug.store_forward, { enabled: true, sd: { enabled: true, max_kb: null } });
+    await tab("config");
+    assert.equal(await page.inputValue("#sf-kb"), "null", "both pages show the text null");
+});
+
+test("store & forward keeps its typed values after + client (#329)", async () => {
+    await open();
+    await tab("config");
+    await page.uncheck("#sf-sd");
+    await page.fill("#sf-kb", "4096");
+    await page.click(MBC);
+    assert.deepEqual((await sfState()).slice(0, 3), [[true, false], [false, false], ["4096", false]]);
+    await tab("json");
+    assert.deepEqual((await rawJson()).sparkplug.store_forward, { enabled: true, sd: { enabled: false, max_kb: 4096 } });
+});
+
+test("an error at the device prefix stays at + level, x, an input and + client (#329)", async () => {
+    await open();
+    await tab("config");
+    await validateWith((j) => { j.sparkplug.device_prefix = "a".repeat(60) + ":" + "b".repeat(60); });
+    await page.locator("#f-pfx + .ferr").waitFor();
+    await page.click("[data-add-lvl]");
+    await page.click('[data-del-lvl="2"]');
+    assert.equal(await page.locator("#f-pfx + .ferr").count(), 1, "the error of the prefix stays");
+    assert.equal(await page.getAttribute("#f-pfx", "aria-invalid"), "true");
+    await page.fill(LEVEL(0), "short");
+    assert.equal(await page.locator("#f-pfx + .ferr").count(), 1, "an input does not remove it");
+    await page.click(MBC);
+    assert.equal(await page.locator("#f-pfx + .ferr").count(), 1, "a new draw of the form does not remove it");
+});
+
+test("the row of the primary broker and the backup placeholder show the typed text of the port (#329)", async () => {
+    await open();
+    await tab("config");
+    await page.fill('[data-p="mqtt.port"]', "18x");
+    assert.equal(await page.textContent("#bk-p"), "18x");
+    assert.equal(await page.getAttribute('[data-p="mqtt.backup_brokers.0.port"]', "placeholder"), "18x");
+});
+
+test("the row of the primary broker shows the typed text of a zero-padded port (#329)", async () => {
+    await open();
+    await tab("config");
+    await page.fill('[data-p="mqtt.host"]', " h1 ");
+    await page.fill('[data-p="mqtt.port"]', "01884");
+    assert.deepEqual([await page.textContent("#bk-h"), await page.textContent("#bk-p")], ["h1", "01884"], "the host loses its spaces at the blur (#226); the port stays as typed");
+});
+
+test("a typed backup port that is not a number: null in the JSON tab; the error at the field (#329)", async () => {
+    await open();
+    await tab("config");
+    await page.fill('[data-p="mqtt.backup_brokers.0.port"]', "abc");
+    await tab("json");
+    const port = (await rawJson()).mqtt.backup_brokers[0].port;
+    await tab("config");
+    assert.equal(port, null, "NaN gives null in the JSON tab");
+    assert.equal(await page.inputValue('[data-p="mqtt.backup_brokers.0.port"]'), "");
+    await page.fill('[data-p="mqtt.backup_brokers.0.port"]', "abc");
+    await check();
+    await page.locator('[data-p="mqtt.backup_brokers.0.port"] + .ferr').waitFor();
+    assert.match(await page.textContent("#msg"), /^1 error: MQTT · Port of backup broker 1 · /);
+});
+
+test("the focus after x of a level and of a list row with the keyboard (#329)", async () => {
+    await open();
+    await tab("config");
+    await page.focus('[data-del-lvl="1"]');
+    await page.keyboard.press("Enter");
+    const a = await page.evaluate(() => document.activeElement.tagName + (document.activeElement.dataset.delLvl ?? ""));
+    await page.focus('[data-ldel="mbc.0"]');
+    await page.keyboard.press("Enter");
+    const b = await page.evaluate(() => document.activeElement.tagName);
+    console.log("ZZ24 focus:", a, b);
+    assert.deepEqual([a, b], ["BODY", "BODY"]);
+});
+
 describe("web UI", { concurrency: JOBS }, () => {
     before(async () => {
         browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});

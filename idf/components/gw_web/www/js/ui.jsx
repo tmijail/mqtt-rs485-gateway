@@ -4,7 +4,7 @@
 // it draws again only when one of them changes. JSX escapes each value.
 import { Fragment, render } from "preact";
 import { useRef } from "preact/hooks";
-import { input, INV, keyOf, notesOf, owned, xpl } from "./store.js";
+import { input, INV, keyOf, notesOf, owned, typedOf, xpl } from "./store.js";
 import { inv191 } from "./fields.js";
 import { HELP } from "./helptext.js";
 
@@ -60,6 +60,7 @@ export function Control({ path, kind, opts, def, ml, ph, aria, desc }) {
             maxLength={ml} placeholder={ph} value={typed ? t : v == null ? "" : String(v)}
             onInput={(ev) => {
                 if (kind === "int") draft.current = ev.target.value;
+                typedOf(path).value = ev.target.value;
                 input(path, kind, ev.target.value, def);
             }} />;
     }

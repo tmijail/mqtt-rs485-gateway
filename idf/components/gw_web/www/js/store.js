@@ -51,15 +51,22 @@ export const PWMASK = "********";
  *  null. The second field of the password (fieldcards.jsx) shows while it is not null. */
 export function newPw(v) { const s = v == null ? "" : String(v); return s !== "" && s !== PWMASK ? s : null; }
 
-const keys = new Map(), notes = new Map();
+const keys = new Map(), notes = new Map(), typed = new Map();
 let nnote = 0;
 const sig = (m, p, init) => { let s = m.get(p); if (!s) m.set(p, (s = signal(init()))); return s; };
 /* a list or an object goes into its signal as a copy: a change in place then also changes the signal */
 const shown = (v) => (Array.isArray(v) ? v.slice() : v && typeof v === "object" ? { ...v } : v);
 /** The signal of the value of the key @p path in the document. */
 export const keyOf = (p) => sig(keys, p, () => shown(get(cfg, p)));
-/** The text of the key @p path as a field shows it ("" without the key). */
-export const textOf = (p) => { const v = keyOf(p).value; return v == null ? "" : String(v); };
+/** The signal of the text that the user typed in the field of @p path since the last draw of
+ *  the form, or null (Control sets it). */
+export const typedOf = (p) => sig(typed, p, () => null);
+/** The text of the key @p path as its field shows it: the typed text (an int field can hold
+ *  "18x" or "0514"), else the value of the document ("" without the key). */
+export function textOf(p) {
+    const t = typedOf(p).value, v = keyOf(p).value;
+    return t !== null ? t : v == null ? "" : String(v);
+}
 /** The signal of the notes of @p path: [{text, cls ("err" or "wrn"), id}], the last one first. */
 export const notesOf = (p) => sig(notes, p, () => []);
 /** The signal of the open explainer: {b (the button), pin, sheet, left, top} or null (help.js). */
@@ -86,12 +93,13 @@ function refresh(path, sub) {
         }
     }));
 }
-/** renderForms(): a new reference for the rules, the signals from cfg, and no note stays. */
+/** renderForms(): a new reference for the rules, the signals from cfg, no note and no typed text stay. */
 export function drawn() {
     refs.clear();
     batch(() => {
         keys.forEach((s, p) => { s.value = shown(get(cfg, p)); });
         notes.forEach((s) => { if (s.value.length) s.value = []; });
+        typed.forEach((s) => { s.value = null; });
     });
 }
 
