@@ -202,7 +202,7 @@ function Di() {
                             <option value="deb" selected={!fast}>debounced</option><option value="fast" selected={fast}>fast (PCNT)</option>
                         </select>
                     </Cell></td>
-                    <td><span class={fast ? "mut hidden" : "mut"}>—</span><Txt {...p} k="gl" b={base.di[i].glitch} perr={mk[i].gl} aria={`${n} · Glitch filter (ns)`} cls={fast ? "" : "hidden"} /></td>
+                    <td><span class={fast ? "mut hidden" : "mut"}>—</span><Txt {...p} k="gl" b={fast ? base.di[i].glitch : undefined} perr={mk[i].gl} aria={`${n} · Glitch filter (ns)`} cls={fast ? "" : "hidden"} /></td>
                     <td class="chk"><Chk {...p} k="rh" perr={mk[i].rh} aria={`${n} · Run hours`} /></td><td />
                 </tr>;
             })}

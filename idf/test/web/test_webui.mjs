@@ -1918,14 +1918,28 @@ test("the note of a wrong type follows its item when x removes an item of a list
     assert.deepEqual([j.modbus_tcp.allowed_clients.slice(0, 2), j.mqtt.backup_brokers], [["10.0.0.1", 7], [{ host: "b2", port: 1885 }]]);
 });
 
+/* the note of the glitch filter goes with the fast counter (fails before the code review of #373: the
+   note stayed under the "—" until the next draw) */
+test("the note of a stored glitch filter goes when its fast counter goes (#373)", async () => {
+    await open({ config: fullWith((d) => { d.local_io.fast_counters = [{ di: 3, glitch_ns: "500" }]; }) });
+    await tab("config");
+    const GL = "local_io.fast_counters.0.glitch_ns";
+    assert.deepEqual(await typeNotes([GL]), { [GL]: ["fwarn", NUM373("500")] });
+    await page.selectOption(lio("di", 2, "cnt"), "deb");
+    assert.deepEqual(await typeNotes([GL]), { [GL]: null }, "no note at the hidden field");
+});
+
 test("the default of a parameter tells a stored value of a wrong type, but not while the type of the parameter is not valid (#373)", async () => {
     await open({ config: fullWith((d) => {
         d.device_types[0].params = [{ name: "Model", type: "text", default: 5 }, { name: "Rated kW", type: "float64", default: "7.5" }, { name: "On", type: "bool", default: "yes" }];
+        d.devices[1].params = { Model: 5 };
     }) });
     await tab("config");
     const D = (k) => `device_types.0.params.${k}.default`;
     assert.deepEqual(await typeNotes([D(0), D(1), D(2)]), { [D(0)]: null, [D(1)]: ["fwarn", NUM373("7.5")], [D(2)]: ["fwarn", BOOL373("yes")] },
         "no note for the default of the type \"text\": the type of the key is not known");
+    // the same for the value of a device (fails before the code review of #373: a false note)
+    assert.deepEqual(await typeNotes(["devices.1.params.0"]), { "devices.1.params.0": null }, "no note for a value of the type \"text\"");
     assert.deepEqual(await page.$eval(pp(0, 2, "default"), (e) => [e.checked, e.indeterminate]), [false, true]);
     await noChanges();
     await tab("json");

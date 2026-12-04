@@ -153,8 +153,10 @@ function DevParam({ i, j, k, q }) {
     const n = q.name == null ? "" : String(q.name), ty = PTYPES.includes(q.type) ? q.type : "string", P = `devices.${i}.params`, perr = `${P}.${k}`, id = `i-${perr}`;
     const df = keyOf(`device_types.${j}.params.${k}.default`).value, o0 = keyOf(P).value, own = o0 && typeof o0 === "object" && !Array.isArray(o0) ? o0 : {}, has = Object.prototype.hasOwnProperty.call(own, n), v = own[n];
     /* #373: a stored number or string of a wrong type, while the field shows it (a typed text that is
-       not a number stays a text); the bool has its option "(… not valid)" */
-    const first = useRef(v).current, ns = withType(notesOf(perr).value, ty !== "bool" && has && v === first && typeNote(v, ty === "string" ? "str" : "num"), `tn-${perr}`);
+       not a number stays a text); the bool has its option "(… not valid)"; no note while the type of
+       the parameter is not valid (its type is not known) */
+    const first = useRef(v).current, known = PTYPES.includes(q.type);
+    const ns = withType(notesOf(perr).value, known && ty !== "bool" && has && v === first && typeNote(v, ty === "string" ? "str" : "num"), `tn-${perr}`);
     const set = (r) => {
         const o = { ...own };
         if (ty === "bool") { if (r === "") delete o[n]; else if (r !== "raw") o[n] = r === "true"; }
