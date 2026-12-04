@@ -3989,6 +3989,8 @@ const TAG_DOM = join(ROOT, "idf/test/web/fixtures/tag-tables.json");
 /** The control of the field @p f of the tag @p k of the owner @p b ("devices.0", "device_types.0"). */
 const tg = (b, k, f) => `[data-p="${b}.tags.${k}.${f}"]`;
 const more = (b, k) => `[data-more="${b}|${k}"]`;
+/** @p n tags uint16 in holding, named T0, T1, … at the addresses 0, 1, … */
+const uintTags = (n) => [...Array(n)].map((_, k) => ({ name: `T${k}`, area: "holding", address: k, type: "uint16" }));
 const TAG_DOCS = {
     full: () => undefined,
     odd: () => fullWith((d) => {
@@ -4135,7 +4137,7 @@ test("a tag that is not an object stays, and its error and an error of the list 
     await tab("json");
     assert.equal((await rawJson()).devices[0].tags[1], "x", "the form keeps the item");
     await validateWith((j) => {
-        j.devices[0].tags = [...Array(65)].map((_, k) => ({ name: `T${k}`, area: "holding", address: k, type: "uint16" }));
+        j.devices[0].tags = uintTags(65);
     });
     await e.waitFor();
     assert.match(await page.textContent("#msg"), /^1 error: /);
@@ -4221,7 +4223,7 @@ test("tag edits count in the bar of changes and go in the body of Save and resta
     await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
     const want = exported(), got = saved();
     want.devices[0].tags[0].name = "Volts";
-    Object.assign(want.device_types[0].tags[2], { write_max: 80 });
+    want.device_types[0].tags[2].write_max = 80;
     want.device_types[0].tags[1].address = 5;
     assert.deepEqual(got.devices[0].tags, want.devices[0].tags);
     assert.deepEqual(got.device_types[0].tags, want.device_types[0].tags);
@@ -4291,7 +4293,7 @@ test("Make a type from these tags and the device type select copy the tags; the 
     assert.equal(j.devices[0].type, "MeterType");
     assert.equal("tags" in j.devices[0], false);
     await tab("config");
-    assert.equal(await page.locator("#dbody-0 table.tags").count(), 0, "the device has no tag table");
+    assert.equal(await page.locator(tg("devices.0", 0, "name")).count(), 0, "the device has no tag table");
     assert.equal(await page.locator('[data-del-tag^="device_types.1|"]').count(), 4);
     assert.equal(await page.inputValue(tg("device_types.1", 0, "word_order")), "CDAB");
     await page.fill(tg("device_types.1", 0, "units"), "kV");
@@ -4340,7 +4342,7 @@ test("at a phone width an error note on the tag list keeps the shade, and an ope
     await tab("config");
     // more than 64 tags: an error of the list
     await validateWith((j) => {
-        j.devices[0].tags = [...Array(65)].map((_, k) => ({ name: `T${k}`, area: "holding", address: k, type: "uint16" }));
+        j.devices[0].tags = uintTags(65);
     });
     const tw = "#dbody-0 .tw";
     await page.locator(`${tw} + .ferr`).waitFor();
@@ -4359,19 +4361,17 @@ test("at a phone width an error note on the tag list keeps the shade, and an ope
 test("a document with 16 devices and 256 tags draws all the tags, and a tag field works (REL-2, #332)", async () => {
     const config = fullWith((d) => {
         d.devices = [...Array(16)].map((_, i) => ({ name: `D${i}`, unit_id: i + 1,
-            tags: [...Array(16)].map((_, k) => ({ name: `T${k}`, area: "holding", address: k, type: "uint16" })) }));
+            tags: uintTags(16) }));
     });
     await open({ config });
     await tab("config");
     assert.equal(await page.locator("[data-del-tag^='devices.']").count(), 256);
-    assert.equal(await page.locator("#f-dev table.tags").count(), 16);
     await page.fill(tg("devices.15", 15, "name"), "Last");
     await page.click(more("devices.15", 15));
     await page.fill(tg("devices.15", 15, "deadband"), "2");
     await waitText("#b-chg", /^2 changes, not saved$/);
     await tab("json");
     assert.deepEqual((await rawJson()).devices[15].tags[15], { name: "Last", area: "holding", address: 15, type: "uint16", deadband: 2 });
-    await tab("config");
     assert.equal(await check(), true, "the result is valid");
 });
 
@@ -4413,10 +4413,10 @@ test("after several draws each card has one tag table, and its fields work (#332
     for (let n = 0; n < 3; n++) await page.click('[data-add-tag="devices.0"]');
     await page.click('[data-add-tag="device_types.0"]');
     await page.click('[data-del-tag="devices.0|0"]');
-    assert.equal(await page.locator("#dbody-0 table.tags").count(), 1);
-    assert.equal(await page.locator("#tbody-0 table.tags").count(), 1);
-    assert.equal(await page.locator("#f-dev table.tags").count(), 1, "a device with a type has no table");
-    assert.equal(await page.locator('[id="i-devices.0.tags.5.name"]').count(), 1, "one control for each key");
+    assert.equal(await page.locator('[data-del-tag^="devices.0|"]').count(), 6, "one row for each tag");
+    assert.equal(await page.locator('[data-del-tag^="device_types.0|"]').count(), 5);
+    assert.equal(await page.locator('[data-del-tag^="devices.1|"]').count(), 0, "a device with a type has no table");
+    assert.equal(await page.locator(tg("devices.0", 5, "name")).count(), 1, "one control for each key");
     assert.deepEqual(await page.$$eval('[data-p^="devices.0.tags."][data-p$=".name"]', (is) => is.map((i) => i.value)),
         ["Setpoint", "Status", "Serial", "Tag1", "Tag2", "Tag3"]);
     await page.fill(tg("devices.0", 5, "name"), "Z");
@@ -4431,7 +4431,8 @@ test("after several draws each card has one tag table, and its fields work (#332
 });
 
 /** The number of live table elements of the page after a garbage collection, with the DevTools
- *  protocol: a table that only a detached tree holds also counts. */
+ *  protocol: a table that only a detached tree holds also counts. Each count has its own session:
+ *  the result of the query of a session keeps the tables that it found alive. */
 async function liveTables() {
     const cdp = await page.context().newCDPSession(current("page"));
     await cdp.send("HeapProfiler.collectGarbage");
@@ -4441,9 +4442,10 @@ async function liveTables() {
     await cdp.detach();
     return result.value;
 }
-// renderForms() replaces the cards with innerHTML: unmountIn() must unmount the old tag tables
-// first, else the signals of the store keep the old trees (and their tables) alive
-test("a new draw of the forms frees the old tag tables (#332)", async () => {
+// renderForms() replaces the device and type cards with innerHTML: unmountIn() must unmount the
+// old tag tables first, else the signals of the store keep the old trees (and their tables) alive.
+// Temporary: parts 2 and 3 of #332 move these cards, and then this test examines nothing new
+test("a new draw of the forms frees the old tag tables (until parts 2 and 3 of #332)", async () => {
     await open();
     await tab("config");
     await page.click('[data-add-tag="devices.0"]');
