@@ -116,7 +116,7 @@ export function tblUpd(tw) {
     });
 }
 
-/** renderForms() (form.js): the tag table in each container data-tags (the device and type cards). */
+/** renderForms() (form.js): the tag table in each container data-tags (the device card). */
 export function mountTags() { document.querySelectorAll("[data-tags]").forEach((el) => mount(el, <TagTable base={el.dataset.tags} />)); }
 /** A removal of a tag, a device or a type closes the details rows (tagOps() of actions.js). */
 export function closeDets() { batch(() => detOpen.forEach((s) => { s.value = false; })); }

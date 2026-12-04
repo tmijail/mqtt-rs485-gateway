@@ -4,12 +4,14 @@
 import { $, cfg, msg, setCfg, setTab } from "./core.js";
 import { esc, get, set } from "./fields.js";
 import { ask } from "./dialog.js";
-import { ccApply, dtApply, plur, typeOpen, typeSave } from "./cards.js";
+import { ccApply, plur, typeOpen, typeSave } from "./cards.js";
+import { dtApply } from "./types.jsx";
 import { updTopics } from "./umh.js";
 import { dtNameErr, dtNames, parText, PMAX } from "./types.js";
 import { LISTS } from "./lists.jsx";
 import { readForms, renderForms, show, unset } from "./form.js";
 import { discard290, imp290, save290, upd191 } from "./save.js";
+import { refOf } from "./store.js";
 
 /* q5 of the decisions of #310: the first free <base><n> from 1, without a difference of case */
 function free191(base,names){const ns=names.map(n=>String(n).toLowerCase());let k=1;while(ns.includes((base+k).toLowerCase()))k++;return base+k}
@@ -62,8 +64,9 @@ $("#f-dev").addEventListener("click",async e=>{const b=e.target.closest&&e.targe
  if(!name)return;
  (cfg.device_types=Array.isArray(cfg.device_types)?cfg.device_types:[]).push({name,tags:JSON.parse(JSON.stringify(tags))});
  d.type=name;delete d.tags;typeOpen.add(name);typeSave();renderForms()});
-/* #213: a new name of a type: the devices of the type get it too */
-$("#f-dt").addEventListener("change",e=>{const m=/^device_types\.(\d+)\.name$/.exec(e.target.dataset.p||"");if(!m)return;const j=+m[1],old=String(get(cfg,`device_types.${j}.name`)??"");
+/* #213: a new name of a type: the devices of the type get it too. #332: the field writes the name
+   at each input, so the old name is the name of the document of the last draw (refOf) */
+$("#f-dt").addEventListener("change",e=>{const m=/^device_types\.(\d+)\.name$/.exec(e.target.dataset.p||"");if(!m)return;const j=+m[1],old=String(refOf(`device_types.${j}.name`)??"");
  readForms();const nv=String(get(cfg,`device_types.${j}.name`)??"");if(nv===old)return;
  (cfg.devices||[]).forEach(d=>{if(d&&old!==""&&d.type===old)d.type=nv});if(typeOpen.delete(old)){typeOpen.add(nv);typeSave()}
  const a=document.activeElement&&document.activeElement.id;renderForms();const f=a&&document.getElementById(a);if(f)f.focus()});
@@ -82,9 +85,10 @@ $("#f-dt").addEventListener("click",async e=>{const t=e.target.dataset||{};if(t.
     `${own.length} devices have their own value for this parameter: ${own.map(u=>`${esc(u.nm)} (<b>${esc(parText(u.d.params[n]))}</b>)`).join(", ")}. The values go away when you save.`}</li>${
    dfl.length===1?`<li>${esc(dfl[0].nm)} uses the default of the type. It has no value to remove.</li>`:dfl.length?`<li>${dfl.length} devices use the default of the type: ${dfl.map(u=>esc(u.nm)).join(", ")}. They have no value to remove.</li>`:""}<li>The gateway then does not send <b>${esc(n)}</b> in the birth messages.</li></ul>`}))return;
  a.splice(k,1);if(!a.length)delete ty.params;own.forEach(u=>{delete u.d.params[n];if(!Object.keys(u.d.params).length)delete u.d.params});renderForms()});
-$("#f-dt").addEventListener("change",e=>{const s=e.target.dataset||{};if(parBusy||(s.parn===undefined&&s.part===undefined))return;
- const[j,k]=(s.parn??s.part).split("|").map(Number),old=s.prev;readForms();const ty=cfg.device_types[j],q=ty&&Array.isArray(ty.params)?ty.params[k]:null;if(!q)return;
- if(s.parn!==undefined){const nv=String(q.name??""),tn=String(ty.name??"");if(nv===old||nv==="")return;
+$("#f-dt").addEventListener("change",e=>{const m=/^device_types\.(\d+)\.params\.(\d+)\.(name|type)$/.exec(e.target.dataset.p||"");if(parBusy||!m)return;
+ /* #332: the field writes the name at each input, so the old name is the name of the document of the last draw (refOf) */
+ const j=+m[1],k=+m[2],old=String(refOf(`device_types.${j}.params.${k}.name`)??"");readForms();const ty=cfg.device_types[j],q=ty&&Array.isArray(ty.params)?ty.params[k]:null;if(!q)return;
+ if(m[3]==="name"){const nv=String(q.name??""),tn=String(ty.name??"");if(nv===old||nv==="")return;
   (cfg.devices||[]).forEach(d=>{const o=d&&tn!==""&&d.type===tn&&d.params&&typeof d.params==="object"?d.params:null;
    if(o&&Object.prototype.hasOwnProperty.call(o,old)&&!Object.prototype.hasOwnProperty.call(o,nv)){o[nv]=o[old];delete o[old]}})}
  else{const d=q.default;if(d!==undefined){if(q.type==="string")q.default=String(d);

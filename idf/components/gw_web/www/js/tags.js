@@ -6,8 +6,8 @@ import { xbtn, xOpen, xPos } from "./help.js";
 import { ccReveal } from "./cards.js";
 import { closeDets, openDet, tblUpd } from "./tags.jsx";
 
-/** #332: the container of the tag table of @p base ("devices.<i>" or "device_types.<j>") in the HTML
- *  text of a device or type card; mountTags() of tags.jsx draws the table in it. display:contents
+/** #332: the container of the tag table of @p base ("devices.<i>") in the HTML
+ *  text of the device card; mountTags() of tags.jsx draws the table in it. display:contents
  *  keeps the table in the layout of the card. */
 export const tagBox=base=>`<div data-tags="${base}" style="display:contents"></div>`;
 /* #191 calls it before it focuses a field with an error: open the details row of the field */

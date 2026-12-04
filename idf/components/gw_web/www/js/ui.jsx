@@ -19,7 +19,7 @@ export function mount(el, vnode) {
 }
 
 /** Unmount the components in @p root before an innerHTML of the old code replaces it (the tag
- *  tables of the device and type cards): else their signals keep the old trees alive. */
+ *  tables of the device card): else their signals keep the old trees alive. */
 export function unmountIn(root) { root.querySelectorAll("[data-c]").forEach((el) => render(null, el)); }
 
 /* #191: the notes of a key after its control, the last one first (as note191 of save.js) */

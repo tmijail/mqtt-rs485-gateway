@@ -5,9 +5,10 @@ import { esc, get } from "./fields.js";
 import { qi } from "./help.js";
 import { tblUpd } from "./tags.jsx";
 import { val } from "./umh.js";
-import { devTagN, dtUsersNow } from "./types.js";
+import { devTagN, dtNamesDrawn, dtUsersNow } from "./types.js";
 import { cap1 } from "./firmware.js";
 import { pf, wc } from "./files.jsx";
+import { dtApply } from "./types.jsx";
 import { lioCounts } from "./localio.jsx";
 
 /* #222: each card of the Configuration tab (.card.cc, data-cc = its key, data-t = its title)
@@ -40,10 +41,6 @@ function devApply(i,open,save){const c=document.querySelector(`#f-dev>[data-dev=
 /* #213: a device type row: open when its name is in typeOpen (closed by default) */
 export const TYPEKEY="gw.cfg.types",typeOpen=new Set(Object.keys(lsGet(TYPEKEY,{})));
 export const typeSave=()=>lsSet(TYPEKEY,Object.fromEntries([...typeOpen].map(x=>[x,1])));
-export function dtApply(j,open,save){const c=document.querySelector(`#f-dt>[data-dt="${j}"]`);if(!c)return;const b=c.querySelector(".coll"),d=$(`#tbody-${j}`),n=val(`device_types.${j}.name`);
- d.classList.toggle("hidden",!open);b.setAttribute("aria-expanded",open);b.querySelector(".car").textContent=open?"▾":"▸";
- if(save){typeOpen[open?"add":"delete"](n);typeSave()}
- if(open)tblUpd()}
 function ccAll(open){document.querySelectorAll("#tab-config .card.cc").forEach(c=>ccApply(c,open,true));
  document.querySelectorAll("#f-dev>[data-dev]").forEach(c=>devApply(c.dataset.dev,open,true));
  document.querySelectorAll("#f-dt>[data-dt]").forEach(c=>dtApply(c.dataset.dt,open,true))}
@@ -86,7 +83,7 @@ export function ccSum(){if(!cfg)return;document.querySelectorAll("#tab-config .c
   c.querySelector(".dhd .tsum").textContent=jn([`unit ${val(p("unit_id"))}`,t?`type ${t}`:"",plur(devTagN(i),"tag"),ccBool(p("enabled"),true)?"":"disabled"])});
  /* #213: the number of types in the title of the card; each type row: its tags and its devices */
  const dts=document.querySelectorAll("#f-dt>[data-dt]"),dct=document.querySelector("#dt-card>h2.ch .ct");if(dct)dct.textContent=`Device types (${dts.length})`;
- dts.forEach(c=>{const j=c.dataset.dt,n=val(`device_types.${j}.name`),u=dtUsersNow(n);c.querySelector(".coll .ct").textContent=n||`Type ${+j+1}`;
+ const dn=dtNamesDrawn();dts.forEach(c=>{const u=dtUsersNow(dn[c.dataset.dt]??"");
   c.querySelector(".dhd .tsum").textContent=`${plur(c.querySelectorAll("[data-del-tag]").length,"tag")} · used by ${u.length?u.join(", "):"no device"}`});ccBadge()}
 
 /* the wiring of the elements of this part: main.js calls it once, in the order of the page */
