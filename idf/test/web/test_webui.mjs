@@ -6802,6 +6802,269 @@ test("the card Log: Resume adds the lines that waited during the pause, in their
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
+/* Issue #387: ask() of dialog.js moves from innerHTML to Preact nodes, and esc() of fields.js goes
+ * away. These tests pin the dialog #dlg of each caller on main (1ebc6b7): its DOM, its title, its
+ * OK button, its word row and its focus, and the contract of ask(). The values that the callers
+ * escape today have the characters < & " : the fixture shows that they are text. */
+const DLG_DOM = join(ROOT, "idf/test/web/fixtures/dialogs.json");
+const XS = 'A<b>&"c', XSSID = 'GW<i>&"1', XT = 'T<&"2';
+/** The answer of GET /api/status of these tests: the gateway name and the SSID with < & ", then @p change. */
+function stX(change) {
+    const s = fixture("GET /api/status");
+    s.gateway = { name: XS, location: "" };
+    s.ap = { ...s.ap, ssid: XSSID };
+    change?.(s);
+    return s;
+}
+/** The answer of GET /api/firmware of these tests: the slot and the running image with < & ". */
+const fwX = (more) => ({ ...fwW0(), running: 'r<&"1', other_slot: 'ota<&"1', ...more });
+/** Open the page with the stored document @p config and the answers @p st and @p fw; wait for the
+ *  first status (who() of a dialog) and the first draw of the card Firmware. */
+async function openX({ config, st = stX(), fw = fwX() } = {}) {
+    await open({ config }, () => {
+        mock.answer("GET /api/status", st);
+        mock.answer("GET /api/firmware", fw);
+    });
+    await page.waitForFunction((n) => document.title.startsWith(n), st.gateway.name);
+    await page.waitForFunction(() => document.getElementById("fw-run").textContent !== "…");
+}
+/** The parts of #dlg that a test of ask() examines, other than the DOM of its children. */
+const dlgMeta = () => page.evaluate(() => {
+    const $ = (id) => document.getElementById(id), ok = $("dlg-ok");
+    return { title: $("dlg-t").textContent, ok: [ok.textContent, ok.className, ok.disabled],
+        word: $("dlg-w").classList.contains("hidden") ? null : $("dlg-wl").textContent, focus: document.activeElement.id };
+});
+/** The documents of the dialogs of the device types: names with < & ". */
+const dtX = () => fullWith((d) => {
+    d.devices[0].name = XS;
+    d.device_types.push({ name: XT, tags: uintTags(2) });
+});
+const parX = () => fullWith((d) => {
+    const ty = d.device_types[0];
+    ty.name = XT;
+    ty.params[0].name = 'M<&"x';
+    Object.assign(d.devices[1], { name: 'Pu<mp>&"1', type: XT, params: { 'M<&"x': '<i>P&"2</i>' } });
+    d.devices.push({ name: "Pump<2>", unit_id: 3, type: XT }, { name: 'P&"3', unit_id: 4, type: XT });
+});
+const ROGUE = 'gw<b>&"c.bin';
+async function upload(name = ROGUE) {
+    await page.click('#fw-card [data-src="file"]');
+    await page.setInputFiles("#fw-file", { name, mimeType: "application/octet-stream", buffer: Buffer.alloc(4096, 0xe9) });
+    await page.click("#fw-go");
+}
+async function download(url) {
+    await page.click('#fw-card [data-src="url"]');
+    await page.fill("#fw-url", url);
+    await page.fill("#fw-sha", "ab".repeat(32));
+    await page.click("#fw-go");
+}
+async function typeCard(config) {
+    await openX({ config });
+    await tab("config");
+    await page.click("#cc-open");
+}
+async function changed() {
+    await openX();
+    await tab("config");
+    await page.fill('[data-p="mqtt.host"]', "192.168.1.11");
+    await waitText("#b-chg", /^1 change/, "attached");
+}
+/** [name, title, open]: open() opens the page and the dialog of one caller of ask(). */
+const DIALOGS = [
+    ["type-use", `Use the tags of the type ${XT}?`, async () => { await typeCard(dtX()); await page.selectOption(dv(0, "type"), XT); }],
+    ["type-make", `Make a device type from the tags of ${XS}`, async () => { await typeCard(dtX()); await page.click('[data-mk-type="0"]'); }],
+    ["param-remove", 'Remove the parameter M<&"x?', async () => { await typeCard(parX()); await page.click('[data-del-par="0|0"]'); }],
+    ["fw-force", 'Install e<&"9 into recovery mode?', async () => {
+        await openX();
+        await page.route("**/api/firmware", (r) => (r.request().method() === "POST"
+            ? r.fulfill({ status: 409, json: { error: nvsRef('e<&"9') } }) : r.fallback()));
+        await upload();
+        await (await dialog(`Install ${ROGUE}?`)).click();
+        await page.locator("#fw-ref:not(.hidden)").waitFor();
+        await page.click("#fw-rgo");
+    }],
+    ["fw-url", "Download and install the image?", async () => { await openX(); await download('https://srv.example/fw/a<b>&"c.bin'); }],
+    ["fw-file", `Install ${ROGUE}?`, async () => { await openX(); await upload(); }],
+    ["fw-prev", "Restore the configuration from before the update?", async () => {
+        await openX({ st: stX((s) => { s.mode = "recovery"; }), fw: fwX({ cfg_prev: { version: '0.8<&"', saved: 1764500000, schema: 3 }, cfg_prev_restore: true }) });
+        await page.click("#fw-prev");
+    }],
+    ["fw-other", 'Restart into e<&"2?', async () => {
+        await openX({ fw: fwX({ other: 'e<&"2', other_state: "previous", can_boot_other: true }) });
+        await page.click("#fw-other");
+    }],
+    ["ap-close", "Close the access point?", async () => {
+        await openX({ st: stX((s) => Object.assign(s.ap, { running: true, security: "wpa2", key: "web_password", clients: 2, left_s: 600, request_via_ap: true })) });
+        await page.click("#ap-stop");
+    }],
+    ["sd-format", "Format the microSD card?", async () => {
+        await openX({ st: stX((s) => { s.card = { state: "mounted", name: 'SD<&"16', size_mb: 15193, fat: "FAT32", cluster: 32768, free_mb: 15000, other_entries: 2 }; }) });
+        await page.click("#sd-fmt");
+    }],
+    ["core-dump", "Erase the core dump?", async () => {
+        await openX({ st: stX((s) => { s.core_dump = { present: true, state: "valid", size: 65536 }; }) });
+        await page.click("#cd-del");
+    }],
+    ["restart", "Restart the gateway?", async () => { await openX(); await page.click("#rr-restart"); }],
+    ["safe-mode", "Restart into safe mode?", async () => { await openX(); await page.click("#rr-safe"); }],
+    ["factory-reset", "Do a factory reset of the gateway?", async () => { await openX(); await page.click("#rr-reset"); }],
+    ["do-pulse", "Pulse DO 3?", async () => { await openX(); await page.click(doBtn(3)); }],
+    ["save", "Save the 1 change and restart?", async () => { await changed(); await page.click("#b-save"); }],
+    ["web-password", "Remove the web password?", async () => {
+        await openX();
+        await tab("config");
+        await page.fill('[data-p="web.password"]', "");
+        await save();
+    }],
+    ["web-off", "Turn off the web interface?", async () => {
+        await openX();
+        await tab("config");
+        await page.uncheck('[data-p="web.enabled"]');
+        await save();
+    }],
+    ["discard", "Discard the 1 change?", async () => { await changed(); await page.click("#b-disc"); }],
+    ["cert-remove", "Remove spare.pem?", async () => {
+        const certs = [{ subject: 'CN=<b>&"x', not_after: "2035-01-01", ca: true }];
+        await openFiles({ files: { ...FILES0(), files: [...FILES0().files, { ...newCa, name: "spare.pem", certs }], count: 4 } });
+        await page.click('#pf .pf-t [data-pfrm="spare.pem"]');
+    }],
+];
+for (const [name, title, go] of DIALOGS) {
+    test(`the dialog keeps the DOM of main, its values are text, and Cancel closes it and sends nothing (${name}, #387)`, async () => {
+        await go();
+        await dialog(title);
+        const meta = await dlgMeta();
+        const got = { "#dlg": (await fieldDom(["#dlg"], true))["#dlg"], meta };
+        await sameDom(DLG_DOM, name, got, ["#dlg", "meta"]);
+        // the focus: the word field when there is a word, else the input field, else Cancel
+        const input = await page.locator("#dlg-b #dlg-n").count();
+        assert.equal(meta.focus, meta.word ? "dlg-i" : input ? "dlg-n" : "dlg-no");
+        const n = writes().length;
+        await page.click("#dlg-no");
+        await page.locator("#dlg[open]").waitFor({ state: "detached" });
+        await page.waitForTimeout(200);
+        assert.deepEqual(writes().slice(n), [], "Cancel sends nothing");
+        await page.unrouteAll({ behavior: "ignoreErrors" });
+    });
+}
+
+/** Callers of ask() with a value that has markup: the dialog shows it as text. */
+const XSS_DIALOGS = [
+    ["the name of a device (Make a type)", `Make a device type from the tags of ${BAD}`, async () => {
+        await typeCard(fullWith((d) => { d.devices[0].name = BAD; }));
+        await page.click('[data-mk-type="0"]');
+    }],
+    ["the SSID of the access point", "Close the access point?", async () => {
+        await openX({ st: stX((s) => Object.assign(s.ap, { ssid: BAD, running: true, security: "wpa2", key: "web_password", clients: 1, left_s: 600 })) });
+        await page.click("#ap-stop");
+    }],
+    ["the URL of an image", "Download and install the image?", async () => { await openX(); await download(`https://srv.example/${BAD}.bin`); }],
+    ["the gateway name (Save and restart)", "Save the 1 change and restart?", async () => {
+        await openX({ st: stX((s) => { s.gateway.name = BAD; }) });
+        await tab("config");
+        await page.fill('[data-p="mqtt.host"]', "192.168.1.11");
+        await waitText("#b-chg", /^1 change/, "attached");
+        await page.click("#b-save");
+    }],
+];
+for (const [what, title, go] of XSS_DIALOGS) {
+    test(`a value with markup in a dialog is text: ${what} (#387)`, async () => {
+        await go();
+        await dialog(title);
+        assert.equal(await page.locator("#dlg img").count(), 0, "no element img");
+        assert.match(await page.textContent("#dlg-b"), /<img src=x onerror="window\.__xss=1">/);
+        assert.equal(await page.evaluate(() => window.__xss), undefined);
+        await page.click("#dlg-no");
+        await page.locator("#dlg[open]").waitFor({ state: "detached" });
+    });
+}
+
+test("the word FORMAT: any case and spaces around it; OK and Enter do nothing with another text; Enter confirms the word (#310, #387)", async () => {
+    await openX({ st: stX((s) => { s.card = { state: "mounted", name: "SD16", size_mb: 15193, fat: "FAT32", cluster: 32768, free_mb: 15000 }; }) });
+    await page.click("#sd-fmt");
+    const ok = await dialog("Format the microSD card?");
+    assert.equal(await ok.isDisabled(), true, "OK starts disabled");
+    for (const [v, off] of [["FORMA", true], ["FORMAT X", true], ["F ORMAT", true], ["format", false], ["  FoRmAt ", false], ["", true]]) {
+        await page.fill("#dlg-i", v);
+        assert.equal(await ok.isDisabled(), off, JSON.stringify(v));
+    }
+    await page.fill("#dlg-i", "FORMATS");
+    await page.press("#dlg-i", "Enter");
+    await page.waitForTimeout(200);
+    assert.equal(await page.locator("#dlg[open]").count(), 1, "Enter with another text keeps the dialog");
+    assert.deepEqual(writes(), []);
+    await page.fill("#dlg-i", " format ");
+    await page.press("#dlg-i", "Enter");
+    await waitRequest("POST", "/api/card/format?confirm=1");
+    /* on main the Enter key then also reaches #sd-fmt, which has the focus again after the close, and
+       the dialog opens again (no preventDefault in the keydown of #dlg-i): this test does not pin it */
+    await page.waitForTimeout(200);
+    if (await page.locator("#dlg[open]").count()) await page.click("#dlg-no");
+    assert.deepEqual(writes(), ["POST /api/card/format?confirm=1"]);
+});
+
+test("a dialog after another starts with an empty word field and the state of its own options (#387)", async () => {
+    await openX();
+    await page.click("#rr-reset");
+    await dialog("Do a factory reset of the gateway?");
+    await page.fill("#dlg-i", "erase");
+    assert.equal(await page.isDisabled("#dlg-ok"), false);
+    await page.keyboard.press("Escape");
+    await page.locator("#dlg[open]").waitFor({ state: "detached" });
+    await page.click("#rr-reset");
+    await dialog("Do a factory reset of the gateway?");
+    assert.deepEqual([await page.inputValue("#dlg-i"), await page.isDisabled("#dlg-ok")], ["", true], "the word field is empty again");
+    await page.click("#dlg-no");
+    await page.click("#rr-restart");
+    await dialog("Restart the gateway?");
+    assert.deepEqual([await page.isVisible("#dlg-w"), await page.isDisabled("#dlg-ok"), await page.getAttribute("#dlg-ok", "class")], [false, false, "pri"],
+        "no word row, OK enabled, not the danger style");
+    await page.click("#dlg-no");
+    assert.deepEqual(writes(), []);
+});
+
+test("the input field of Make a type: the error of check() at the field keeps the dialog open; an input clears it; Enter confirms (#213, #387)", async () => {
+    await typeCard(undefined);
+    await page.click('[data-mk-type="0"]');
+    await dialog("Make a device type from the tags of Meter1");
+    const HINT = "1 to 39 bytes. No /, + or #. It is also the name of the Sparkplug template.";
+    const field = () => page.evaluate(() => {
+        const n = document.getElementById("dlg-n"), h = document.getElementById("dlg-nh");
+        return [n.value, n.className, n.getAttribute("aria-invalid"), n.getAttribute("aria-describedby"), h.className, h.textContent, document.activeElement.id];
+    });
+    assert.deepEqual(await field(), ["Meter1", "", null, "dlg-nh", "hint", HINT, "dlg-n"]);
+    for (const [v, er] of [["pumptype", "The type PumpType differs from this name only in case. Give a different name."],
+        ["  ", "Give a name for the type."], ["A/B", "No /, + or #."], ["PumpType", "The type PumpType already exists. Give a different name."]]) {
+        await page.fill("#dlg-n", v);
+        assert.deepEqual((await field()).slice(1, 6), ["", null, "dlg-nh", "hint", HINT], "an input clears the error");
+        await page.click("#dlg-ok");
+        assert.deepEqual(await field(), [v, "err", "true", "dlg-nh", "ferr", er, "dlg-n"], v);
+        assert.equal(await page.locator("#dlg[open]").count(), 1, "the dialog stays open");
+    }
+    // Enter in the field with an error keeps the dialog open
+    await page.press("#dlg-n", "Enter");
+    assert.equal(await page.locator("#dlg[open]").count(), 1);
+    // the promise gives the name without the spaces around it
+    await page.fill("#dlg-n", '  New<&"T ');
+    await page.press("#dlg-n", "Enter");
+    await page.locator("#dlg[open]").waitFor({ state: "detached" });
+    await tab("json");
+    const j = await rawJson();
+    assert.deepEqual([j.device_types[1].name, j.devices[0].type], ['New<&"T', 'New<&"T']);
+    assert.deepEqual(writes(), []);
+});
+
+test("Esc in the input field closes the dialog of Make a type and changes nothing (#387)", async () => {
+    await typeCard(undefined);
+    await page.click('[data-mk-type="0"]');
+    await dialog("Make a device type from the tags of Meter1");
+    await page.fill("#dlg-n", "Other");
+    await page.keyboard.press("Escape");
+    await page.locator("#dlg[open]").waitFor({ state: "detached" });
+    await noChanges();
+    assert.equal(await page.locator('[data-mk-type="0"]').count(), 1, "the device keeps its own tags");
+});
+
 describe("web UI", { concurrency: JOBS }, () => {
     before(async () => {
         browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});

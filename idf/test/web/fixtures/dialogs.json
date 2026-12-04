@@ -1,0 +1,362 @@
+{
+ "type-use": {
+  "#dlg": [
+   "h3#dlg-t(\"Use the tags of the type T<&\\\"2?\")",
+   "div#dlg-b(p.fact(\"A<b>&\\\"c · 4 own tags\") ul(li(\"A<b>&\\\"c then uses the 2 tags of the device type \" b(\"T<&\\\"2\") \".\") li(\"The 4 own tags of A<b>&\\\"c go away when you save.\") li(\"To keep them, select Cancel, then use \" b(\"Make a type from these tags\") \".\")))",
+   "label#dlg-w.hidden(span#dlg-wl input#dlg-i[autocapitalize=characters][autocomplete=off][spellcheck=false]=\"\")",
+   "div.act(button#dlg-no(\"Cancel\") button#dlg-ok.pri(\"Use the type T<&\\\"2\"))"
+  ],
+  "meta": {
+   "title": "Use the tags of the type T<&\"2?",
+   "ok": [
+    "Use the type T<&\"2",
+    "pri",
+    false
+   ],
+   "word": null,
+   "focus": "dlg-no"
+  }
+ },
+ "fw-force": {
+  "#dlg": [
+   "h3#dlg-t(\"Install e<&\\\"9 into recovery mode?\")",
+   "div#dlg-b(p.fact(\"gw<b>&\\\"c.bin · the pre-flight check refused it\") p(\"The gateway installs the image although the pre-flight check refused it. The image then must only reach recovery mode: no polling and no MQTT.\") p.warnline(b(\"Caution:\") \" Do not continue unless you accept the loss of the secrets. e<&\\\"9 cannot read the NVS of this firmware, and it can erase it.\"))",
+   "label#dlg-w.hidden(span#dlg-wl input#dlg-i[autocapitalize=characters][autocomplete=off][spellcheck=false]=\"\")",
+   "div.act(button#dlg-no(\"Cancel\") button#dlg-ok.dgo(\"Install into recovery mode\"))"
+  ],
+  "meta": {
+   "title": "Install e<&\"9 into recovery mode?",
+   "ok": [
+    "Install into recovery mode",
+    "dgo",
+    false
+   ],
+   "word": null,
+   "focus": "dlg-no"
+  }
+ },
+ "param-remove": {
+  "#dlg": [
+   "h3#dlg-t(\"Remove the parameter M<&\\\"x?\")",
+   "div#dlg-b(p.fact(\"Type T<&\\\"2 · 3 devices\") ul(li(\"Pu<mp>&\\\"1 has its own value for this parameter: \" b(\"<i>P&\\\"2</i>\") \". The value goes away when you save.\") li(\"2 devices use the default of the type: Pump<2>, P&\\\"3. They have no value to remove.\") li(\"The gateway then does not send \" b(\"M<&\\\"x\") \" in the birth messages.\")))",
+   "label#dlg-w.hidden(span#dlg-wl input#dlg-i[autocapitalize=characters][autocomplete=off][spellcheck=false]=\"\")",
+   "div.act(button#dlg-no(\"Cancel\") button#dlg-ok.pri(\"Remove the parameter\"))"
+  ],
+  "meta": {
+   "title": "Remove the parameter M<&\"x?",
+   "ok": [
+    "Remove the parameter",
+    "pri",
+    false
+   ],
+   "word": null,
+   "focus": "dlg-no"
+  }
+ },
+ "type-make": {
+  "#dlg": [
+   "h3#dlg-t(\"Make a device type from the tags of A<b>&\\\"c\")",
+   "div#dlg-b(p.fact(\"4 tags\") div.fld(span.lbl(label[for=dlg-n](\"Name of the new type\")) input#dlg-n[aria-describedby=dlg-nh][autocomplete=off][maxlength=39][spellcheck=false]=\"A<b>&\\\"c\" span#dlg-nh.hint(\"1 to 39 bytes. No /, + or #. It is also the name of the Sparkplug template.\")) ul[style=margin-top: 12px;](li(\"The new type gets a copy of the 4 tags of A<b>&\\\"c.\") li(\"A<b>&\\\"c then uses the type, and has no own tags.\") li(\"Other devices can select the type.\")))",
+   "label#dlg-w.hidden(span#dlg-wl input#dlg-i[autocapitalize=characters][autocomplete=off][spellcheck=false]=\"\")",
+   "div.act(button#dlg-no(\"Cancel\") button#dlg-ok.pri(\"Make the type\"))"
+  ],
+  "meta": {
+   "title": "Make a device type from the tags of A<b>&\"c",
+   "ok": [
+    "Make the type",
+    "pri",
+    false
+   ],
+   "word": null,
+   "focus": "dlg-n"
+  }
+ },
+ "fw-prev": {
+  "#dlg": [
+   "h3#dlg-t(\"Restore the configuration from before the update?\")",
+   "div#dlg-b(p.fact(\"0.8<&\\\" · saved on 2025-11-30 10:53 UTC\") p(\"The configuration from before the update replaces the stored configuration. Then the gateway restarts.\"))",
+   "label#dlg-w.hidden(span#dlg-wl input#dlg-i[autocapitalize=characters][autocomplete=off][spellcheck=false]=\"\")",
+   "div.act(button#dlg-no(\"Cancel\") button#dlg-ok.dgo(\"Restore and restart\"))"
+  ],
+  "meta": {
+   "title": "Restore the configuration from before the update?",
+   "ok": [
+    "Restore and restart",
+    "dgo",
+    false
+   ],
+   "word": null,
+   "focus": "dlg-no"
+  }
+ },
+ "fw-other": {
+  "#dlg": [
+   "h3#dlg-t(\"Restart into e<&\\\"2?\")",
+   "div#dlg-b(p.fact(\"e<&\\\"2 in ota<&\\\"1 · previous\") p(\"The image of the other slot runs on trial. A reset during the trial goes back to r<&\\\"1. The MQTT hosts get the NDEATH.\"))",
+   "label#dlg-w.hidden(span#dlg-wl input#dlg-i[autocapitalize=characters][autocomplete=off][spellcheck=false]=\"\")",
+   "div.act(button#dlg-no(\"Cancel\") button#dlg-ok.dgo(\"Restart into e<&\\\"2\"))"
+  ],
+  "meta": {
+   "title": "Restart into e<&\"2?",
+   "ok": [
+    "Restart into e<&\"2",
+    "dgo",
+    false
+   ],
+   "word": null,
+   "focus": "dlg-no"
+  }
+ },
+ "fw-url": {
+  "#dlg": [
+   "h3#dlg-t(\"Download and install the image?\")",
+   "div#dlg-b(p.fact(\"https://srv.example/fw/a<b>&\\\"c.bin · SHA-256 abababab…ababab\") p(\"The gateway downloads the image into ota<&\\\"1 and verifies it. Then it restarts into the image. The MQTT hosts get the NDEATH.\") p.mut(\"The new image runs on trial for 60 s. If the trial fails, the gateway goes back to r<&\\\"1.\"))",
+   "label#dlg-w.hidden(span#dlg-wl input#dlg-i[autocapitalize=characters][autocomplete=off][spellcheck=false]=\"\")",
+   "div.act(button#dlg-no(\"Cancel\") button#dlg-ok.pri(\"Download and install\"))"
+  ],
+  "meta": {
+   "title": "Download and install the image?",
+   "ok": [
+    "Download and install",
+    "pri",
+    false
+   ],
+   "word": null,
+   "focus": "dlg-no"
+  }
+ },
+ "fw-file": {
+  "#dlg": [
+   "h3#dlg-t(\"Install gw<b>&\\\"c.bin?\")",
+   "div#dlg-b(p.fact(\"4096 B · SHA-256 check: off\") p(\"This page uploads the image into ota<&\\\"1. The gateway verifies it, then restarts into it. The MQTT hosts get the NDEATH.\") p.mut(\"The new image runs on trial for 60 s. If the trial fails, the gateway goes back to r<&\\\"1.\"))",
+   "label#dlg-w.hidden(span#dlg-wl input#dlg-i[autocapitalize=characters][autocomplete=off][spellcheck=false]=\"\")",
+   "div.act(button#dlg-no(\"Cancel\") button#dlg-ok.pri(\"Upload and install\"))"
+  ],
+  "meta": {
+   "title": "Install gw<b>&\"c.bin?",
+   "ok": [
+    "Upload and install",
+    "pri",
+    false
+   ],
+   "word": null,
+   "focus": "dlg-no"
+  }
+ },
+ "sd-format": {
+  "#dlg": [
+   "h3#dlg-t(\"Format the microSD card?\")",
+   "div#dlg-b(p.fact(\"SD<&\\\"16 · 14.8 GB · mounted\") ul(li(\"The format erases \" b(\"all\") \" the contents of the card, also the samples that wait for the send.\") li(\"The card has \" b(\"2 files or folders\") \" that are not from the gateway. The format also erases them.\") li(\"The card is only for the gateway. Restart the gateway after the format.\")))",
+   "label#dlg-w(span#dlg-wl(\"Type FORMAT to confirm\") input#dlg-i[autocapitalize=characters][autocomplete=off][spellcheck=false]=\"\")",
+   "div.act(button#dlg-no(\"Cancel\") button#dlg-ok.dgo[disabled=](\"Format the card\"))"
+  ],
+  "meta": {
+   "title": "Format the microSD card?",
+   "ok": [
+    "Format the card",
+    "dgo",
+    true
+   ],
+   "word": "Type FORMAT to confirm",
+   "focus": "dlg-i"
+  }
+ },
+ "restart": {
+  "#dlg": [
+   "h3#dlg-t(\"Restart the gateway?\")",
+   "div#dlg-b(p(\"The gateway disconnects from MQTT, stops the polling and starts again. This page shows the state again after the restart.\"))",
+   "label#dlg-w.hidden(span#dlg-wl input#dlg-i[autocapitalize=characters][autocomplete=off][spellcheck=false]=\"\")",
+   "div.act(button#dlg-no(\"Cancel\") button#dlg-ok.pri(\"Restart\"))"
+  ],
+  "meta": {
+   "title": "Restart the gateway?",
+   "ok": [
+    "Restart",
+    "pri",
+    false
+   ],
+   "word": null,
+   "focus": "dlg-no"
+  }
+ },
+ "core-dump": {
+  "#dlg": [
+   "h3#dlg-t(\"Erase the core dump?\")",
+   "div#dlg-b(p(\"The gateway erases the dump from the flash. You cannot download it again. Download it first.\"))",
+   "label#dlg-w.hidden(span#dlg-wl input#dlg-i[autocapitalize=characters][autocomplete=off][spellcheck=false]=\"\")",
+   "div.act(button#dlg-no(\"Cancel\") button#dlg-ok.dgo(\"Erase the core dump\"))"
+  ],
+  "meta": {
+   "title": "Erase the core dump?",
+   "ok": [
+    "Erase the core dump",
+    "dgo",
+    false
+   ],
+   "word": null,
+   "focus": "dlg-no"
+  }
+ },
+ "ap-close": {
+  "#dlg": [
+   "h3#dlg-t(\"Close the access point?\")",
+   "div#dlg-b(p(\"GW<i>&\\\"1 stops in a few seconds. Its 2 clients lose the connection.\") p.warnline(\"This browser uses the access point: this page then stops.\") p.mut(\"To start it again, push the BOOT button for 2 to 10 s.\"))",
+   "label#dlg-w.hidden(span#dlg-wl input#dlg-i[autocapitalize=characters][autocomplete=off][spellcheck=false]=\"\")",
+   "div.act(button#dlg-no(\"Cancel\") button#dlg-ok.dgo(\"Close the access point\"))"
+  ],
+  "meta": {
+   "title": "Close the access point?",
+   "ok": [
+    "Close the access point",
+    "dgo",
+    false
+   ],
+   "word": null,
+   "focus": "dlg-no"
+  }
+ },
+ "safe-mode": {
+  "#dlg": [
+   "h3#dlg-t(\"Restart into safe mode?\")",
+   "div#dlg-b(p.fact(\"A<b>&\\\"c · Plant1 / GW01 · 192.168.1.50 · firmware 0.9.0-test\") p(\"The gateway restarts in safe mode. It does not poll and does not connect to MQTT: the hosts get the NDEATH and show the tags as stale.\") p(\"Only the network, this page, the shell and the firmware upload operate. The access point \" b(\"GW<i>&\\\"1\") \" starts. The configuration stays.\") p.mut(\"Safe mode ends after 60 min, or with a restart.\"))",
+   "label#dlg-w.hidden(span#dlg-wl input#dlg-i[autocapitalize=characters][autocomplete=off][spellcheck=false]=\"\")",
+   "div.act(button#dlg-no(\"Cancel\") button#dlg-ok.dgo(\"Restart into safe mode\"))"
+  ],
+  "meta": {
+   "title": "Restart into safe mode?",
+   "ok": [
+    "Restart into safe mode",
+    "dgo",
+    false
+   ],
+   "word": null,
+   "focus": "dlg-no"
+  }
+ },
+ "do-pulse": {
+  "#dlg": [
+   "h3#dlg-t(\"Pulse DO 3?\")",
+   "div#dlg-b(p.fact(\"DO 3 · now off · pulse DO, 500 ms\") p.warnline(\"Make sure that it is safe to start the machine on DO 3. A machine or a device on this output can start immediately.\") ul(li(\"The DO is on for 500 ms, and then off.\") li(\"The new state goes to the Sparkplug host in the next NDATA, as for an NCMD.\") li(\"An NCMD from a host, or the safe state (failsafe), can change the DO again.\") li(\"This page does not ask again for the next changes. It asks again after you load the page again.\")))",
+   "label#dlg-w.hidden(span#dlg-wl input#dlg-i[autocapitalize=characters][autocomplete=off][spellcheck=false]=\"\")",
+   "div.act(button#dlg-no(\"Cancel\") button#dlg-ok.dgo(\"Pulse DO 3\"))"
+  ],
+  "meta": {
+   "title": "Pulse DO 3?",
+   "ok": [
+    "Pulse DO 3",
+    "dgo",
+    false
+   ],
+   "word": null,
+   "focus": "dlg-no"
+  }
+ },
+ "factory-reset": {
+  "#dlg": [
+   "h3#dlg-t(\"Do a factory reset of the gateway?\")",
+   "div#dlg-b(p.fact(\"A<b>&\\\"c · Plant1 / GW01 · 192.168.1.50 · firmware 0.9.0-test\") ul(li(\"The gateway erases the configuration, the secrets (for example the MQTT password), the certificate of the web UI, the web password and the pulse counters of the DIs. The restart also sets the Modbus counters to 0.\") li(\"Then it restarts in commissioning mode: no polling and no MQTT until it gets a new configuration.\") li(\"The access point \" b(\"GW<i>&\\\"1\") \" starts. Its Wi-Fi password is a new commissioning password: only the serial console shows it.\") li(\"The web UI gets a new certificate: the browser shows a warning again.\")) p.warnline(\"This page stops. \" a[download=][href=/api/config?download=1](\"Export the configuration\") \" first if you need it again.\"))",
+   "label#dlg-w(span#dlg-wl(\"Type ERASE to confirm\") input#dlg-i[autocapitalize=characters][autocomplete=off][spellcheck=false]=\"\")",
+   "div.act(button#dlg-no(\"Cancel\") button#dlg-ok.dgo[disabled=](\"Erase and restart\"))"
+  ],
+  "meta": {
+   "title": "Do a factory reset of the gateway?",
+   "ok": [
+    "Erase and restart",
+    "dgo",
+    true
+   ],
+   "word": "Type ERASE to confirm",
+   "focus": "dlg-i"
+  }
+ },
+ "save": {
+  "#dlg": [
+   "h3#dlg-t(\"Save the 1 change and restart?\")",
+   "div#dlg-b(p.fact(\"A<b>&\\\"c · Plant1 / GW01 · 192.168.1.50 · firmware 0.9.0-test\") ul(li(\"The gateway saves the configuration.\") li(\"The gateway restarts and stops the poll and MQTT for some seconds.\") li(\"This page loads again after 15 s.\")))",
+   "label#dlg-w.hidden(span#dlg-wl input#dlg-i[autocapitalize=characters][autocomplete=off][spellcheck=false]=\"\")",
+   "div.act(button#dlg-no(\"Cancel\") button#dlg-ok.pri(\"Save and restart\"))"
+  ],
+  "meta": {
+   "title": "Save the 1 change and restart?",
+   "ok": [
+    "Save and restart",
+    "pri",
+    false
+   ],
+   "word": null,
+   "focus": "dlg-no"
+  }
+ },
+ "discard": {
+  "#dlg": [
+   "h3#dlg-t(\"Discard the 1 change?\")",
+   "div#dlg-b(p.fact(\"1 change, not saved\") ul(li(\"The forms and the editor get the saved configuration again.\") li(\"The changes that are not saved go away.\")))",
+   "label#dlg-w.hidden(span#dlg-wl input#dlg-i[autocapitalize=characters][autocomplete=off][spellcheck=false]=\"\")",
+   "div.act(button#dlg-no(\"Cancel\") button#dlg-ok.dgo(\"Discard the changes\"))"
+  ],
+  "meta": {
+   "title": "Discard the 1 change?",
+   "ok": [
+    "Discard the changes",
+    "dgo",
+    false
+   ],
+   "word": null,
+   "focus": "dlg-no"
+  }
+ },
+ "web-password": {
+  "#dlg": [
+   "h3#dlg-t(\"Remove the web password?\")",
+   "div#dlg-b(p.fact(\"web.password: empty\") p(\"After the restart, the gateway accepts only the user admin with the commissioning password. Only the serial console shows this password.\") p(\"The Wi-Fi password of the access point also becomes the commissioning password. A push of BOOT then opens the claim window: a person at the panel can set a new web password and keep this configuration.\"))",
+   "label#dlg-w.hidden(span#dlg-wl input#dlg-i[autocapitalize=characters][autocomplete=off][spellcheck=false]=\"\")",
+   "div.act(button#dlg-no(\"Cancel\") button#dlg-ok.dgo(\"Remove the password\"))"
+  ],
+  "meta": {
+   "title": "Remove the web password?",
+   "ok": [
+    "Remove the password",
+    "dgo",
+    false
+   ],
+   "word": null,
+   "focus": "dlg-no"
+  }
+ },
+ "web-off": {
+  "#dlg": [
+   "h3#dlg-t(\"Turn off the web interface?\")",
+   "div#dlg-b(p.fact(\"Web interface · Enabled: off\") ul(li(\"After the restart, this page and the REST API do not answer.\") li(\"MQTT, Modbus and the other services continue.\")) p[style=margin: 0px 0px 4px;](b(\"To turn on the web interface again:\")) ol[style=margin: 0px 0px 10px; padding-left: 20px;](li(\"Push the BOOT button of the gateway for 2 to 10 s, until you hear 1 beep. The web server and the access point start.\") li(\"Open the web UI, on the network or on the access point.\") li(\"In the card Web interface, turn on Enabled. Then select Save and restart.\")) p[style=font-size: 13px;](a[href=https://mijail.ar/mqtt-rs485-gateway/how-to/recover-the-gateway/#the-web-interface-is-off][rel=noopener][target=_blank](\"How to turn on the web interface again\") span.mut(\"(the documentation site, needs internet)\")))",
+   "label#dlg-w.hidden(span#dlg-wl input#dlg-i[autocapitalize=characters][autocomplete=off][spellcheck=false]=\"\")",
+   "div.act(button#dlg-no(\"Cancel\") button#dlg-ok.dgo(\"Save and restart\"))"
+  ],
+  "meta": {
+   "title": "Turn off the web interface?",
+   "ok": [
+    "Save and restart",
+    "dgo",
+    false
+   ],
+   "word": null,
+   "focus": "dlg-no"
+  }
+ },
+ "cert-remove": {
+  "#dlg": [
+   "h3#dlg-t(\"Remove spare.pem?\")",
+   "div#dlg-b(p.fact(\"CA certificate · CN=<b>&\\\"x · until 2035-01-01 · not used\") p(\"The gateway deletes the file from its flash. You cannot get it back from the gateway.\"))",
+   "label#dlg-w.hidden(span#dlg-wl input#dlg-i[autocapitalize=characters][autocomplete=off][spellcheck=false]=\"\")",
+   "div.act(button#dlg-no(\"Cancel\") button#dlg-ok.dgo(\"Remove the file\"))"
+  ],
+  "meta": {
+   "title": "Remove spare.pem?",
+   "ok": [
+    "Remove the file",
+    "dgo",
+    false
+   ],
+   "word": null,
+   "focus": "dlg-no"
+  }
+ }
+}
