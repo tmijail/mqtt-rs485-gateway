@@ -7,13 +7,14 @@
 // the type go to the handlers of actions.jsx (#add-dev, data-add-tag, data-del-tag, data-del-dev,
 // the change of the field Device type, data-mk-type, data-goto-dt): the change,
 // renderForms(). The header of a device row and its summary follow the signals (RowHead of ui.jsx).
+import { useRef } from "preact/hooks";
 import { batch } from "@preact/signals";
 import { $ } from "./core.js";
 import { devClosed, devSave, jn, plur } from "./cards.js";
-import { keyOf, notesOf, refOf, shownOf, sig, textOf, typedOf, write } from "./store.js";
-import { Field, mount, Notes, noteAttrs, Qi, RowHead, rowApply, rowOf, sameNum } from "./ui.jsx";
+import { keyOf, notesOf, refOf, shownOf, sig, textOf, typedOf, typeNote, write } from "./store.js";
+import { Field, mount, Notes, noteAttrs, Qi, RowHead, rowApply, rowOf, sameNum, withType } from "./ui.jsx";
 import { TagTable, tblUpd } from "./tags.jsx";
-import { dtNamesDrawn, parText, PTYPES } from "./types.js";
+import { dtNamesDrawn, parText, ptype } from "./types.js";
 
 /* the rows read the document of the draw of the form (refOf of store.js): a list of devices and the
    type of a device change only with renderForms() (the field Device type writes nothing: the
@@ -63,7 +64,7 @@ export function closeDmores() { batch(() => dmore.forEach((s) => { s.value = fal
    number of tags and the state Enabled */
 function DevHead({ i, ty, j }) {
     const p = (k) => `devices.${i}.${k}`, name = textOf(p("name"));
-    const sum = jn([`unit ${textOf(p("unit_id"))}`, ty ? `type ${ty}` : "", plur(tagN(i, ty, j), "tag"), shownOf(p("enabled"), "bool", null, true) ? "" : "disabled"]);
+    const sum = jn([`unit ${textOf(p("unit_id"))}`, ty ? `type ${ty}` : "", plur(tagN(i, ty, j), "tag"), shownOf(p("enabled"), "bool", null, true) === false ? "disabled" : ""]);
     return <RowHead attr="data-dcc" i={i} body={`dbody-${i}`} title={name || `Device ${i + 1}`} open={openOf(i).value} sum={sum} />;
 }
 
@@ -149,8 +150,13 @@ function DevParams({ i, j, ps }) {
    validation shows the error at the field. The placeholder follows the default of the parameter in
    the type (#362) */
 function DevParam({ i, j, k, q }) {
-    const n = q.name == null ? "" : String(q.name), ty = PTYPES.includes(q.type) ? q.type : "string", P = `devices.${i}.params`, perr = `${P}.${k}`, id = `i-${perr}`;
-    const df = keyOf(`device_types.${j}.params.${k}.default`).value, o0 = keyOf(P).value, own = o0 && typeof o0 === "object" && !Array.isArray(o0) ? o0 : {}, has = Object.prototype.hasOwnProperty.call(own, n), v = own[n], ns = notesOf(perr).value;
+    const n = q.name == null ? "" : String(q.name), [ty, known] = ptype(q.type), P = `devices.${i}.params`, perr = `${P}.${k}`, id = `i-${perr}`;
+    const df = keyOf(`device_types.${j}.params.${k}.default`).value, o0 = keyOf(P).value, own = o0 && typeof o0 === "object" && !Array.isArray(o0) ? o0 : {}, has = Object.prototype.hasOwnProperty.call(own, n), v = own[n];
+    /* #373: a stored number or string of a wrong type, while the field shows it (a typed text that is
+       not a number stays a text); the bool has its option "(… not valid)"; no note while the type of
+       the parameter is not valid (its type is not known) */
+    const typed = useRef(false), kind = known && ty !== "bool" && (ty === "string" ? "str" : "num"), r0 = refOf(P), stored = has && typeNote(r0 && typeof r0 === "object" && !Array.isArray(r0) ? r0[n] : undefined, kind);
+    const ns = withType(notesOf(perr).value, !typed.current && stored, `tn-${perr}`, !typed.current || !typeNote(v, kind) ? stored : null);
     const set = (r) => {
         const o = { ...own };
         if (ty === "bool") { if (r === "") delete o[n]; else if (r !== "raw") o[n] = r === "true"; }
@@ -170,7 +176,7 @@ function DevParam({ i, j, k, q }) {
         const tp = typedOf(perr), t = ty === "string" ? null : tp.value, shown = has ? String(v) : "";
         c = <input {...a} maxLength={ty === "string" ? 63 : undefined} placeholder={df == null ? (ty === "string" ? "" : "0") : String(df)}
             value={t !== null && sameNum(t, v) ? t : shown}
-            onInput={(ev) => batch(() => { if (ty !== "string") tp.value = ev.target.value; set(ev.target.value); })} />;
+            onInput={(ev) => batch(() => { typed.current = true; if (ty !== "string") tp.value = ev.target.value; set(ev.target.value); })} />;
     }
     return <div class="fld"><span class="lbl"><label for={id}>{n}</label></span>{c}<Notes ns={ns} /></div>;
 }
@@ -190,7 +196,7 @@ function DevTinfo({ i, ty, j, t }) {
 function DevRow({ i }) {
     const { ty, j } = typeOfDev(i), t0 = j >= 0 ? refOf(`device_types.${j}`) : null, t = t0 && typeof t0 === "object" ? t0 : {};
     const open = openOf(i).value, p = (k) => `devices.${i}.${k}`, on = shownOf(p("enabled"), "bool", null, true), ps = ty && Array.isArray(t.params) ? t.params : [];
-    return <div class={on ? "card" : "card dis"} data-dev={i}>
+    return <div class={on === false ? "card dis" : "card"} data-dev={i}>
         <DevHead i={i} ty={ty} j={j} />
         <div class={open ? "dbody" : "dbody hidden"} id={`dbody-${i}`}>
             <div class="grid">
@@ -201,7 +207,7 @@ function DevRow({ i }) {
                 <Field path={p("offline_after")} label="Offline after (cycles)" kind="int" help="off" />
                 <DevType i={i} />
             </div>
-            <p class={on ? "offnote hidden" : "offnote"} id={`off-${i}`}>Disabled. The gateway does not poll this device and sends no DBIRTH. The validation still examines it.</p>
+            <p class={on === false ? "offnote" : "offnote hidden"} id={`off-${i}`}>Disabled. The gateway does not poll this device and sends no DBIRTH. The validation still examines it.</p>
             <DevMore i={i} />
             <Topic i={i} j={j} />
             {ty ? <>{ps.length > 0 && <DevParams i={i} j={j} ps={ps} />}<DevTinfo i={i} ty={ty} j={j} t={t} /></> : <TagTable base={`devices.${i}`} />}

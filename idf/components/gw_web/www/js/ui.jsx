@@ -6,7 +6,7 @@
 import { cloneElement, Fragment, render } from "preact";
 import { batch } from "@preact/signals";
 import { useRef } from "preact/hooks";
-import { addMount, input, INV, inv191, keyOf, notesOf, shownOf, sig, typedOf, xpl } from "./store.js";
+import { addMount, input, INV, inv191, keyOf, notesOf, shownOf, sig, typedOf, typeNote, xpl } from "./store.js";
 import { HELP } from "./helptext.js";
 
 let mounts = 0;
@@ -25,6 +25,17 @@ export function noteAttrs(ns, cls) {
     if (!ns.length) return { class: cls };
     const c = [...new Set(ns.map((n) => n.cls))];
     return { class: [cls, ...c].filter(Boolean).join(" "), "aria-invalid": c.includes("err") ? "true" : undefined, "aria-describedby": ns[0].id };
+}
+/** #373: the notes @p ns of a key with the text @p t of a stored value of a wrong type (typeNote() of
+ *  store.js), or null when the control shows another value. @p t0: the text of the value of the draw,
+ *  while the control shows that value or a value of the right type (null for a typed value of a wrong
+ *  type: the error of the check is then about that value). It replaces the text of the type error of a
+ *  check ("Expected …") until the next check. Else @p t shows as a warning after the notes of the
+ *  check (the first note describes the control). @p id: the id of the warning. */
+export function withType(ns, t, id, t0 = t) {
+    const i = t0 ? ns.findIndex((n) => n.cls === "err" && /^Expected /.test(n.text)) : -1;
+    if (i >= 0) return ns.map((n, k) => (k === i ? { ...n, text: t0 } : n));
+    return t ? [...ns, { text: t, cls: "wrn", id }] : ns;
 }
 /** #353: the control @p children with the notes @p ns (noteAttrs(), @p cls its classes) and the
  *  notes after it; @p p: more props of the control (for example data-perr). */
@@ -50,14 +61,19 @@ export const sameNum = (t, v) => (t.trim() === "" ? v == null : Number(t) === v 
  * (a note replaces it). The IPv4 normalization (#226) is ip4Blur() of ip4.js: it sets the value
  * and sends an input event.
  */
-export function Control({ path, kind, opts, def, ml, ph, aria, desc }) {
-    const v = keyOf(path).value, ns = notesOf(path).value;
+export function Control({ path, kind, opts, def, ml, ph, aria, desc, anyType }) {
+    const v = keyOf(path).value;
     /* the value at the mount: a sel shows a refused value as "(invalid value)" */
     const first = useRef(v).current;
+    /* #373: a stored value of a wrong type (an input always writes the type of the control);
+       @p anyType: no such note (the type of the key is not known) */
+    const ns = withType(notesOf(path).value, !anyType && typeNote(v, kind), `tn-${path}`, !anyType && typeNote(first, kind));
     const a = { id: `i-${path}`, "data-p": path, "data-k": kind, "aria-label": aria, "aria-describedby": desc };
     let c;
     if (kind === "bool") {
-        c = <input type="checkbox" {...a} data-def={def ? 1 : 0} checked={shownOf(path, kind, opts, def)}
+        /* #373: a stored value that is not true or false shows as neither (indeterminate) */
+        const on = shownOf(path, kind, opts, def);
+        c = <input type="checkbox" {...a} data-def={def ? 1 : 0} checked={on === true} indeterminate={on === null}
             onChange={(ev) => input(path, kind, ev.target.checked, def)} />;
     } else if (kind === "sel") {
         /* q8 of #310: a value that the parser refuses shows as "(invalid value)" until the form

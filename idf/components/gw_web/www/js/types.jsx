@@ -12,7 +12,7 @@ import { ccApply, ccSt, plur, typeOpen, typeSave } from "./cards.js";
 import { keyOf, notesOf, refOf, textOf } from "./store.js";
 import { Control, Field, mount, Notes, noteAttrs, Qi, RowHead, rowApply, rowOf } from "./ui.jsx";
 import { TagTable, tblUpd } from "./tags.jsx";
-import { dtNames, dtNamesDrawn, PMAX, PTYPES } from "./types.js";
+import { dtNames, dtNamesDrawn, PMAX, ptype, PTYPES } from "./types.js";
 
 /* the open state of each type row (typeOpen of cards.js: closed by default; a new name of a type
    changes typeOpen only at the change of the field); renderTypes() makes the map again */
@@ -81,11 +81,11 @@ function Params({ j }) {
     </>;
 }
 function Param({ j, k }) {
-    const p = (f) => `device_types.${j}.params.${k}.${f}`, ty0 = keyOf(p("type")).value, ty = PTYPES.includes(ty0) ? ty0 : "string";
+    const p = (f) => `device_types.${j}.params.${k}.${f}`, [ty, known] = ptype(keyOf(p("type")).value);
     return <div class="prow">
         <label><span class="pl">Parameter</span><Control path={p("name")} kind="str" ml={39} aria="Parameter" /></label>
         <label><span class="pl">Type</span><Control path={p("type")} kind="sel" opts={PTYPES} aria="Type" /></label>
-        <label><span class="pl">Default</span><Control path={p("default")} kind={ty === "bool" ? "bool" : ty === "string" ? "str" : "num"} ml={ty === "string" ? 63 : undefined} aria="Default" /></label>
+        <label><span class="pl">Default</span><Control path={p("default")} kind={ty === "bool" ? "bool" : ty === "string" ? "str" : "num"} ml={ty === "string" ? 63 : undefined} aria="Default" anyType={!known} /></label>
         <button data-del-par={`${j}|${k}`} aria-label="Remove the parameter">x</button>
     </div>;
 }

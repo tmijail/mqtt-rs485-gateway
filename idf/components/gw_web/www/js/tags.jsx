@@ -74,7 +74,7 @@ function TagRow({ base, k }) {
     t.reg = (ty === "bool" || ty === "uint16") && (ar === "holding" || ar === "input");
     /* the fields of the details row with a value; a select always shows one */
     const has = Object.fromEntries(TDET.map(([f]) => { const v = shown(p(f), f); return [f, typeof v === "string" && v.trim() !== ""]; }));
-    const cnt = TDET.filter(([f]) => has[f]).length, ph = shown(p("writable"), "writable") ? "no limit" : "writable only";
+    const cnt = TDET.filter(([f]) => has[f]).length, ph = shown(p("writable"), "writable") !== false ? "no limit" : "writable only";
     let nl = false;
     const det = TDET.map(([f, l, h]) => {
         const on = TAPPLY[f](t) || has[f], first = on && !nl && NL.includes(f);
