@@ -22,7 +22,8 @@ import { poll, stat } from "./status.jsx";
 export const fwW=signal(null),fwUp=signal(null);
 const fwRef=signal(null);
 let fwSrc="",fwFile=null,fwPend=null;
-const fw=()=>fwW.value||{},sm=()=>(stat.value&&stat.value.safe_mode)||{};
+/* the card shows values only after an answer of GET /api/firmware (or during an upload of this page) */
+const ready=()=>fwW.value||fwUp.value,fw=()=>fwW.value||{},sm=()=>(stat.value&&stat.value.safe_mode)||{};
 /* recovery mode after a rejected configuration (not safe mode) */
 const fwRec=()=>!!stat.value&&stat.value.mode==="recovery"&&!sm().active;
 const FWTRIAL=60;   /* CONFIG_GW_FW_SELFCHECK_S */
@@ -50,6 +51,7 @@ const Prog = ({ pct, warn }) => <div class={warn ? "prog warn" : "prog"}><i styl
 /* the panel of the state of the card, only when necessary (an upload, a download, a failed SHA-256,
    the trial, recovery mode) */
 function Panel() {
+ if(!ready())return null;
  const w=fw(),up=fwUp.value,rec=fwRec(),run=w.running||"this firmware",other=w.other||"the other slot";
  if(up){const pct=up.total?Math.floor(up.sent*100/up.total):0;
   return <div class="panel" role="status"><h3>{`Upload of ${up.name}: ${pct} %`}</h3><Prog pct={pct} /><div class="mut">{`${up.sent} of ${up.total} B. SHA-256 check: ${up.sha?"on":"off"}.`}</div><p class="mut">Keep this page open until the end. During the upload, the gateway does not answer the other requests of this page.</p></div>}
@@ -60,17 +62,20 @@ function Panel() {
  if(w.trial){const left=w.trial_left_s||0,pct=Math.max(0,Math.min(100,Math.round((FWTRIAL-left)*100/FWTRIAL)));
   return <div class="panel pw" role="status"><h3>{`${run} runs on trial${left?`: ${left} s left`:""}`}</h3><Prog pct={pct} warn /><p>{`The gateway examines itself. When it is in ${w.expected_mode||"normal"} mode for ${FWTRIAL} s, it confirms ${run}. No action is necessary.`}</p><p class="mut">{`If a reset occurs during the trial, ${other} runs again. Until the end of the trial, the gateway refuses a new update, a configuration save and the restart into ${other}.`}</p></div>}
  if(rec)
-  return <div class="panel pb" role="alert"><h3 class="bad">Recovery mode: the configuration was rejected</h3>{stat.value.config.error&&<p>{stat.value.config.error}</p>}<p>The gateway does not poll and does not connect to MQTT.</p><p class="mut">{`Change the configuration in the Configuration tab.${w.cfg_prev_restore?" Or restore the configuration from before the update (below).":""}`}</p></div>;
+  return <div class="panel pb" role="alert"><h3 class="bad">Recovery mode: the configuration was rejected</h3>{(stat.value.config||{}).error&&<p>{stat.value.config.error}</p>}<p>The gateway does not poll and does not connect to MQTT.</p><p class="mut">{`Change the configuration in the Configuration tab.${w.cfg_prev_restore?" Or restore the configuration from before the update (below).":""}`}</p></div>;
  return null;
 }
 /* the slot of the running image, recovery mode and safe mode */
 function RunS() {
+ if(!ready())return null;
  const w=fw(),c=sm().cause;
  return <>{`in ${w.slot||"?"}`}{fwRec()&&<> · <span class="bad">recovery mode</span></>}{w.safe_mode&&<> · <span class="bad">{`safe mode: ${c==="request"?"on request":`${w.boot_count} crash resets in a row`}`}</span></>}</>;
 }
-function Last() { const [lv,,ld]=fwLast(fw()); return <><span class={`dot ${ld}`}></span>{lv}</>; }
+function Last() { if(!ready())return null; const [lv,,ld]=fwLast(fw()); return <><span class={`dot ${ld}`}></span>{lv}</>; }
 /* the static elements of the card (an effect: they follow fwW, fwUp and the answer of the poll) */
 function fwSync(){
+ $("#fw-ref").classList.toggle("hidden",!fwRef.value);
+ if(!ready())return;
  const w=fw(),up=fwUp.value,dl=!up&&(w.phase==="downloading"||w.phase==="restarting"),rec=fwRec();
  const other=w.other||"the other slot";
  $("#fw-run").textContent=w.running||"…";
@@ -92,7 +97,6 @@ function fwSync(){
  const ob=$("#fw-other");ob.textContent=`Restart into ${other}`;ob.disabled=!w.can_boot_other;
  $("#fw-other-p").textContent=w.trial?`Possible after the trial. Then you can go back to ${other} in ${w.other_slot}.`:w.other_state==="invalid"?`${other} in ${w.other_slot} cannot start: its verification failed.`:`Go back to ${other} in ${w.other_slot}. The gateway does a pre-flight check, then restarts into ${other} on trial. A reset during the trial goes back to the running image.`;
  if(zp)$("#fw-prev-p").textContent=`The configuration of ${w.cfg_prev.version} (${fwDate(w.cfg_prev.saved)}) replaces the stored configuration. Then the gateway restarts.`;
- $("#fw-ref").classList.toggle("hidden",!fwRef.value);
 }
 // #192: a refusal of the pre-flight check ("pre-flight check: image <version> refused: <reason>; <reason>;
 // force installs it into recovery mode", gw_fw.c check_image; "; " is only between the reasons) as a box

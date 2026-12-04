@@ -6720,6 +6720,25 @@ test("the cards microSD card, Access point, Restart and reset and the recovery p
     assert.deepEqual(await view(), { fmt: false, rst: false, stop: false, safe: false, note: false, title: T0 });
 });
 
+test("the card Firmware stays empty until an answer of GET /api/firmware, also in recovery mode (#215, #334)", async () => {
+    const s = fixture("GET /api/status");
+    s.mode = "recovery";
+    s.config = { ...s.config, error: "devices[0].unit_id: out of range" };
+    await open(undefined, () => {
+        mock.answer("GET /api/firmware", { ok: false, error: "no memory" }, 503);
+        mock.answer("GET /api/status", s);
+    });
+    await waitPolls(nPolls() + 2);
+    const card = () => page.evaluate(() => ["fw-run", "fw-run-s", "fw-last", "fw-last-s", "fw-oth", "fw-oth-s", "fw-mq", "fw-panel"]
+        .map((id) => document.getElementById(id).textContent));
+    assert.deepEqual(await card(), ["…", "", "", "", "", "", "", ""], "no value of the card without an answer (as on main)");
+    mock.answer("GET /api/firmware", fixture("GET /api/firmware"));
+    await waitText("#fw-panel h3", /^Recovery mode: the configuration was rejected$/);
+    assert.equal(await page.locator("#fw-panel p").first().textContent(), "devices[0].unit_id: out of range");
+    assert.equal(await page.textContent("#fw-run-s"), "in ota_0 · recovery mode");
+    assert.equal(await page.textContent("#fw-mq"), "On");
+});
+
 test("the card Log: Reset of a changed level and Reset all send their requests; a new build level changes the labels (#199, #334)", async () => {
     const lv = fixture("GET /api/log/level");
     lv.changed = [{ tag: "edge", level: "debug" }, { tag: "poll", level: "warn" }];
