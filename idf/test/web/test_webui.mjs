@@ -5031,6 +5031,20 @@ test("a parameter type that the parser refuses stays until a selection; then the
     assert.deepEqual((await rawJson()).device_types[0].params[2], { name: "Q", type: "int64", default: 12 });
 });
 
+// the review of part 2 of #332: the regression that code-review found (it passes on main)
+test("while a type name is typed, its devices keep their tags, their topic and the summary of the row (#170, #213, #332)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-open");
+    const dev = '#f-dev [data-dev="1"] .dhd .tsum', row = '#f-dt [data-dt="0"] .dhd .tsum', topic = '[data-topic="1"]';
+    const before = [await page.textContent(dev), await page.textContent(topic)];
+    await page.fill(dtName(0), "Pumps");
+    await waitText(row, /^4 tags · used by Pump1$/, "attached");
+    assert.deepEqual([await page.textContent(dev), await page.textContent(topic)], before, "the device summary and the UMH topic");
+    assert.match(before[0], /4 tags/);
+    assert.match(before[1], /\._raw\.Speed$/);
+});
+
 describe("web UI", { concurrency: JOBS }, () => {
     before(async () => {
         browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});

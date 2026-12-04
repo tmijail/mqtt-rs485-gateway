@@ -1,6 +1,7 @@
 // Issue #311: the device side of the device types (#213) and of the template parameters (#276).
 // The card Device types is the module types.jsx (#332).
 import { cfg } from "./core.js";
+import { refOf } from "./store.js";
 import { esc, invOpt } from "./fields.js";
 import { qi } from "./help.js";
 import { plur } from "./cards.js";
@@ -8,12 +9,17 @@ import { val } from "./umh.js";
 
 /* #213: a device with a type (the field Device type) has no tags of its own: it shows the number
    of the tags of its type and a link to the type. */
-export function dtNames(){return (cfg&&Array.isArray(cfg.device_types)?cfg.device_types:[]).map(t=>t&&t.name!=null?String(t.name):"")}
+const names=a=>(Array.isArray(a)?a:[]).map(t=>t&&t.name!=null?String(t.name):"");
+export function dtNames(){return names(cfg&&cfg.device_types)}
+/* #332: the names of the types in the document of the last draw. The name field of a type writes
+   at each input, but the field Device type of a device keeps the old name until the change of the
+   name field (actions.js): the readers of the device card find its type with these names */
+export function dtNamesDrawn(){return names(refOf("device_types"))}
 /* the devices of the form that use the type @n (the summary of a type row) */
 export function dtUsersNow(n){return [...document.querySelectorAll("[data-dtype]")].filter(s=>n!==""&&s.value===n).map(s=>val(`devices.${s.dataset.dtype}.name`)||`Device ${+s.dataset.dtype+1}`)}
 /* the number of tags of device @i: its own tags, or the tags of its type */
 export function devTagN(i){const t=val(`devices.${i}.type`);if(!t)return document.querySelectorAll(`#f-dev [data-del-tag^="devices.${i}|"]`).length;
- const j=dtNames().indexOf(t);return j<0?0:document.querySelectorAll(`#f-dt [data-del-tag^="device_types.${j}|"]`).length}
+ const j=dtNamesDrawn().indexOf(t);return j<0?0:document.querySelectorAll(`#f-dt [data-del-tag^="device_types.${j}|"]`).length}
 export function dtSel(i,d){const ns=dtNames(),v=d.type==null?"":String(d.type),o=[["","(none: own tags)"],...ns.map(n=>[n,n])];
  const bad=d.type!=null&&(typeof d.type!=="string"||!ns.includes(v));
  return `<div class="fld"><span class="lbl"><label for="i-devices.${i}.type">Device type</label>${qi("type","Device type")}</span><select id="i-devices.${i}.type" data-p="devices.${i}.type" data-k="sel" data-dtype="${i}" data-prev="${esc(v)}">${bad?invOpt(v):""}${o.map(([x,t])=>`<option value="${esc(x)}"${!bad&&x===v?" selected":""}>${esc(t)}</option>`).join("")}</select></div>`}

@@ -25,8 +25,9 @@ export function dtApply(j, open, save) {
     if (!s) return;
     s.value = open;
     if (save) { const n = textOf(`device_types.${j}.name`); if (open) typeOpen.add(n); else typeOpen.delete(n); typeSave(); }
-    /* the shade of the tables of the row: a TagTable does not draw again when the row opens */
-    if (open) document.querySelectorAll(`#tbody-${j} .tw`).forEach((w) => tblUpd(w));
+    /* the shade of all the tables: a TagTable does not draw again when the row opens, and a long row
+       can add a scrollbar to the page */
+    if (open) tblUpd();
 }
 
 /* the devices of the document that use the type @p n */

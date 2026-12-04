@@ -5,7 +5,7 @@ import { esc, get } from "./fields.js";
 import { qi } from "./help.js";
 import { tblUpd } from "./tags.jsx";
 import { val } from "./umh.js";
-import { devTagN, dtUsersNow } from "./types.js";
+import { devTagN, dtNamesDrawn, dtUsersNow } from "./types.js";
 import { cap1 } from "./firmware.js";
 import { pf, wc } from "./files.jsx";
 import { dtApply } from "./types.jsx";
@@ -83,7 +83,7 @@ export function ccSum(){if(!cfg)return;document.querySelectorAll("#tab-config .c
   c.querySelector(".dhd .tsum").textContent=jn([`unit ${val(p("unit_id"))}`,t?`type ${t}`:"",plur(devTagN(i),"tag"),ccBool(p("enabled"),true)?"":"disabled"])});
  /* #213: the number of types in the title of the card; each type row: its tags and its devices */
  const dts=document.querySelectorAll("#f-dt>[data-dt]"),dct=document.querySelector("#dt-card>h2.ch .ct");if(dct)dct.textContent=`Device types (${dts.length})`;
- dts.forEach(c=>{const u=dtUsersNow(val(`device_types.${c.dataset.dt}.name`));
+ const dn=dtNamesDrawn();dts.forEach(c=>{const u=dtUsersNow(dn[c.dataset.dt]??"");
   c.querySelector(".dhd .tsum").textContent=`${plur(c.querySelectorAll("[data-del-tag]").length,"tag")} · used by ${u.length?u.join(", "):"no device"}`});ccBadge()}
 
 /* the wiring of the elements of this part: main.js calls it once, in the order of the page */
