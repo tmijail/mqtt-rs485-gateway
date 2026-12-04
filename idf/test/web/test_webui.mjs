@@ -4455,6 +4455,212 @@ test("a new draw of the forms frees the old tag tables (until parts 2 and 3 of #
     assert.ok(n1 <= n0, `live tables: ${n0} before, ${n1} after 5 draws`);
 });
 
+/* Issue #332, part 2: the card Device types (#213) with the template parameters (#276) moves to
+ * Preact components. These tests examine the behaviour on main (892a847): the move must keep it,
+ * except the test of decision A1 (see its comment). */
+const DT_DOM = join(ROOT, "idf/test/web/fixtures/type-card.json");
+const pp = (j, k, f) => `[data-p="device_types.${j}.params.${k}.${f}"]`;
+const TYPE_DOCS = {
+    full: () => undefined,
+    none: () => fullWith((d) => { delete d.device_types; delete d.devices[1].type; delete d.devices[1].params; d.devices[1].tags = uintTags(1); }),
+    two: () => fullWith((d) => {
+        d.device_types.push({ name: "Spare", params: [...Array(8)].map((_, k) => ({ name: `P${k}`, type: ["string", "int64", "float64", "bool"][k % 4] })), tags: uintTags(2) });
+        d.devices.push({ name: "Pump2", unit_id: 3, type: "PumpType" });
+    }),
+    odd: () => fullWith((d) => {
+        d.device_types.unshift("x", { name: 7, params: [{ name: "P", type: "int64", default: "7" }, { name: "B", type: "bool", default: "yes" }, { name: "Q", type: "x" }, "y"], tags: [] });
+    }),
+};
+for (const [name, doc] of Object.entries(TYPE_DOCS)) {
+    test(`the card Device types keeps the DOM of main (${name}, #332)`, async () => {
+        await open({ config: doc() });
+        await tab("config");
+        await page.click("#cc-open");
+        const got = await fieldDom(["#f-dt"], true);
+        got.title = await page.textContent("#dt-card > h2.ch .ct");
+        got.sum = await page.$$eval("#f-dt > [data-dt] .dhd .tsum", (ss) => ss.map((x) => x.textContent));
+        // the document odd has values of a wrong type: decision A1 has its own test below
+        if (name !== "odd") await noChanges();
+        await sameDom(DT_DOM, name, got, ["#f-dt", "title", "sum"]);
+    });
+}
+
+test("a type without types: the card opens and shows the empty text; + device type adds Type1, open (#213, #332)", async () => {
+    await open({ config: TYPE_DOCS.none() });
+    await tab("config");
+    assert.equal(await page.$eval("#dt-card", (c) => c.classList.contains("open")), true, "the card opens without types");
+    assert.match(await page.textContent("#f-dt .empty"), /^No device types\./);
+    await page.click("#add-dt");
+    assert.equal(await page.isVisible("#tbody-0"), true, "the new type is open");
+    assert.equal(await page.inputValue('[data-p="device_types.0.name"]'), "Type1");
+    assert.equal(await page.textContent("#dt-card > h2.ch .ct"), "Device types (1)");
+    await page.click("#add-dt");
+    assert.equal(await page.inputValue('[data-p="device_types.1.name"]'), "Type2");
+    await tab("json");
+    assert.deepEqual((await rawJson()).device_types, [{ name: "Type1", tags: [{ name: "Tag1", area: "holding", address: 0, type: "uint16" }] },
+        { name: "Type2", tags: [{ name: "Tag1", area: "holding", address: 0, type: "uint16" }] }]);
+});
+
+test("a new name of a type goes to its devices, and the row stays open (#213, #332)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-open");
+    const n = '[data-p="device_types.0.name"]';
+    await page.fill(n, "Pumps");
+    await page.press(n, "Tab");
+    await waitText('#f-dt > [data-dt="0"] .coll .ct', /^Pumps$/, "attached");
+    assert.equal(await page.isVisible("#tbody-0"), true, "the row stays open");
+    assert.equal(await page.inputValue('[data-p="devices.1.type"]'), "Pumps", "the device select shows the new name");
+    await tab("json");
+    const j = await rawJson();
+    assert.equal(j.device_types[0].name, "Pumps");
+    assert.equal(j.devices[1].type, "Pumps");
+});
+
+test("Remove type is disabled while a device uses the type; an unused type goes, and the last one removes the key (#213, #332)", async () => {
+    await open({ config: TYPE_DOCS.two() });
+    await tab("config");
+    await page.click("#cc-open");
+    assert.equal(await page.isDisabled('[data-del-dt="0"]'), true);
+    assert.equal(await page.textContent("#dtu-0"), "Used by 2 devices. Give them another type first.");
+    assert.equal(await page.getAttribute('[data-del-dt="0"]', "aria-describedby"), "dtu-0");
+    assert.match(await page.textContent('#tbody-0 .used'), /^Used by 2 devices: Pump1, Pump2$/);
+    assert.equal(await page.textContent('#tbody-1 .used'), "Used by no device");
+    await page.click('[data-del-dt="1"]');
+    assert.equal(await page.textContent("#dt-card > h2.ch .ct"), "Device types (1)");
+    await editJson((j) => { j.devices.splice(1, 2); });
+    await page.click("#cc-open");
+    await page.click('[data-del-dt="0"]');
+    await tab("json");
+    assert.equal("device_types" in (await rawJson()), false, "no empty list");
+});
+
+test("a type row opens and closes, and its state stays after a new load of the page (#213, #332)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-open");
+    await page.click("#cc-close");
+    await page.click('#dt-card > h2.ch > button.coll');
+    const b = '[data-tcc="0"]';
+    assert.equal(await page.getAttribute(b, "aria-expanded"), "false");
+    assert.equal(await page.isVisible("#tbody-0"), false);
+    await page.click(b);
+    assert.equal(await page.getAttribute(b, "aria-expanded"), "true");
+    assert.equal(await page.textContent(`${b} .car`), "▾");
+    assert.equal(await page.isVisible("#tbody-0"), true);
+    assert.equal(await page.textContent('#f-dt > [data-dt="0"] .dhd .tsum'), "4 tags · used by Pump1");
+    const c = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/config");
+    await page.reload();
+    await c;
+    await tab("config");
+    assert.equal(await page.$eval("#dt-card", (c) => c.classList.contains("open")), true, "the card stays open");
+    assert.equal(await page.isVisible("#tbody-0"), true, "open after a new load");
+    await page.click(b);
+    assert.equal(await page.isVisible("#tbody-0"), false);
+});
+
+test("the summary of a type row follows a typed name of a device that uses it (#213, #332)", async () => {
+    await open();
+    await tab("config");
+    await page.fill('[data-p="devices.1.name"]', "Pump9");
+    await waitText('#f-dt > [data-dt="0"] .dhd .tsum', /^4 tags · used by Pump9$/, "attached");
+});
+
+test("+ parameter adds ParamN with the focus, up to 8; a parameter without device values goes at once (#276, #332)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-open");
+    const add = '[data-add-par="0"]', cnt = '#tbody-0 .cnt';
+    assert.equal(await page.textContent(cnt), "2 of 8");
+    await page.click(add);
+    assert.equal(await page.inputValue(pp(0, 2, "name")), "Param3");
+    assert.equal(await page.evaluate(() => [document.activeElement.dataset.p, document.activeElement.selectionStart, document.activeElement.selectionEnd]).then((a) => a.join("|")),
+        "device_types.0.params.2.name|0|6", "the name has the focus and is selected");
+    assert.equal(await page.inputValue(pp(0, 2, "type")), "string");
+    for (let n = 3; n < 8; n++) await page.click(add);
+    assert.equal(await page.textContent(cnt), "8 of 8");
+    assert.equal(await page.isDisabled(add), true);
+    await page.click('[data-del-par="0|7"]');
+    assert.equal(await page.textContent(cnt), "7 of 8");
+    assert.equal(await page.locator("#dlg[open]").count(), 0, "no dialog without device values");
+    await tab("json");
+    const ps = (await rawJson()).device_types[0].params;
+    assert.deepEqual(ps.map((q) => q.name), ["Model", "Rated kW", "Param3", "Param4", "Param5", "Param6", "Param7"]);
+    assert.deepEqual(ps[2], { name: "Param3", type: "string" });
+});
+
+test("x of a parameter with a device value asks first; Cancel keeps it, OK removes the values (#193, #276, #332)", async () => {
+    await open({ config: TYPE_DOCS.two() });
+    await tab("config");
+    await page.click("#cc-open");
+    await page.click('[data-del-par="0|0"]');
+    await dialog("Remove the parameter Model?");
+    assert.match(await page.textContent("#dlg-b"), /Pump1 has its own value for this parameter: P-200\. The value goes away when you save\./);
+    assert.match(await page.textContent("#dlg-b"), /Pump2 uses the default of the type\. It has no value to remove\./);
+    await page.click("#dlg-no");
+    assert.equal(await page.inputValue(pp(0, 0, "name")), "Model", "Cancel keeps the parameter");
+    await page.click('[data-del-par="0|0"]');
+    await (await dialog("Remove the parameter Model?")).click();
+    await tab("json");
+    const j = await rawJson();
+    assert.deepEqual(j.device_types[0].params.map((q) => q.name), ["Rated kW"]);
+    assert.equal("params" in j.devices[1], false, "the device value goes, and the empty object too");
+});
+
+test("a new name of a parameter goes to the values of the devices (#276, #332)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-open");
+    await page.fill(pp(0, 0, "name"), "Series");
+    await page.press(pp(0, 0, "name"), "Tab");
+    await tab("json");
+    const j = await rawJson();
+    assert.equal(j.device_types[0].params[0].name, "Series");
+    assert.deepEqual(j.devices[1].params, { Series: "P-200" });
+});
+
+test("another type of a parameter converts the default when it can, else removes it; the default field follows (#276, #332)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-open");
+    const kind = (k) => page.getAttribute(pp(0, k, "default"), "data-k");
+    assert.deepEqual([await kind(0), await kind(1)], ["str", "num"]);
+    assert.equal(await page.getAttribute(pp(0, 0, "default"), "maxlength"), "63");
+    await page.selectOption(pp(0, 1, "type"), "string");
+    assert.equal(await kind(1), "str");
+    assert.equal(await page.inputValue(pp(0, 1, "default")), "7.5");
+    await page.selectOption(pp(0, 1, "type"), "bool");
+    assert.equal(await page.getAttribute(pp(0, 1, "default"), "type"), "checkbox");
+    await page.fill(pp(0, 0, "default"), "12");
+    await page.selectOption(pp(0, 0, "type"), "int64");
+    assert.equal(await page.inputValue(pp(0, 0, "default")), "12");
+    await tab("json");
+    const ps = (await rawJson()).device_types[0].params;
+    assert.deepEqual(ps, [{ name: "Model", type: "int64", default: 12 }, { name: "Rated kW", type: "bool" }]);
+});
+
+test("errors of a type show at their fields and at the list of parameters (#191, #276, #332)", async () => {
+    await open();
+    await validateWith((j) => { j.device_types[0].params[0].name = ""; });
+    await page.locator(`${pp(0, 0, "name")} + .ferr`).waitFor();
+    assert.equal(await page.isVisible(pp(0, 0, "name")), true, "the card and the type row open");
+    await validateWith((j) => { j.device_types[0].params = [...Array(9)].map((_, k) => ({ name: `P${k}`, type: "string" })); });
+    await page.locator('[data-perr="device_types.0.params"] + .ferr').waitFor();
+    await validateWith((j) => { j.device_types[0].params.splice(8); j.device_types.push({ name: "pumptype", tags: [] }); });
+    await page.locator('[data-p="device_types.1.name"] + .ferr').waitFor();
+    assert.match(await page.textContent("#msg"), /^1 error: Type pumptype · /);
+});
+
+// decision A1 of the product owner (2026-12-03): a component does not convert a stored value of a
+// wrong type when the form only shows it. This test fails on main: readForms() converts "7" to 7.
+test("a stored default of a wrong type stays when the form only shows it (A1, #332)", async () => {
+    await open();
+    await editJson((j) => { j.device_types[0].params[1].default = "7"; });
+    await page.fill('[data-p="devices.0.name"]', "Meter2");
+    await tab("json");
+    assert.equal((await rawJson()).device_types[0].params[1].default, "7");
+});
+
 describe("web UI", { concurrency: JOBS }, () => {
     before(async () => {
         browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});
