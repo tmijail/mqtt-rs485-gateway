@@ -3,7 +3,7 @@
 // Explainer (the one popup of the explainers, #190). #332: RowHead, the header of a device row
 // and of a type row, and the open state of these rows (rowOf, rowApply). A component reads the signals of store.js:
 // it draws again only when one of them changes. JSX escapes each value.
-import { Fragment, render } from "preact";
+import { cloneElement, Fragment, render } from "preact";
 import { batch } from "@preact/signals";
 import { useRef } from "preact/hooks";
 import { addMount, input, INV, inv191, keyOf, notesOf, shownOf, sig, typedOf, xpl } from "./store.js";
@@ -26,6 +26,17 @@ export function noteAttrs(ns, cls) {
     const c = [...new Set(ns.map((n) => n.cls))];
     return { class: [cls, ...c].filter(Boolean).join(" "), "aria-invalid": c.includes("err") ? "true" : undefined, "aria-describedby": ns[0].id };
 }
+/** #353: the control @p children with the notes @p ns (noteAttrs(), @p cls its classes) and the
+ *  notes after it; @p p: more props of the control (for example data-perr). */
+export const Noted = ({ ns, cls, children: c, ...p }) => <>{cloneElement(c, { ...p, ...noteAttrs(ns, cls) })}<Notes ns={ns} /></>;
+/** #353: a select with the options @p opts ([value, text, selected]) and, first, the option
+ *  "(invalid value)" of @p inv ({value, sel}: q8 of #310, data-inv for inv191() of store.js). */
+export const Select = ({ inv, opts, ...p }) => (
+    <select {...p}>
+        {inv && <option value={inv.value} data-inv="" selected={inv.sel}>(invalid value)</option>}
+        {opts.map(([x, t, s]) => <option value={x} selected={s}>{t}</option>)}
+    </select>
+);
 
 /** The same number: the typed text @p t of an int or num control stays while it gives the value
  *  @p v of the document. */
@@ -43,7 +54,7 @@ export function Control({ path, kind, opts, def, ml, ph, aria, desc }) {
     const v = keyOf(path).value, ns = notesOf(path).value;
     /* the value at the mount: a sel shows a refused value as "(invalid value)" */
     const first = useRef(v).current;
-    const a = { id: `i-${path}`, "data-p": path, "data-k": kind, "aria-label": aria, "aria-describedby": desc, ...noteAttrs(ns) };
+    const a = { id: `i-${path}`, "data-p": path, "data-k": kind, "aria-label": aria, "aria-describedby": desc };
     let c;
     if (kind === "bool") {
         c = <input type="checkbox" {...a} data-def={def ? 1 : 0} checked={shownOf(path, kind, opts, def)}
@@ -52,10 +63,8 @@ export function Control({ path, kind, opts, def, ml, ph, aria, desc }) {
         /* q8 of #310: a value that the parser refuses shows as "(invalid value)" until the form
            draws again; a selection of it gives that value back */
         const inv = first != null && !opts.includes(first), bad = v != null && !opts.includes(v), s = v ?? def;
-        c = <select {...a} data-def={def} onChange={(ev) => input(path, kind, inv191(ev.target) ? INV : ev.target.value, def)}>
-            {inv && <option value={String(first)} data-inv="" selected={bad}>(invalid value)</option>}
-            {opts.map((x) => <option value={x} selected={!bad && x === s}>{def != null && x === def ? `${x} (default)` : x}</option>)}
-        </select>;
+        c = <Select {...a} data-def={def} onChange={(ev) => input(path, kind, inv191(ev.target) ? INV : ev.target.value, def)}
+            inv={inv && { value: String(first), sel: bad }} opts={opts.map((x) => [x, def != null && x === def ? `${x} (default)` : x, !bad && x === s])} />;
     } else {
         /* the typed text of an int or a num (typedOf of store.js) stays while it gives the value of
            the document: "0514", or "1." while the user types a decimal */
@@ -67,7 +76,7 @@ export function Control({ path, kind, opts, def, ml, ph, aria, desc }) {
                 input(path, kind, ev.target.value, def);
             })} />;
     }
-    return <>{c}<Notes ns={ns} /></>;
+    return <Noted ns={ns}>{c}</Noted>;
 }
 
 /**
