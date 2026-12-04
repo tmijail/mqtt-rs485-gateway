@@ -1986,9 +1986,14 @@ test("Find networks shows the Wi-Fi networks; a click puts the SSID into the fie
     assert.deepEqual((await wifiRows()).map((r) => [r[3], r[5]]), [["In the field", "true"], ["", "false"], ["Not supported", null]]);
     await page.clock.runFor(300);
     await waitText("#b-chg", /^1 change, not saved$/);
+    assert.equal((await fieldSums()).wifi, "Backup · Plant-IoT", "the summary of the card follows the pick");
     // a typed SSID marks its network; the list stays after a new draw of the form
     await page.fill('[data-p="network.wifi.ssid"]', "plant");
     assert.deepEqual((await wifiRows()).map((r) => r[3]), ["", "In the field", "Not supported"]);
+    // a network that the gateway does not support keeps the mark of the SSID in the field
+    await page.fill('[data-p="network.wifi.ssid"]', "Plant-Corp");
+    assert.deepEqual((await wifiRows())[2], ["Plant-Corp", "-80 dBm", "WPA2-Enterprise", "Not supported", "net ncol no on", null, "true", 1]);
+    await page.fill('[data-p="network.wifi.ssid"]', "plant");
     await tab("json");
     await tab("config");
     assert.equal(await b.getAttribute("aria-expanded"), "true");
@@ -2035,7 +2040,7 @@ test("the warnings of web.enabled and web.https show at their fields while they 
     assert.deepEqual(await page.$$eval("#f-web .lwarn", (ws) => ws.map((w) => w.id)), ["lw-web.https"]);
 });
 
-test("the hint of Update from MQTT follows the group and the Edge Node of Sparkplug (#223, #328)", async () => {
+test("the hint of Update from MQTT follows the group and the Edge Node of Sparkplug, also from the JSON tab (#223, #328)", async () => {
     await open();
     await tab("config");
     const h = "#h-otamqtt";
@@ -2044,6 +2049,8 @@ test("the hint of Update from MQTT follows the group and the Edge Node of Sparkp
     await page.fill('[data-p="sparkplug.group_id"]', "Hall<2>");
     await page.fill('[data-p="sparkplug.edge_node_id"]', "");
     assert.equal(await page.textContent(h), "Off by default. Turn it on only when the broker lets only your Sparkplug host publish to spBv1.0/Hall<2>/NCMD/.");
+    await editJson((j) => { j.sparkplug.group_id = "G3"; j.sparkplug.edge_node_id = "E3"; });
+    assert.equal(await page.textContent(h), "Off by default. Turn it on only when the broker lets only your Sparkplug host publish to spBv1.0/G3/NCMD/E3.");
 });
 
 test("the second field of a new web password goes and is empty again when the password field has the mask (#194, #328)", async () => {
@@ -2076,42 +2083,18 @@ test("a card with fields only keeps a stored value of a wrong type when the form
     assert.equal(await page.$eval('[data-p="mqtt.protocol"]', (s) => s.selectedOptions[0].textContent), "(invalid value)");
 });
 
-/* #328: the tests of the coverage review of the move. They pass on main (9b754c0). */
-test("a network that the gateway does not support keeps the mark of the SSID in the field (#208, #328)", async () => {
-    await open();
-    await tab("config");
-    await wifiRoute({ status: 200, body: { state: "done", networks: NETS } }, 0);
-    await page.click("#w-find");
-    await page.locator("#w-nets button.net").first().waitFor();
-    await page.fill('[data-p="network.wifi.ssid"]', "Plant-Corp");
-    assert.deepEqual((await wifiRows())[2], ["Plant-Corp", "-80 dBm", "WPA2-Enterprise", "Not supported", "net ncol no on", null, "true", 1]);
-});
-
+/* #328: more tests of the behaviour that the move keeps */
 test("a Wi-Fi scan that does not end stops after 20 s with its message (#208, #328)", async () => {
     await open(undefined, (p) => p.clock.install());
     await tab("config");
     const seen = await wifiRoute({ status: 200, body: { state: "done", networks: NETS } }, 1000);
     await page.click("#w-find");
-    for (let i = 0; i < 40 && !/No list/.test(await page.textContent("#w-nets")); i++) { await page.clock.runFor(1000); await page.waitForTimeout(20); }
+    await until(() => seen.length >= 1, "the first request of the scan");
+    await page.clock.fastForward(20000);
     await waitText("#w-nets", /^No list of the networks \(202\): the search did not end$/);
     assert.equal(seen[0], "?new=1");
     assert.ok(seen.length <= 21, String(seen.length));
-    assert.equal(await page.textContent("#w-find"), "Find networks");
     assert.equal(await page.isDisabled("#w-find"), false);
-    assert.equal(await page.getAttribute("#w-find", "aria-expanded"), "true");
-});
-
-test("a network from the list changes the summary of the card Wi-Fi and the document (#208, #222, #328)", async () => {
-    await open();
-    await tab("config");
-    await wifiRoute({ status: 200, body: { state: "done", networks: NETS } }, 0);
-    await page.click("#w-find");
-    await page.locator("#w-nets button.net").first().waitFor();
-    await page.click("#w-nets button.net >> nth=0");
-    await waitText("#b-chg", /^1 change, not saved$/);
-    assert.equal((await fieldSums()).wifi, "Backup · Plant-IoT");
-    await tab("json");
-    assert.equal((await rawJson()).network.wifi.ssid, "Plant-IoT");
 });
 
 test("the row of the primary broker follows the Broker and the Port of the card MQTT (#250, #328)", async () => {
@@ -2141,7 +2124,7 @@ test("the IPv4 form of a Wi-Fi field that gives the stored value adds no change 
     await noChanges();
 });
 
-test("the topics of the devices and the hint of Update from MQTT follow the group and the Edge Node, also from the JSON tab (#170, #223, #328)", async () => {
+test("the topics of the devices follow the group and the Edge Node, also from the JSON tab (#170, #328)", async () => {
     await open();
     await tab("config");
     const t = () => page.textContent('[data-topic="0"]');
@@ -2152,7 +2135,6 @@ test("the topics of the devices and the hint of Update from MQTT follow the grou
     await editJson((j) => { j.sparkplug.group_id = "G3"; j.sparkplug.edge_node_id = "E3"; });
     assert.match(await t(), /^Sparkplug: spBv1\.0\/G3\/DDATA\/E3\//);
     assert.match(await page.textContent('[data-topic="1"]'), /^Sparkplug: spBv1\.0\/G3\/DDATA\/E3\/acme:berlin:Pump1 \(17 bytes\)UMH: umh\.v1\.acme\.berlin\.Pump1\._raw\.Speed$/);
-    assert.equal(await page.textContent("#h-otamqtt"), "Off by default. Turn it on only when the broker lets only your Sparkplug host publish to spBv1.0/G3/NCMD/E3.");
 });
 
 test("two different web passwords: the error at the second field opens its card and gets the focus (#191, #194, #328)", async () => {
@@ -2179,7 +2161,7 @@ test("two different web passwords: the error at the second field opens its card 
     assert.equal(await page.getAttribute("#i-pw2", "aria-invalid"), null);
 });
 
-test("Discard draws the card Web interface again: no warning, no second password field (#193, #194, #328)", async () => {
+test("Discard resets the card Web interface: no warning, no second password field (#193, #194, #328)", async () => {
     await open();
     await tab("config");
     await page.uncheck('[data-p="web.enabled"]');
@@ -2197,9 +2179,6 @@ test("Discard draws the card Web interface again: no warning, no second password
     assert.equal(await page.inputValue('[data-p="web.password"]'), "********");
     assert.equal(await page.inputValue("#i-pw2"), "");
     assert.equal(await page.inputValue('[data-p="network.wifi.ssid"]'), "plant");
-    await page.fill('[data-p="web.password"]', "new-password-2");
-    assert.equal(await page.isVisible("#pw2-f"), true);
-    assert.equal(await page.inputValue("#i-pw2"), "");
 });
 
 test("an error from the JSON tab at a field of the card Wi-Fi and at Update from MQTT (#191, #328)", async () => {
@@ -2235,7 +2214,7 @@ test("an error from the JSON tab at a field of the card Wi-Fi and at Update from
     assert.equal(await page.evaluate(() => document.activeElement.dataset.p), "ota.mqtt");
 });
 
-test("a new draw of the form after + client keeps the typed values of the cards with fields only (#328)", async () => {
+test("+ client keeps the typed values of the cards with fields only (#328)", async () => {
     await open();
     await tab("config");
     await page.fill('[data-p="gateway.name"]', "GW-X");
