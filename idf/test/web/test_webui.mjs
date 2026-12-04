@@ -7237,6 +7237,64 @@ test("a dialog with an empty fact has no p.fact: the dialogs of the HTTPS certif
     await page.click("#dlg-no");
 });
 
+/* #343: the late answer of a dry run of a closed load dialog (its component is unmounted) must not
+   enable OK of the next load dialog. This test fails before the fix of #343: ctl.ready(true) of the
+   old body writes the shared OK button. */
+test("a late dry run of a closed load dialog does not enable OK of the next dialog (#343, #387)", async () => {
+    await openFiles();
+    const hold = deferred();
+    await filesRoute(() => FILES0(), async (q) => {
+        if (q.get("dry_run") === "1") { await hold.p; return { status: 200, body: { files: [newCa] } }; }
+        return { status: 500, body: { error: "no" } };
+    });
+    await page.click("#pf-load");
+    await dialog("Load a file");
+    await pick("f", "a.pem");
+    await waitText("#pf-ex", /^The gateway examines the file…$/);
+    await page.click("#dlg-no");
+    await page.locator("#dlg[open]").waitFor({ state: "detached" });
+    await page.click("#wc-load");
+    await dialog("Load the HTTPS certificate of the plant");
+    assert.equal(await page.isDisabled("#dlg-ok"), true, "OK starts disabled");
+    hold.release();
+    await page.waitForTimeout(500);
+    assert.equal(await page.isDisabled("#dlg-ok"), true, "OK of the new dialog stays disabled after the late dry run of the closed dialog");
+    assert.deepEqual([await page.textContent("#pn-c"), await page.textContent("#pn-k"), await page.textContent("#wc-ex")], ["No file", "No file", ""]);
+    await page.click("#dlg-no");
+});
+
+/* #346: the late answer of the final load of a closed load dialog (Cancel during the PUT) must not
+   close the next dialog or unmount its body. This test fails before the fix of #346: the resolved
+   go() calls end(true) of the old dialog, which closes the open dialog and renders null into #dlg-b. */
+test("a late final load of a closed load dialog does not close the next dialog (#346, #387)", async () => {
+    await openFiles();
+    const hold = deferred();
+    let files = FILES0();
+    const seen = await filesRoute(() => files, async (q) => {
+        if (q.get("dry_run") === "1") return { status: 200, body: { files: [newCa] } };
+        await hold.p;
+        files = withNew("a.pem");
+        return { status: 201, body: { files: [{ ...newCa, name: "a.pem" }] } };
+    });
+    await page.click("#pf-load");
+    await dialog("Load a file");
+    await pick("f", "a.pem");
+    await waitText("#pf-ex", /^The gateway examined the file\./);
+    await page.click("#dlg-ok");
+    await until(() => seen.includes("PUT /api/files?name=a.pem"), "no final load");
+    await page.click("#dlg-no");
+    await page.locator("#dlg[open]").waitFor({ state: "detached" });
+    await page.click("#wc-new");
+    await dialog("Make a new self-signed certificate?");
+    hold.release();
+    await waitText("#pf-msg", /^a\.pem loaded\./);
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator("#dlg[open]").count(), 1, "the new dialog stays open after the late final load of the closed dialog");
+    assert.match(await page.textContent("#dlg-b"), /The gateway makes a new key \(EC P-256\)/, "the new dialog keeps its body");
+    assert.equal(await page.textContent("#dlg-t"), "Make a new self-signed certificate?");
+    await page.click("#dlg-no");
+});
+
 describe("web UI", { concurrency: JOBS }, () => {
     before(async () => {
         browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});
