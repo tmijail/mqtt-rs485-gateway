@@ -119,9 +119,7 @@ function umhTag(name) {
     const vp = i < 0 ? "" : umhSan(name.slice(0, i).replace(/[:/]/g, ".")), tn = umhSan(name.slice(i + 1).replace(/[:/]/g, "_"));
     return (vp ? vp + "." : "") + tn;
 }
-/* the parts of a line: adjacent texts become one text, as the HTML text of the old code */
 const ENC = new TextEncoder();
-const join = (parts) => parts.reduce((a, x) => { if (typeof x === "string" && typeof a[a.length - 1] === "string") a[a.length - 1] += x; else a.push(x); return a; }, []);
 /* the Sparkplug topic of the DDATA of the device and the UMH topic of its first tag; they follow the
    typed values of the form. A level that starts with _ is red: UMH Core reads it as the data contract.
    @p j: the index of the type of the device (-1: its own tags) */
@@ -129,8 +127,8 @@ function Topic({ i, j }) {
     const px0 = keyOf("sparkplug.device_prefix").value, px = typeof px0 === "string" ? px0 : "", name = textOf(`devices.${i}.name`), id = px ? `${px}:${name}` : name;
     const t = textOf(j >= 0 ? `device_types.${j}.tags.0.name` : `devices.${i}.tags.0.name`) || "<tag>";
     const loc = umhLevels(id).flatMap((l, k) => [k ? "." : "", l[0] === "_" ? <span class="bad" title="UMH Core reads a level that starts with _ as the data contract">{l}</span> : l]);
-    return <div class="topic" data-topic={i}>{join([`Sparkplug: spBv1.0/${textOf("sparkplug.group_id")}/DDATA/${textOf("sparkplug.edge_node_id")}/${id} `,
-        <span class="mut">{`(${ENC.encode(id).length} bytes)`}</span>, <br />, "UMH: umh.v1.", ...loc, `._raw.${umhTag(t)}`])}</div>;
+    return <div class="topic" data-topic={i}>{[`Sparkplug: spBv1.0/${textOf("sparkplug.group_id")}/DDATA/${textOf("sparkplug.edge_node_id")}/${id} `,
+        <span class="mut">{`(${ENC.encode(id).length} bytes)`}</span>, <br />, "UMH: umh.v1.", ...loc, `._raw.${umhTag(t)}`]}</div>;
 }
 
 /* #276: the parameters of the type of a device: one field for each, in the form of the other fields

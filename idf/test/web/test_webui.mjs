@@ -1799,7 +1799,9 @@ function fieldDefaults() {
 const fieldDom = (sels, whole = false) => page.evaluate(([ss, all]) => {
     /* #329: a container with display:contents (the mount of a component in a static container) is
        not a part of the layout: its children count as the children of its parent */
-    const kids = (n) => [...n.childNodes].flatMap((c) => (c.nodeType === 1 && c.style.display === "contents" ? kids(c) : [c]));
+    /* #334: adjacent text nodes count as one text, as the HTML parser makes them (JSX can give two) */
+    const kids = (n) => [...n.childNodes].flatMap((c) => (c.nodeType === 1 && c.style.display === "contents" ? kids(c) : [c]))
+        .reduce((a, c) => { const p = a[a.length - 1]; if (c.nodeType === 3 && p && p.nodeType === 3) a[a.length - 1] = { nodeType: 3, textContent: p.textContent + c.textContent }; else a.push(c); return a; }, []);
     const ser = (n) => {
         if (n.nodeType === 3) return n.textContent.trim() ? JSON.stringify(n.textContent) : "";
         if (n.nodeType !== 1) return "";
