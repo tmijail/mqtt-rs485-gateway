@@ -1,11 +1,12 @@
 // Issue #312: the Preact components of the form: Control and Field (the field() of fields.js:
 // the label, the control, the explainer and the notes at the field), Qi (the (?) button) and
-// Explainer (the one popup of the explainers, #190). A component reads the signals of store.js:
+// Explainer (the one popup of the explainers, #190). #332: RowHead, the header of a device row
+// and of a type row, and the open state of these rows (rowOf, rowApply). A component reads the signals of store.js:
 // it draws again only when one of them changes. JSX escapes each value.
 import { Fragment, render } from "preact";
 import { batch } from "@preact/signals";
 import { useRef } from "preact/hooks";
-import { input, INV, keyOf, notesOf, owned, shownOf, typedOf, xpl } from "./store.js";
+import { input, INV, keyOf, notesOf, owned, shownOf, sig, typedOf, xpl } from "./store.js";
 import { inv191 } from "./fields.js";
 import { HELP } from "./helptext.js";
 
@@ -18,10 +19,6 @@ export function mount(el, vnode) {
     render(<Fragment key={++mounts}>{vnode}</Fragment>, el);
 }
 
-/** Unmount the components in @p root before an innerHTML of the old code replaces it (the tag
- *  tables of the device card): else their signals keep the old trees alive. */
-export function unmountIn(root) { root.querySelectorAll("[data-c]").forEach((el) => render(null, el)); }
-
 /* #191: the notes of a key after its control, the last one first (as note191 of save.js) */
 export const Notes = ({ ns }) => ns.map((n) => <span key={n.id} class={n.cls === "err" ? "ferr" : "fwarn"} id={n.id}>{n.text}</span>);
 /* the attributes of an element with notes (as note191 of save.js) */
@@ -31,8 +28,9 @@ export function noteAttrs(ns, cls) {
     return { class: [cls, ...c].filter(Boolean).join(" "), "aria-invalid": c.includes("err") ? "true" : undefined, "aria-describedby": ns[0].id };
 }
 
-/* the same number: the typed text of an int or num control stays while it gives the value of the document */
-const sameNum = (t, v) => (t.trim() === "" ? v == null : Number(t) === v || (Number.isNaN(Number(t)) && Number.isNaN(v)));
+/** The same number: the typed text @p t of an int or num control stays while it gives the value
+ *  @p v of the document. */
+export const sameNum = (t, v) => (t.trim() === "" ? v == null : Number(t) === v || (Number.isNaN(Number(t)) && Number.isNaN(v)));
 
 /**
  * The control of the key @p path, with the rules of the form (rule() of store.js): kind "str",
@@ -86,6 +84,32 @@ export const Field = ({ label, help, hint, hid, wide, cls, children, ...p }) => 
         {children}
     </div>
 );
+
+/**
+ * #332: the header of a device row (@p attr "data-dcc") or of a type row ("data-tcc"), the markup of
+ * ccHead() of cards.js: the button of the row @p i with the title @p title, which opens and closes
+ * the body @p body, and the summary @p sum of the row.
+ */
+export const RowHead = ({ attr, i, body, title, open, sum }) => (
+    <div class="dhd">
+        <button type="button" class="coll" {...{ [attr]: i }} aria-expanded={String(open)} aria-controls={body}><span class="car" aria-hidden="true">{open ? "▾" : "▸"}</span><span class="ct">{title}</span></button>
+        <span class="tsum">{sum}</span><span class="ebadge hidden" />
+    </div>
+);
+/**
+ * #332: the signal of the open state of the row @p i of a card in the map @p m. The module of the
+ * card makes the map again at each draw of the form; @p first(i) gives the state at the draw.
+ */
+export const rowOf = (m, i, first) => sig(m, String(i), () => first(+i));
+/**
+ * #332: open (@p open true) or close a device row or a type row with its signal @p s. With @p keep,
+ * the browser keeps the state: keep.set holds the names of the open rows (keep.open true, typeOpen)
+ * or of the closed rows (devClosed), keep.name is the name of the row, keep.save() writes the set.
+ */
+export function rowApply(s, open, keep) {
+    s.value = open;
+    if (keep) { if (open === keep.open) keep.set.add(keep.name); else keep.set.delete(keep.name); keep.save(); }
+}
 
 /* #190: the (?) button; help.js opens and closes the explainer (one listener for each event)
    and sets the state of each (?) button (on, aria-expanded, aria-describedby) */

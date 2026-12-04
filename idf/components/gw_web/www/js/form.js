@@ -1,25 +1,20 @@
 // Issue #311: the Configuration form: renderForms, readForms, the
 // agreement of the form and the JSON tab (sync), and the tabs (show).
 import { $, cfg, msg, setCfg, setTab, tab } from "./core.js";
-import { field, get, inv191, set } from "./fields.js";
-import { ccHead, ccSum, devClosed } from "./cards.js";
-import { devMore, tagBox, tagsInit } from "./tags.js";
-import { mountTags } from "./tags.jsx";
-import { updTopics } from "./umh.js";
+import { get, inv191, set } from "./fields.js";
+import { ccSum } from "./cards.js";
+import { tblUpd } from "./tags.jsx";
 import { lioMarks, renderLio } from "./localio.jsx";
-import { devParams, devTinfo, dtSel, readParams } from "./types.js";
 import { renderTypes } from "./types.jsx";
+import { renderDevices } from "./devices.jsx";
 import { upd191 } from "./save.js";
 import { renderFieldCards } from "./fieldcards.jsx";
 import { renderLists, resetPrefix } from "./lists.jsx";
 import { renderSyslog } from "./syslog.jsx";
 import { loadCert, loadFiles } from "./files.jsx";
 import { drawn, INV, rule } from "./store.js";
-import { unmountIn } from "./ui.jsx";
 
 export function renderForms(){
- /* #332: the tag tables go with the innerHTML of the device card below: unmount them first */
- unmountIn($("#f-dev"));
  /* #312: the reference of the rules of the components (store.js), and no note stays at a component */
  drawn();
  /* #328: the cards with fields only (fieldcards.jsx) */
@@ -28,17 +23,11 @@ export function renderForms(){
  renderLio();
  renderSyslog();
  renderTypes();
- const devs=cfg.devices||[];
- $("#f-dev").innerHTML=devs.map((d,i)=>{const typed=d.type!=null&&d.type!=="";return `<div class="card${d.enabled===false?" dis":""}" data-dev="${i}"><div class="dhd">${ccHead(i,`dbody-${i}`,d.name||`Device ${i+1}`,!devClosed.has(d.name),"data-dcc")}</div><div class="dbody${devClosed.has(d.name)?" hidden":""}" id="dbody-${i}"><div class="grid">${field(`devices.${i}.enabled`,"Enabled","bool",true,0,{help:"en",ck:1})+field(`devices.${i}.name`,"Name","str",0,0,{ml:39,help:"name"})+field(`devices.${i}.unit_id`,"Unit ID","int",0,0,{help:"unit"})+field(`devices.${i}.poll_ms`,"Poll interval (ms)","int",0,0,{help:"poll"})+field(`devices.${i}.offline_after`,"Offline after (cycles)","int",0,0,{help:"off"})+dtSel(i,d)}</div>
- <p class="offnote${d.enabled===false?"":" hidden"}" id="off-${i}">Disabled. The gateway does not poll this device and sends no DBIRTH. The validation still examines it.</p>
- ${devMore(i)}
- <div class="topic" data-topic="${i}"></div>
- ${typed?devParams(d,i)+devTinfo(d,i):tagBox(`devices.${i}`)}
- <div class="row" style="margin-top:10px">${typed?"":`<button data-add-tag="devices.${i}">+ tag</button><button data-mk-type="${i}">Make a type from these tags</button>`}<button data-del-dev="${i}">Remove device</button></div></div></div>`}).join("");
- mountTags();tagsInit();updTopics();ccSum();
+ /* #332: the card Devices and tags (devices.jsx) */
+ renderDevices();
+ tblUpd();ccSum();
 }
 export function readForms(){
- readParams();
  /* #331: the paths of the errors of the list items of Local I/O follow the lists of the read */
  lioMarks();
  /* #312: a control of a component (data-c) writes its key into cfg at each input; the rules of

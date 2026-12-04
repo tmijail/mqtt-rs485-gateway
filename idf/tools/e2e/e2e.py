@@ -9714,8 +9714,9 @@ def check_web_controls_221(doc, page_text):
         st, _, b = http("PUT", "/api/config?dry_run=1", e)
         bad.append((st, (as_json(b) or {}).get("path")))
     n = len(d["devices"]) - 1
-    ui = {k: k in page_text for k in ("data-add-par=", "data-del-par=", "data-dpar=",
-                                      "function readParams()", "Remove the parameter")}
+    # #332: the card Device types (types.jsx) and the fields of a device (devices.jsx, DevParam)
+    ui = {k: k in page_text for k in ("data-add-par=", "data-del-par=", '"data-dpar"',
+                                      "function DevParam(", "Remove the parameter")}
     check("Issue #276 #221: the validation accepts a device type with a parameter of each type "
           "and a device with values; a text for a float64 parameter is refused at "
           "devices[n].params.<name>, a ninth parameter at device_types[0].params, and params on "
@@ -9908,8 +9909,7 @@ def check_admin_web(gw, nb, status, status_body, doc, page_text, t0):
                 in page_text,
                 "go to the field reveals": 'function goto191(el){if(typeof revealField==="function")'
                 'revealField(el);el.scrollIntoView({block:"center"});el.focus(' in page_text,
-                "reveal of a field": "togDmore(document.querySelector(`[aria-controls=\"${d.id}\"]`));"
-                "ccReveal(el)}" in page_text}
+                "reveal of a field": "openDmore(d.id.slice(5));ccReveal(el)}" in page_text}
     check("Issue #222: a validation error opens its closed card and device row, and 'Go to the "
           "field' opens the card and focuses the field",
           all(cc_items.values()), f"missing: {[k for k, v in cc_items.items() if not v] or 'none'}")

@@ -2,11 +2,10 @@
 // list handler (+ and x of the lists of lists.jsx), + device, + type, the tag operations, the device type of a device
 // (#213), the parameters (#276) and the listeners of the cards (#201 #208 #216 #221).
 import { $, cfg, msg, setCfg, setTab } from "./core.js";
-import { esc, get, set } from "./fields.js";
+import { esc, get, inv191, set } from "./fields.js";
 import { ask } from "./dialog.js";
 import { ccApply, plur, typeOpen, typeSave } from "./cards.js";
 import { dtApply } from "./types.jsx";
-import { updTopics } from "./umh.js";
 import { dtNameErr, dtNames, parText, PMAX } from "./types.js";
 import { LISTS } from "./lists.jsx";
 import { readForms, renderForms, show, unset } from "./form.js";
@@ -43,13 +42,21 @@ $("#add-dev").onclick=()=>{readForms();const ds=cfg.devices=cfg.devices||[],us=d
 $("#add-dt").onclick=()=>{readForms();const a=cfg.device_types=Array.isArray(cfg.device_types)?cfg.device_types:[],n=free191("Type",dtNames());
  a.push({name:n,tags:[{name:"Tag1",area:"holding",address:0,type:"uint16"}]});typeOpen.add(n);typeSave();renderForms()};
 $("#f-dev").onclick=tagOps;$("#f-dt").onclick=tagOps;
+/* the device @p i as an object: the card draws a row also for an item of another kind (devOf() of
+   devices.jsx), and a change of the row makes the item an object, as a field of the row does */
+const devObj=i=>{const d=cfg.devices[i];return d&&typeof d==="object"&&!Array.isArray(d)?d:(cfg.devices[i]={})};
 /* #213: the field Device type. A device with own tags asks first (#193): its own tags go away.
-   (none) after a type gives the device a copy of the tags of the type, as its own tags. */
-$("#f-dev").addEventListener("change",async e=>{const s=e.target;if(s.dataset.dtype===undefined)return;const i=+s.dataset.dtype,prev=s.dataset.prev,nv=s.value;
- readForms();const d=cfg.devices[i],own=Array.isArray(d.tags)?d.tags.length:0;
+   (none) after a type gives the device a copy of the tags of the type, as its own tags.
+   #332: the field writes nothing (devices.jsx): the handler writes the key after the question. The old
+   type is the type of the document of the last draw (refOf) */
+$("#f-dev").addEventListener("change",async e=>{const s=e.target,m=/^devices\.(\d+)\.type$/.exec(s.dataset.p||"");if(!m)return;const i=+m[1],r=refOf(`devices.${i}.type`),prev=r==null?"":String(r),nv=s.value;
+ readForms();const d=devObj(i),own=Array.isArray(d.tags)?d.tags.length:0;
+ /* "(invalid value)" keeps the stored value (q8 of #310) */
+ if(inv191(s))return;
  if(nv&&!prev&&own){const j=dtNames().indexOf(nv),n=j>=0&&Array.isArray(cfg.device_types[j].tags)?cfg.device_types[j].tags.length:0,nm=esc(d.name||`Device ${i+1}`);
   if(!await ask({title:`Use the tags of the type ${nv}?`,action:`Use the type ${nv}`,fact:`${nm} · ${plur(own,"own tag")}`,
-   html:`<ul><li>${nm} then uses the ${plur(n,"tag")} of the device type <b>${esc(nv)}</b>.</li><li>The ${plur(own,"own tag")} of ${nm} ${own===1?"goes":"go"} away when you save.</li><li>To keep them, select Cancel, then use <b>Make a type from these tags</b>.</li></ul>`})){s.value="";delete d.type;updTopics();upd191();return}}
+   html:`<ul><li>${nm} then uses the ${plur(n,"tag")} of the device type <b>${esc(nv)}</b>.</li><li>The ${plur(own,"own tag")} of ${nm} ${own===1?"goes":"go"} away when you save.</li><li>To keep them, select Cancel, then use <b>Make a type from these tags</b>.</li></ul>`})){s.value="";return}}
+ if(nv)d.type=nv;else delete d.type;
  delete d.params;   /* #276: the values are for the parameters of the type that the device had */
  if(nv)delete d.tags;else if(prev){const j=dtNames().indexOf(prev);d.tags=j>=0?JSON.parse(JSON.stringify(cfg.device_types[j].tags||[])):[]}
  renderForms();const f=document.getElementById(s.id);if(f)f.focus()});
@@ -57,7 +64,7 @@ $("#f-dev").addEventListener("change",async e=>{const s=e.target;if(s.dataset.dt
 $("#f-dev").addEventListener("click",async e=>{const b=e.target.closest&&e.target.closest("[data-mk-type],[data-goto-dt]");if(!b)return;
  if(b.dataset.gotoDt!==undefined){e.preventDefault();const j=b.dataset.gotoDt,c=$("#dt-card");if(!c.classList.contains("open"))ccApply(c,true,true);dtApply(j,true,true);
   const f=document.getElementById(`i-device_types.${j}.name`);if(f){f.scrollIntoView({block:"center"});f.focus({preventScroll:true})}return}
- readForms();const i=+b.dataset.mkType,d=cfg.devices[i],nm=d.name||`Device ${i+1}`,tags=Array.isArray(d.tags)?d.tags:[];
+ readForms();const i=+b.dataset.mkType,d=devObj(i),nm=d.name||`Device ${i+1}`,tags=Array.isArray(d.tags)?d.tags:[];
  const name=await ask({title:`Make a device type from the tags of ${nm}`,action:"Make the type",fact:plur(tags.length,"tag"),
   input:{label:"Name of the new type",value:nm,ml:39,hint:"1 to 39 bytes. No /, + or #. It is also the name of the Sparkplug template.",check:v=>dtNameErr(v,dtNames())},
   html:`<ul style="margin-top:12px"><li>The new type gets a copy of the ${plur(tags.length,"tag")} of ${esc(nm)}.</li><li>${esc(nm)} then uses the type, and has no own tags.</li><li>Other devices can select the type.</li></ul>`});
@@ -65,10 +72,11 @@ $("#f-dev").addEventListener("click",async e=>{const b=e.target.closest&&e.targe
  (cfg.device_types=Array.isArray(cfg.device_types)?cfg.device_types:[]).push({name,tags:JSON.parse(JSON.stringify(tags))});
  d.type=name;delete d.tags;typeOpen.add(name);typeSave();renderForms()});
 /* #213: a new name of a type: the devices of the type get it too. #332: the field writes the name
-   at each input, so the old name is the name of the document of the last draw (refOf) */
+   at each input, so the old name is the name of the document of the last draw (refOf). #362: an
+   open row stays open with the new name, and with the old name after Discard (typeOpen keeps both) */
 $("#f-dt").addEventListener("change",e=>{const m=/^device_types\.(\d+)\.name$/.exec(e.target.dataset.p||"");if(!m)return;const j=+m[1],old=String(refOf(`device_types.${j}.name`)??"");
  readForms();const nv=String(get(cfg,`device_types.${j}.name`)??"");if(nv===old)return;
- (cfg.devices||[]).forEach(d=>{if(d&&old!==""&&d.type===old)d.type=nv});if(typeOpen.delete(old)){typeOpen.add(nv);typeSave()}
+ (cfg.devices||[]).forEach(d=>{if(d&&old!==""&&d.type===old)d.type=nv});if(typeOpen.has(old)){typeOpen.add(nv);typeSave()}
  const a=document.activeElement&&document.activeElement.id;renderForms();const f=a&&document.getElementById(a);if(f)f.focus()});
 /* #276: + parameter and x (a parameter). The removal asks first (#193) when a device of the type has its
    own value for the parameter: these values go away. If no device has one, the button removes the
@@ -95,7 +103,6 @@ $("#f-dt").addEventListener("change",e=>{const m=/^device_types\.(\d+)\.params\.
    else if(q.type==="bool"){if(d==="true"||d==="false")q.default=d==="true";else if(typeof d!=="boolean")delete q.default}
    else{const x=typeof d==="boolean"||String(d).trim()===""?NaN:Number(d);if(Number.isFinite(x))q.default=x;else delete q.default}}}
  const a=document.activeElement&&document.activeElement.id;parBusy=true;try{renderForms()}finally{parBusy=false}const f=a&&document.getElementById(a);if(f)f.focus()});
-$("#tab-config").addEventListener("input",()=>updTopics());
 $("#tab-config").addEventListener("click",e=>{
  const t=e.target.closest&&e.target.closest("[data-ladd],[data-ldel]");if(!t)return;readForms();
  const add=t.dataset.ladd!==undefined,[k,i]=(add?t.dataset.ladd:t.dataset.ldel).split("."),L=LISTS[k];let a=get(cfg,L.p);

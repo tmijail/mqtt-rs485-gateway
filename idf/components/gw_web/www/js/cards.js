@@ -5,10 +5,10 @@ import { esc, get } from "./fields.js";
 import { qi } from "./help.js";
 import { tblUpd } from "./tags.jsx";
 import { val } from "./umh.js";
-import { devTagN, dtNamesDrawn, dtUsersNow } from "./types.js";
 import { cap1 } from "./firmware.js";
 import { pf, wc } from "./files.jsx";
 import { dtApply } from "./types.jsx";
+import { devApply, devTotals } from "./devices.jsx";
 import { lioCounts } from "./localio.jsx";
 
 /* #222: each card of the Configuration tab (.card.cc, data-cc = its key, data-t = its title)
@@ -33,11 +33,8 @@ export function ccApply(c,open,save){const h=c.querySelector(":scope>h2.ch"),b=c
  c.classList.toggle("open",open);b.classList.toggle("hidden",!open);
  if(save){ccSt[c.dataset.cc]=open;lsSet(CCKEY,ccSt)}
  if(open)tblUpd();ccSum()}
-/* a device row: closed when its name is in devClosed */
-function devApply(i,open,save){const c=document.querySelector(`#f-dev>[data-dev="${i}"]`);if(!c)return;const b=c.querySelector(".coll"),d=$(`#dbody-${i}`),n=val(`devices.${i}.name`);
- d.classList.toggle("hidden",!open);b.setAttribute("aria-expanded",open);b.querySelector(".car").textContent=open?"▾":"▸";
- if(save){devClosed[open?"delete":"add"](n);lsSet(DEVKEY,Object.fromEntries([...devClosed].map(x=>[x,1])))}
- if(open)tblUpd()}
+/* a device row: closed when its name is in devClosed (devApply() of devices.jsx) */
+export const devSave=()=>lsSet(DEVKEY,Object.fromEntries([...devClosed].map(x=>[x,1])));
 /* #213: a device type row: open when its name is in typeOpen (closed by default) */
 export const TYPEKEY="gw.cfg.types",typeOpen=new Set(Object.keys(lsGet(TYPEKEY,{})));
 export const typeSave=()=>lsSet(TYPEKEY,Object.fromEntries([...typeOpen].map(x=>[x,1])));
@@ -75,16 +72,13 @@ const CCSUM={
  lio:()=>{const {rules:r,fast:f}=lioCounts();return jn(["8 DI","8 DO",r?plur(r,"rule"):"",f?plur(f,"fast counter"):""])},
  rs485:()=>`${val("rs485.baud")||9600} baud · 8${({even:"E",odd:"O"})[val("rs485.parity")]||"N"}${val("rs485.stop_bits")||1}`,
  dtypes:()=>{const n=[...document.querySelectorAll("#f-dt>[data-dt]")].map(c=>val(`device_types.${c.dataset.dt}.name`));return n.length?n.join(", "):"No device types"},
- dev:()=>{const d=[...document.querySelectorAll("#f-dev>[data-dev]")];return `${plur(d.length,"device")} · ${plur(d.reduce((a,c)=>a+devTagN(c.dataset.dev),0),"tag")}`},
+ dev:()=>{const {n,tags}=devTotals();return `${plur(n,"device")} · ${plur(tags,"tag")}`},
  mbr:()=>"Read registers of a device, to test the wiring"};
+/* #332: the header of a device row and of a type row, with its summary, is a part of its component
+   (RowHead of ui.jsx) */
 export function ccSum(){if(!cfg)return;document.querySelectorAll("#tab-config .card.cc").forEach(c=>{const f=CCSUM[c.dataset.cc],s=c.querySelector(":scope>h2.ch>.tsum");if(f&&s)s.textContent=f()});
- document.querySelectorAll("#f-dev>[data-dev]").forEach(c=>{const i=c.dataset.dev,p=k=>`devices.${i}.${k}`,t=val(p("type"));
-  c.querySelector(".coll .ct").textContent=val(p("name"))||`Device ${+i+1}`;
-  c.querySelector(".dhd .tsum").textContent=jn([`unit ${val(p("unit_id"))}`,t?`type ${t}`:"",plur(devTagN(i),"tag"),ccBool(p("enabled"),true)?"":"disabled"])});
- /* #213: the number of types in the title of the card; each type row: its tags and its devices */
- const dts=document.querySelectorAll("#f-dt>[data-dt]"),dct=document.querySelector("#dt-card>h2.ch .ct");if(dct)dct.textContent=`Device types (${dts.length})`;
- const dn=dtNamesDrawn();dts.forEach(c=>{const u=dtUsersNow(dn[c.dataset.dt]??"");
-  c.querySelector(".dhd .tsum").textContent=`${plur(c.querySelectorAll("[data-del-tag]").length,"tag")} · used by ${u.length?u.join(", "):"no device"}`});ccBadge()}
+ /* #213: the number of types in the title of the card */
+ const dts=document.querySelectorAll("#f-dt>[data-dt]"),dct=document.querySelector("#dt-card>h2.ch .ct");if(dct)dct.textContent=`Device types (${dts.length})`;ccBadge()}
 
 /* the wiring of the elements of this part: main.js calls it once, in the order of the page */
 export function init(){

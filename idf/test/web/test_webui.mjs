@@ -1558,25 +1558,9 @@ test("two warnings of one field of Remote syslog show at the field (#191, #290, 
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("readForms() keeps the rules of main for a card that did not move (#310, #312)", async () => {
-    // #328: the device rows did not move; the cards with fields only are components (decision A1)
-    await openWithout("ntp");
-    await editJson((j) => {
-        j.devices[0].unit_id = "1";           // a number as a text: the form gives the number
-        delete j.devices[0].tags[0].scan;     // an absent sel stays absent (its default)
-        delete j.devices[0].enabled;          // an absent bool stays absent (its default)
-    });
-    await page.fill('[data-p="devices.0.poll_ms"]', "");   // an empty int removes its key
-    await page.fill('[data-p="devices.0.name"]', "x");
-    await page.fill('[data-p="devices.0.name"]', "Meter1");
-    await tab("json");
-    const d = (await rawJson()).devices[0];
-    assert.equal(d.unit_id, 1);
-    assert.equal("scan" in d.tags[0], false);
-    assert.equal("enabled" in d, false);
-    assert.equal("poll_ms" in d, false);
-    assert.equal(d.name, "Meter1");
-});
+// #332: the card Devices was the last card that readForms() read. The test "a stored value of a
+// wrong type in a device stays when the form only shows it (A1, #332)" examines its fields now,
+// and #333 removes the loop of readForms()
 
 /* Issue #312: the tests of the coverage review of the moved code (decision of the product owner,
  * 2026-12-03). They pass on main (1082f87), except the test of decision A1 (see its comment). */
@@ -4298,7 +4282,7 @@ test("Make a type from these tags and the device type select copy the tags; the 
     assert.equal(await page.inputValue(tg("device_types.1", 0, "word_order")), "CDAB");
     await page.fill(tg("device_types.1", 0, "units"), "kV");
     // (none) after a type gives the device a copy of the tags of the type
-    await page.selectOption('[data-dtype="0"]', "");
+    await page.selectOption('[data-p="devices.0.type"]', "");
     await page.locator(tg("devices.0", 3, "name")).waitFor();
     assert.equal(await page.inputValue(tg("devices.0", 0, "units")), "kV");
     await page.fill(tg("devices.0", 1, "name"), "SP");
@@ -5043,6 +5027,723 @@ test("while a type name is typed, its devices keep their tags, their topic and t
     assert.deepEqual([await page.textContent(dev), await page.textContent(topic)], before, "the device summary and the UMH topic");
     assert.match(before[0], /4 tags/);
     assert.match(before[1], /\._raw\.Speed$/);
+});
+
+/* Issue #332, part 3: the card Devices and tags (the device rows of renderForms(), the field Device
+ * type, the parameters of a device, More device settings, the topic line, + device and Remove
+ * device) and the card Modbus test read move to Preact components. These tests examine the
+ * behaviour on main (458c95f): the move must keep it, except the test of decision A1 (see its
+ * comment). The tests of parts 1 and 2 already examine the tag tables, Make a type from these
+ * tags, Go to the type, (none) after a type and the parameter fields after a change of the type. */
+const DEV_DOM = join(ROOT, "idf/test/web/fixtures/device-card.json");
+/** The control of the key @p k of the device @p i (data-p, the attribute of keyControl()). One
+ *  selector, not the list of keyControl(), so that it can start a longer selector ("+ .ferr"). */
+const dv = (i, k) => `[data-p="devices.${i}.${k}"]`;
+const DEV_SUM = '.card.cc[data-cc="dev"] > h2.ch > .tsum', DEV_COLL = '.card.cc[data-cc="dev"] > h2.ch > button.coll';
+/** The header button of the device row with the name @p n (it opens and closes the row). */
+const devBtn = (n) => page.locator("#f-dev").getByRole("button", { name: n, exact: true });
+/** The rows @p ns open or closed: aria-expanded of their header buttons. */
+const devOpen = (ns) => Promise.all(ns.map((n) => devBtn(n).getAttribute("aria-expanded")));
+/** A new load of the page, with the Configuration tab after the answer of GET /api/config. */
+async function reloadConfig() {
+    const c = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/config");
+    await page.reload();
+    await c;
+    await tab("config");
+}
+/** The bodies of the requests POST /api/modbus/read that the mock got. */
+const mbReads = () => mock.requests.filter((r) => r.path === "/api/modbus/read").map((r) => JSON.parse(r.body));
+const devRow = (i) => page.locator(`#f-dev > [data-dev="${i}"]`);
+const devSum = (i) => `#f-dev > [data-dev="${i}"] .dhd .tsum`;
+const devHead = (i) => `#f-dev > [data-dev="${i}"] .coll .ct`;
+/** The button "More device settings" of the device @p i (its text has the caret and the count). */
+const dmore = (i) => devRow(i).getByRole("button", { name: /More device settings/ });
+/** The text of the options of the select @p sel. */
+const optTexts = (sel) => page.$eval(sel, (e) => [...e.options].map((o) => o.textContent));
+const METER = { name: "Meter", params: [{ name: "On", type: "bool", default: true }, { name: "N", type: "int64", default: 5 },
+    { name: "F", type: "float64" }, { name: "S", type: "string" }, { name: "Off", type: "bool" }], tags: uintTags(2) };
+const DEV_DOCS = {
+    full: () => undefined,
+    none: () => fullWith((d) => { delete d.devices; }),
+    odd: () => fullWith((d) => {
+        d.device_types.push({ name: "Bools", params: [{ name: "On", type: "bool" }], tags: uintTags(1) });
+        d.devices = [
+            { name: 7, unit_id: "2", enabled: "yes", poll_ms: "x", offline_after: "3", type: 5, params: "p" },
+            { name: "Pump1", unit_id: 2, type: "PumpType", params: { Model: 1, "Rated kW": "x" } },
+            "x",
+            { name: "B", unit_id: 3, type: "Bools", params: { On: "x" } },
+            { name: "Lost", unit_id: 4, type: "Nope" },
+        ];
+    }),
+    many: () => fullWith((d) => {
+        d.device_types = [METER];
+        d.devices = [
+            { name: "A", unit_id: 1, tags: uintTags(1) },
+            { name: "B", unit_id: 4, enabled: false, poll_ms: 500, max_gap: 2, tags: uintTags(2) },
+            { name: "C", unit_id: 5, type: "Meter", params: { On: false, N: 9, S: "x" } },
+        ];
+    }),
+};
+for (const [name, doc] of Object.entries(DEV_DOCS)) {
+    test(`the cards Devices and tags and Modbus test read keep the DOM of main (${name}, #332)`, async () => {
+        await open({ config: doc() });
+        await tab("config");
+        const got = await fieldDom(["#f-dev", "#ccb-mbr"], true);
+        got.sum = await page.textContent(DEV_SUM);
+        got.rows = await page.$$eval("#f-dev > [data-dev]", (cs) => cs.map((c) => [c.querySelector(".coll .ct").textContent, c.querySelector(".dhd .tsum").textContent]));
+        got.add = await page.textContent("#add-dev");
+        // the document odd has values of a wrong type: decision A1 has its own test below
+        if (name !== "odd") await noChanges();
+        await sameDom(DEV_DOM, name, got, ["#f-dev", "#ccb-mbr", "sum", "rows", "add"]);
+    });
+}
+
+test("each field of a device writes its key; a change and its undo give no change (#197, #332)", async () => {
+    await open();
+    await tab("config");
+    const undo = [["name", "M", "Meter1"], ["unit_id", "9", "1"], ["poll_ms", "5", "1000"], ["offline_after", "", "3"]];
+    for (const [k, a, b] of undo) {
+        await page.fill(dv(0, k), a);
+        await page.fill(dv(0, k), b);
+    }
+    await page.uncheck(dv(0, "enabled"));
+    await page.check(dv(0, "enabled"));
+    await page.check(dv(1, "enabled"));
+    await page.uncheck(dv(1, "enabled"));
+    await dmore(0).click();
+    await page.fill(dv(0, "slow_poll_ms"), "");
+    await page.fill(dv(0, "slow_poll_ms"), "10000");
+    await page.uncheck(dv(0, "block_reads"));
+    await page.check(dv(0, "block_reads"));
+    await noChanges();
+
+    await page.fill(dv(0, "name"), "M2");
+    await page.fill(dv(0, "unit_id"), "7");
+    await page.fill(dv(0, "poll_ms"), "500");
+    await page.fill(dv(0, "offline_after"), "5");
+    await page.uncheck(dv(0, "enabled"));
+    await page.fill(dv(0, "slow_poll_ms"), "6000");
+    await page.fill(dv(0, "max_gap"), "");
+    await page.uncheck(dv(0, "block_reads"));
+    await page.check(dv(0, "write_multiple"));
+    // a device without these keys: a checkbox writes its key also at its default
+    await dmore(1).click();
+    await page.fill(dv(1, "slow_poll_ms"), "2000");
+    await page.fill(dv(1, "max_gap"), "3");
+    await page.uncheck(dv(1, "block_reads"));
+    await page.check(dv(1, "write_multiple"));
+    await tab("json");
+    const j = await rawJson(), want = exported();
+    Object.assign(want.devices[0], { name: "M2", unit_id: 7, poll_ms: 500, offline_after: 5, enabled: false, slow_poll_ms: 6000, block_reads: false, write_multiple: true });
+    delete want.devices[0].max_gap;
+    Object.assign(want.devices[1], { slow_poll_ms: 2000, max_gap: 3, block_reads: false, write_multiple: true });
+    assert.deepEqual(j.devices, want.devices);
+});
+
+test("Enabled off shows the notice and the dashed border, and writes enabled false (#214, #332)", async () => {
+    await open({ config: DEV_DOCS.many() });
+    await tab("config");
+    const note = (i) => devRow(i).getByText(/^Disabled\. The gateway does not poll this device and sends no DBIRTH\. The validation still examines it\.$/);
+    const border = (i) => page.$eval(dv(i, "enabled"), (e) => getComputedStyle(e.closest(".card")).borderTopStyle);
+    assert.deepEqual([await note(0).isVisible(), await border(0)], [false, "solid"]);
+    assert.deepEqual([await note(1).isVisible(), await border(1)], [true, "dashed"]);
+    await page.uncheck(dv(0, "enabled"));
+    assert.deepEqual([await note(0).isVisible(), await border(0)], [true, "dashed"]);
+    await waitText(devSum(0), /^unit 1 · 1 tag · disabled$/, "attached");
+    await page.check(dv(0, "enabled"));
+    assert.deepEqual([await note(0).isVisible(), await border(0)], [false, "solid"]);
+    await page.check(dv(1, "enabled"));
+    assert.deepEqual([await note(1).isVisible(), await border(1)], [false, "solid"]);
+    await page.uncheck(dv(2, "enabled"));
+    await tab("json");
+    const j = await rawJson();
+    assert.equal("enabled" in j.devices[0], false, "a click back at the default adds no key");
+    assert.equal(j.devices[1].enabled, true);
+    assert.equal(j.devices[2].enabled, false);
+    // a new draw keeps the notice and the border of a disabled device
+    await tab("config");
+    assert.deepEqual([await note(2).isVisible(), await border(2)], [true, "dashed"]);
+    assert.deepEqual([await note(1).isVisible(), await border(1)], [false, "solid"]);
+});
+
+test("the field Device type asks first for a device with own tags; Cancel keeps them, OK uses the type (#193, #213, #276, #332)", async () => {
+    await open({ config: fullWith((d) => {
+        d.device_types.push({ name: "T2", tags: uintTags(2) });
+        d.devices.push({ name: "Empty", unit_id: 3, tags: [] });
+    }) });
+    await tab("config");
+    await page.click("#cc-open");
+    assert.deepEqual(await optTexts(dv(0, "type")), ["(none: own tags)", "PumpType", "T2"]);
+    await page.selectOption(dv(0, "type"), "PumpType");
+    await dialog("Use the tags of the type PumpType?");
+    assert.equal(await page.textContent("#dlg-b .fact"), "Meter1 · 4 own tags");
+    assert.equal(await page.textContent("#dlg-ok"), "Use the type PumpType");
+    assert.match(await page.textContent("#dlg-b"), /Meter1 then uses the 4 tags of the device type PumpType\.The 4 own tags of Meter1 go away when you save\.To keep them, select Cancel, then use Make a type from these tags\.$/);
+    await page.click("#dlg-no");
+    await page.locator("#dlg[open]").waitFor({ state: "detached" });
+    assert.equal(await page.inputValue(dv(0, "type")), "", "Cancel selects (none) again");
+    assert.equal(await page.locator('[data-del-tag^="devices.0|"]').count(), 4);
+    await tab("json");
+    assert.deepEqual((await rawJson()).devices[0], exported().devices[0], "Cancel changes nothing");
+    await tab("config");
+
+    await page.selectOption(dv(0, "type"), "PumpType");
+    await (await dialog("Use the tags of the type PumpType?")).click();
+    await page.locator(dpar(0, "Model")).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.p), "devices.0.type", "the select keeps the focus");
+    assert.equal(await page.locator('[data-del-tag^="devices.0|"]').count(), 0, "no tag table");
+    assert.equal(await devRow(0).locator(".tinfo").textContent(), "Tags: the 4 tags of the device type PumpType. Edit them in the card Device types. Go to the type PumpType");
+    assert.deepEqual([await page.inputValue(dpar(0, "Model")), await page.getAttribute(dpar(0, "Model"), "placeholder")], ["", "P-100"]);
+    assert.equal(await devRow(0).getByRole("button", { name: "Make a type from these tags" }).count(), 0);
+    assert.equal(await devRow(0).getByRole("button", { name: "+ tag" }).count(), 0);
+    // a device without own tags does not ask; another type removes the values of the parameters
+    await page.selectOption(dv(2, "type"), "T2");
+    await page.selectOption(dv(1, "type"), "T2");
+    assert.equal(await page.locator("#dlg[open]").count(), 0, "no dialog");
+    assert.equal(await page.locator(dpar(1, "Model")).count(), 0);
+    await tab("json");
+    const j = await rawJson(), want = exported();
+    assert.deepEqual(j.devices[0], (({ tags, ...d }) => ({ ...d, type: "PumpType" }))(want.devices[0]));
+    assert.deepEqual(j.devices[1], (({ params, ...d }) => ({ ...d, type: "T2" }))(want.devices[1]));
+    assert.deepEqual(j.devices[2], { name: "Empty", unit_id: 3, type: "T2" });
+});
+
+test("the parameters of a device: placeholders, the bool select, and the values that each field writes (#276, #332)", async () => {
+    await open({ config: DEV_DOCS.many() });
+    await tab("config");
+    const ph = (n) => page.getAttribute(dpar(2, n), "placeholder");
+    assert.deepEqual([await page.inputValue(dpar(2, "N")), await ph("N")], ["9", "5"]);
+    assert.deepEqual([await page.inputValue(dpar(2, "F")), await ph("F")], ["", "0"]);
+    assert.deepEqual([await page.inputValue(dpar(2, "S")), await ph("S")], ["x", ""]);
+    assert.deepEqual([await page.getAttribute(dpar(2, "S"), "maxlength"), await page.getAttribute(dpar(2, "N"), "maxlength")], ["63", null]);
+    assert.deepEqual(await optTexts(dpar(2, "On")), ["Default (yes)", "Yes", "No"]);
+    assert.deepEqual(await optTexts(dpar(2, "Off")), ["Default (no)", "Yes", "No"]);
+    assert.deepEqual([await page.inputValue(dpar(2, "On")), await page.inputValue(dpar(2, "Off"))], ["false", ""]);
+    assert.deepEqual(await page.$$eval("[data-dpar]", (es) => es.map((e) => e.labels[0].textContent)), ["On", "N", "F", "S", "Off"]);
+    assert.match(await page.textContent('[data-perr="devices.2.params"]'), /^Parameters/);
+    await page.fill(dpar(2, "N"), "abc");
+    await page.fill(dpar(2, "F"), "1.5");
+    await page.fill(dpar(2, "S"), "");
+    await page.selectOption(dpar(2, "On"), "");
+    await page.selectOption(dpar(2, "Off"), "true");
+    await tab("json");
+    assert.deepEqual((await rawJson()).devices[2].params, { N: "abc", F: 1.5, Off: true }, "a text that is not a number stays as text");
+    await tab("config");
+    await page.selectOption(dpar(2, "On"), "false");
+    await page.selectOption(dpar(2, "Off"), "");
+    await page.fill(dpar(2, "N"), " 12 ");
+    await tab("json");
+    assert.deepEqual((await rawJson()).devices[2].params, { On: false, N: 12, F: 1.5 });
+    await tab("config");
+    await page.selectOption(dpar(2, "On"), "");
+    await page.fill(dpar(2, "N"), "");
+    await page.fill(dpar(2, "F"), " ");
+    await tab("json");
+    assert.equal("params" in (await rawJson()).devices[2], false, "no value: no key");
+    // a stored value of a wrong type for a bool stays until a selection
+    await editJson((j) => { j.devices[2].params = { On: "x", N: 9 }; });
+    assert.deepEqual(await optTexts(dpar(2, "On")), ["Default (yes)", "Yes", "No", "x (not valid)"]);
+    assert.equal(await page.$eval(dpar(2, "On"), (e) => e.selectedOptions[0].textContent), "x (not valid)");
+    await page.fill(dv(2, "name"), "C2");
+    await tab("json");
+    assert.deepEqual((await rawJson()).devices[2].params, { On: "x", N: 9 });
+});
+
+test("More device settings: the count, the slow poll placeholder that follows Poll interval, and its open state (#197, #332)", async () => {
+    await open();
+    await tab("config");
+    assert.equal(await dmore(0).textContent(), "▸ More device settings (4)");
+    assert.equal(await dmore(0).getAttribute("aria-expanded"), "false");
+    assert.equal(await page.isVisible(dv(0, "slow_poll_ms")), false);
+    assert.equal(await dmore(1).textContent(), "▸ More device settings");
+    await dmore(1).click();
+    assert.equal(await dmore(1).textContent(), "▾ More device settings");
+    assert.equal(await dmore(1).getAttribute("aria-expanded"), "true");
+    assert.equal(await page.isVisible(dv(1, "slow_poll_ms")), true);
+    const slow = () => page.getAttribute(dv(1, "slow_poll_ms"), "placeholder");
+    assert.equal(await slow(), "10000", "10 × the default poll interval");
+    assert.equal(await page.getAttribute(dv(1, "max_gap"), "placeholder"), "0");
+    assert.deepEqual([await page.isChecked(dv(1, "block_reads")), await page.isChecked(dv(1, "write_multiple"))], [true, false]);
+    await page.fill(dv(1, "poll_ms"), "500");
+    assert.equal(await slow(), "5000");
+    await page.fill(dv(1, "poll_ms"), "1000000");
+    assert.equal(await slow(), "3600000", "at most 1 h");
+    await page.fill(dv(1, "poll_ms"), "");
+    assert.equal(await slow(), "10000");
+    await page.fill(dv(1, "max_gap"), "2");
+    await waitText(`#f-dev > [data-dev="1"] .dmore`, /^▾ More device settings \(1\)$/, "attached");
+    await page.check(dv(1, "write_multiple"));
+    assert.equal(await dmore(1).textContent(), "▾ More device settings (2)");
+    await page.uncheck(dv(1, "block_reads"));
+    assert.equal(await dmore(1).textContent(), "▾ More device settings (3)");
+    await page.check(dv(1, "block_reads"));
+    assert.equal(await dmore(1).textContent(), "▾ More device settings (2)", "a checkbox back at its default without the key");
+    // the panel stays open after a new draw; Remove device closes all the panels
+    await page.click("#add-dev");
+    assert.equal(await page.isVisible(dv(1, "max_gap")), true);
+    assert.equal(await dmore(1).textContent(), "▾ More device settings (2)");
+    assert.equal(await dmore(2).textContent(), "▸ More device settings");
+    await devRow(2).getByRole("button", { name: "Remove device" }).click();
+    assert.equal(await dmore(1).textContent(), "▸ More device settings (2)");
+    assert.equal(await page.isVisible(dv(1, "max_gap")), false);
+    // Enter on the button opens the panel
+    await dmore(0).focus();
+    await page.keyboard.press("Enter");
+    assert.equal(await dmore(0).textContent(), "▾ More device settings (4)");
+    assert.deepEqual([await page.inputValue(dv(0, "slow_poll_ms")), await page.getAttribute(dv(0, "slow_poll_ms"), "placeholder")], ["10000", "10000"]);
+});
+
+test("the topic line gives the Sparkplug topic with its bytes and the UMH topic; a level with _ is red (#170, #332)", async () => {
+    await open();
+    await tab("config");
+    const t = () => page.textContent('[data-topic="0"]');
+    await page.fill(dv(0, "name"), "_Zähler");
+    assert.equal(await t(), "Sparkplug: spBv1.0/Plant1/DDATA/GW01/acme:berlin:_Zähler (20 bytes)UMH: umh.v1.acme.berlin._Z_hler._raw.Voltage");
+    assert.deepEqual(await page.$$eval('[data-topic="0"] .bad', (es) => es.map((e) => [e.textContent, e.title])),
+        [["_Z_hler", "UMH Core reads a level that starts with _ as the data contract"]]);
+    await page.fill(dv(0, "name"), "a:b.c");
+    assert.match(await t(), /\(17 bytes\)UMH: umh\.v1\.acme\.berlin\.a\.b\.c\._raw\.Voltage$/);
+    assert.equal(await page.locator('[data-topic="0"] .bad').count(), 0);
+    // without a device prefix the device ID is the name
+    await editJson((j) => { delete j.sparkplug.device_prefix; });
+    assert.equal(await t(), "Sparkplug: spBv1.0/Plant1/DDATA/GW01/a:b.c (5 bytes)UMH: umh.v1.a.b.c._raw.Voltage");
+});
+
+test("+ device skips the units in use and the local unit; Remove device of each device leaves an empty list (#289, #332)", async () => {
+    await open({ config: fullWith((d) => { d.modbus_tcp.local_unit_id = 3; d.devices[0].name = "dev1"; }) });
+    await tab("config");
+    await page.click("#add-dev");
+    assert.deepEqual([await page.inputValue(dv(2, "name")), await page.inputValue(dv(2, "unit_id"))], ["Dev2", "4"]);
+    assert.equal(await page.isVisible(dv(2, "name")), true, "the new row is open");
+    assert.equal(await page.inputValue(tg("devices.2", 0, "name")), "Tag1");
+    assert.equal(await page.textContent(devHead(2)), "Dev2");
+    assert.equal(await page.textContent(devSum(2)), "unit 4 · 1 tag");
+    assert.equal(await page.textContent(DEV_SUM), "3 devices · 9 tags");
+    for (let n = 3; n > 0; n--) {
+        assert.equal(await page.locator("#f-dev > [data-dev]").count(), n);
+        await devRow(0).getByRole("button", { name: "Remove device" }).click();
+    }
+    assert.equal(await page.locator("#f-dev > [data-dev]").count(), 0);
+    assert.equal(await page.textContent(DEV_SUM), "0 devices · 0 tags");
+    await tab("json");
+    assert.deepEqual((await rawJson()).devices, []);
+    await tab("config");
+    await page.click("#add-dev");
+    assert.deepEqual([await page.inputValue(dv(0, "name")), await page.inputValue(dv(0, "unit_id"))], ["Dev1", "1"]);
+});
+
+test("a device row opens and closes, and its state stays after a new load of the page (#222, #332)", async () => {
+    await open();
+    await tab("config");
+    assert.equal(await devBtn("Meter1").getAttribute("aria-expanded"), "true");
+    await devBtn("Meter1").click();
+    assert.equal(await devBtn("Meter1").getAttribute("aria-expanded"), "false");
+    assert.equal(await devBtn("Meter1").locator(".car").textContent(), "▸");
+    assert.equal(await page.isVisible(dv(0, "name")), false);
+    assert.equal(await page.textContent(devSum(0)), "unit 1 · 4 tags", "a closed row shows its summary");
+    assert.equal(await page.isVisible(dv(1, "name")), true, "the other row stays open");
+    await reloadConfig();
+    assert.equal(await page.isVisible(dv(0, "name")), false, "closed after a new load");
+    assert.equal(await page.isVisible(dv(1, "name")), true);
+    await devBtn("Meter1").click();
+    assert.equal(await page.isVisible(dv(0, "name")), true);
+    await reloadConfig();
+    assert.equal(await page.isVisible(dv(0, "name")), true, "open after a new load");
+    // Close all and Open all also close and open the device rows
+    await page.click("#cc-close");
+    await page.click('.card.cc[data-cc="dev"] > h2.ch > button.coll');
+    assert.deepEqual([await page.isVisible(dv(0, "name")), await page.isVisible(dv(1, "name"))], [false, false]);
+    await page.click("#cc-open");
+    assert.deepEqual([await page.isVisible(dv(0, "name")), await page.isVisible(dv(1, "name"))], [true, true]);
+});
+
+test("the header and the summary of a device row follow its typed fields (#222, #332)", async () => {
+    await open();
+    await tab("config");
+    await page.fill(dv(0, "unit_id"), "9");
+    await waitText(devSum(0), /^unit 9 · 4 tags$/, "attached");
+    await page.fill(dv(0, "name"), "");
+    await waitText(devHead(0), /^Device 1$/, "attached");
+    await page.fill(dv(0, "name"), "M7");
+    await waitText(devHead(0), /^M7$/, "attached");
+    await page.check(dv(1, "enabled"));
+    await waitText(devSum(1), /^unit 2 · type PumpType · 4 tags$/, "attached");
+    await page.click('.card.cc[data-cc="dev"] > h2.ch > button.coll');
+    assert.equal(await page.textContent(DEV_SUM), "2 devices · 8 tags");
+});
+
+test("errors show at the device fields, in the panel More device settings and at the parameters (#191, #276, #332)", async () => {
+    await open();
+    await tab("config");
+    await page.locator("#f-dev").getByRole("button", { name: "Meter1", exact: true }).click();
+    await validateWith((j) => { j.devices[0].unit_id = 300; });
+    await page.locator(`${dv(0, "unit_id")} + .ferr`).waitFor();
+    assert.match(await page.textContent(`${dv(0, "unit_id")} + .ferr`), /^Value 300 out of range \[1, 247\]/);
+    assert.equal(await page.isVisible(dv(0, "unit_id")), true, "the closed row opens");
+    assert.equal(await page.textContent('.card.cc[data-cc="dev"] > h2.ch > .ebadge'), "1 error");
+    await validateWith((j) => { j.devices[0].unit_id = 1; j.devices[1].slow_poll_ms = 1; });
+    await page.locator(`${dv(1, "slow_poll_ms")} + .ferr`).waitFor();
+    assert.equal(await dmore(1).getAttribute("aria-expanded"), "true", "the panel opens");
+    assert.match(await page.textContent("#msg"), /^1 error: Pump1 · Slow poll interval \(ms\)/);
+    await validateWith((j) => { delete j.devices[1].slow_poll_ms; j.devices[1].params["Rated kW"] = "x"; });
+    await page.locator(`${dpar(1, "Rated kW")} + .ferr`).waitFor();
+    assert.equal(await page.textContent(`${dpar(1, "Rated kW")} + .ferr`), "Expected a number");
+    assert.match(await page.textContent("#msg"), /^1 error: Pump1 · Rated kW/);
+    await validateWith((j) => { j.devices[1].params = { Nope: 1 }; });
+    const e = page.locator('[data-perr="devices.1.params"] + .ferr');
+    await e.waitFor();
+    // main shows the message without the name of the parameter (Nope): the end of the text only
+    assert.match(await e.textContent(), /he device type 'PumpType' has no parameter with this name$/);
+});
+
+test("device edits count in the bar of changes and go in the body of Save and restart; Discard draws them again (#332)", async () => {
+    await open();
+    await tab("config");
+    await page.fill(dv(0, "name"), "Meter9");
+    await page.uncheck(dv(0, "enabled"));
+    await page.fill(dpar(1, "Rated kW"), "9");
+    await waitText("#b-chg", /^3 changes, not saved$/);
+    await discard();
+    await waitText(devHead(0), /^Meter1$/, "attached");
+    assert.equal(await page.inputValue(dv(0, "name")), "Meter1");
+    assert.equal(await page.isChecked(dv(0, "enabled")), true);
+    assert.equal(await devRow(0).getByText(/^Disabled\./).isVisible(), false);
+    assert.equal(await page.inputValue(dpar(1, "Rated kW")), "");
+    await noChanges();
+    await page.fill(dv(0, "name"), "Meter9");
+    await page.fill(dv(1, "unit_id"), "7");
+    await page.fill(dpar(1, "Rated kW"), "9");
+    await waitText("#b-chg", /^3 changes, not saved$/);
+    await save();
+    await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
+    const want = exported();
+    want.devices[0].name = "Meter9";
+    want.devices[1].unit_id = 7;
+    want.devices[1].params["Rated kW"] = 9;
+    assert.deepEqual(saved().devices, want.devices);
+});
+
+test("at 390 px the device card with its panels and parameters does not scroll the page to the side (#332)", async () => {
+    await open({ config: DEV_DOCS.many() });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await tab("config");
+    for (let i = 0; i < 3; i++) await dmore(i).click();
+    assert.ok(await pageWidth() <= 390, "the page does not scroll to the side");
+});
+
+// decision A1 of the product owner (2026-12-03): a component does not convert a stored value of a
+// wrong type when the form only shows it. This test fails on main: readForms() converts "2" to 2.
+// The move of the card removed the test of the old rule ("readForms() keeps the rules of main").
+test("a stored value of a wrong type in a device stays when the form only shows it (A1, #332)", async () => {
+    await open();
+    await editJson((j) => { j.devices[1].unit_id = "2"; j.devices[1].offline_after = "3"; });
+    await page.fill(dv(0, "name"), "Meter2");
+    await tab("json");
+    const d = (await rawJson()).devices[1];
+    assert.deepEqual([d.unit_id, d.offline_after], ["2", "3"]);
+});
+
+test("the Modbus test read sends the type and the word order, and shows the value or the error (#182, #332)", async () => {
+    await open();
+    await tab("config");
+    assert.deepEqual(await optTexts("#mb-area"), ["coil", "discrete", "holding", "input"]);
+    assert.deepEqual(await optTexts("#mb-type"), ["(none: raw values only)", "bool", "uint16", "int16", "uint32", "int32", "float32", "uint64", "int64", "float64", "string", "bytes"]);
+    assert.equal(await page.$eval("#mb-wo", (e) => e.selectedOptions[0].textContent), "big (default)");
+    assert.deepEqual(await Promise.all(["#mb-unit", "#mb-area", "#mb-addr", "#mb-count", "#mb-type", "#mb-wo"].map((s) => page.inputValue(s))),
+        ["1", "holding", "0", "", "", "big"]);
+    const bodies = mbReads;
+    await page.click("#mb-read");
+    await page.locator("#mb-msg.ok").getByText("Unit 1, holding 0: 100", { exact: true }).waitFor();
+    mock.answer("POST /api/modbus/read", { ok: true, unit: 5, area: "input", address: 7, count: 2, values: [1, 2], type: "uint32", word_order: "little", value: 65538 });
+    await page.fill("#mb-unit", "5");
+    await page.selectOption("#mb-area", "input");
+    await page.fill("#mb-addr", "7");
+    await page.selectOption("#mb-type", "uint32");
+    await page.selectOption("#mb-wo", "little");
+    await page.click("#mb-read");
+    await page.locator("#mb-msg.ok").getByText("Unit 5, input 7: 1 2 = 65538 (uint32, little)", { exact: true }).waitFor();
+    mock.answer("POST /api/modbus/read", { ok: true, unit: 5, area: "input", address: 7, count: 4, values: [0, 0, 0, 0], type: "float64", word_order: "big", value: 0, value_text: "0.0" });
+    await page.selectOption("#mb-wo", "big");
+    await page.selectOption("#mb-type", "float64");
+    await page.fill("#mb-count", "4");
+    await page.click("#mb-read");
+    await page.locator("#mb-msg.ok").getByText("Unit 5, input 7: 0 0 0 0 = 0.0 (float64, big)", { exact: true }).waitFor();
+    mock.answer("POST /api/modbus/read", { ok: false, error: "no answer from unit 5" }, 504);
+    await page.click("#mb-read");
+    await page.locator("#mb-msg.bad").getByText("Error 504: no answer from unit 5", { exact: true }).waitFor();
+    assert.equal(await page.isDisabled("#mb-read"), false);
+    assert.deepEqual(bodies(), [
+        { unit: 1, area: "holding", address: 0 },
+        { unit: 5, area: "input", address: 7, type: "uint32", word_order: "little" },
+        { unit: 5, area: "input", address: 7, count: 4, type: "float64", word_order: "big" },
+        { unit: 5, area: "input", address: 7, count: 4, type: "float64", word_order: "big" },
+    ]);
+    // the card does not use the devices of the form
+    await page.fill(dv(0, "unit_id"), "9");
+    assert.equal(await page.inputValue("#mb-unit"), "5");
+});
+
+/* Issue #362: these parts of the cards Device types and Devices changed only at the next draw of
+ * the form. The components of part 3 of #332 read the signals of the store. */
+test("after a new name of a type and then Discard, the type row stays open (#362, #332)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-open");
+    await commit(dtName(0), "Pumps");
+    await waitText(dtHead(0), /^Pumps$/, "attached");
+    assert.equal(await page.isVisible("#tbody-0"), true, "open with the new name");
+    await waitText("#b-chg", /^2 changes, not saved$/);
+    await discard();
+    await waitText(dtHead(0), /^PumpType$/, "attached");
+    assert.equal(await page.isVisible("#tbody-0"), true, "open with the old name after Discard");
+    assert.equal(await page.getAttribute('[data-tcc="0"]', "aria-expanded"), "true");
+});
+
+test("the placeholder of a parameter of a device follows a new default of the type at once (#362, #332)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-open");
+    assert.deepEqual([await page.getAttribute(dpar(1, "Model"), "placeholder"), await page.getAttribute(dpar(1, "Rated kW"), "placeholder")], ["P-100", "7.5"]);
+    await page.fill('[data-p="device_types.0.params.0.default"]', "P-200");
+    await page.fill('[data-p="device_types.0.params.1.default"]', "9.5");
+    assert.deepEqual([await page.getAttribute(dpar(1, "Model"), "placeholder"), await page.getAttribute(dpar(1, "Rated kW"), "placeholder")], ["P-200", "9.5"]);
+    await page.fill('[data-p="device_types.0.params.1.default"]', "");
+    assert.equal(await page.getAttribute(dpar(1, "Rated kW"), "placeholder"), "0", "no default: 0");
+});
+
+test("Used by and Remove type of a type row follow the typed names of its devices (#362, #332)", async () => {
+    await open({ config: TYPE_DOCS.two() });
+    await tab("config");
+    await page.click("#cc-open");
+    await page.fill(dv(1, "name"), "Pump9");
+    await page.fill(dv(2, "name"), "");
+    assert.equal(await page.textContent("#tbody-0 .used"), "Used by 2 devices: Pump9, Device 3");
+    assert.equal(await page.textContent('#f-dt > [data-dt="0"] .dhd .tsum'), "4 tags · used by Pump9, Device 3");
+    assert.equal(await page.isDisabled('[data-del-dt="0"]'), true);
+    assert.equal(await page.textContent("#dtu-0"), "Used by 2 devices. Give them another type first.");
+    assert.equal(await page.textContent("#tbody-1 .used"), "Used by no device");
+    assert.equal(await page.isDisabled('[data-del-dt="1"]'), false);
+});
+
+/* The code review of part 3 of #332 */
+test("after a new name of a type, a closed row stays closed after Discard (#362, #332)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-open");
+    await commit(dtName(0), "Pumps");
+    await waitText(dtHead(0), /^Pumps$/, "attached");
+    await page.click('[data-tcc="0"]');
+    assert.equal(await page.isVisible("#tbody-0"), false);
+    await waitText("#b-chg", /^2 changes, not saved$/);
+    await discard();
+    await waitText(dtHead(0), /^PumpType$/, "attached");
+    assert.equal(await page.isVisible("#tbody-0"), false, "the old name does not open the row");
+    assert.equal(await page.getAttribute('[data-tcc="0"]', "aria-expanded"), "false");
+});
+
+test("an error of the field Device type shows at the field and in the badge of the card (#191, #213, #332)", async () => {
+    await open();
+    await tab("config");
+    await validateWith((j) => { j.devices[1].type = "Nope"; });
+    const e = page.locator(`${dv(1, "type")} + .ferr`);
+    await e.waitFor();
+    assert.match(await e.textContent(), /Nope/);
+    assert.equal(await page.getAttribute(dv(1, "type"), "aria-invalid"), "true");
+    assert.equal(await page.getAttribute(dv(1, "type"), "aria-describedby"), await e.getAttribute("id"));
+    assert.match(await page.textContent('.card.cc[data-cc="dev"] > h2.ch > .ebadge'), /^\d+ errors?$/);
+});
+
+test("a Device type for a device item that is not an object makes the item an object with the type (#213, #332)", async () => {
+    await open();
+    const errs = [];
+    page.on("pageerror", (x) => errs.push(x.message));
+    await editJson((j) => { j.devices.push("x", null); });
+    for (const i of [2, 3]) {
+        await page.selectOption(dv(i, "type"), "PumpType");
+        await page.locator(dpar(i, "Model")).waitFor();
+    }
+    await tab("json");
+    assert.deepEqual((await rawJson()).devices.slice(2), [{ type: "PumpType" }, { type: "PumpType" }]);
+    assert.deepEqual(errs, []);
+});
+
+/* The review of part 3 of #332: behaviour of the card Devices and tags and of the card Modbus test
+ * read that the tests above do not examine. */
+test("the UMH topic follows the first tag of the device or of its type at once, and gives <tag> without a tag (#170, #332)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-open");
+    const t = (i) => page.textContent(`[data-topic="${i}"]`);
+    const raw = async (i) => (await t(i)).replace(/^.*\._raw\./s, "");
+    // the metric name splits at its last ':', else at its last '/', else at its last '.'
+    for (const [name, want] of [["grp/sub:volt", "grp.sub.volt"], ["a:b/c", "a.b_c"], ["a.b/c:d", "a.b.c.d"], ["x.y.z", "x.y.z"], ["w e", "w_e"]]) {
+        await page.fill(tg("devices.0", 0, "name"), name);
+        assert.equal(await raw(0), want, name);
+    }
+    // a device with a type: the first tag of the type, also while the user types it in the card Device types
+    assert.equal(await raw(1), "Speed");
+    await page.fill(tg("device_types.0", 0, "name"), "Flow");
+    assert.equal(await raw(1), "Flow");
+    assert.match(await t(0), /\._raw\.w_e$/, "the topic of the other device does not change");
+    // a device without tags
+    while (await page.locator('[data-del-tag="devices.0|0"]').count()) await page.click('[data-del-tag="devices.0|0"]');
+    assert.equal(await raw(0), "_tag_");
+    assert.match(await t(0), /^Sparkplug: spBv1\.0\/Plant1\/DDATA\/GW01\/acme:berlin:Meter1 \(18 bytes\)UMH: umh\.v1\.acme\.berlin\.Meter1\._raw\._tag_$/);
+});
+
+test("the Modbus test read: Reading… and a disabled button while the read waits, an answer that is not JSON, no answer, and the typed values stay (#182, #332)", async () => {
+    await open();
+    await tab("config");
+    await page.fill("#mb-unit", "2");
+    await page.fill("#mb-addr", "40");
+    await page.fill("#mb-count", "3");
+    await page.selectOption("#mb-area", "input");
+    const readWith = async (h) => {
+        await page.unrouteAll({ behavior: "ignoreErrors" });
+        await page.route("**/api/modbus/read", h);
+        await page.click("#mb-read");
+    };
+    const hold = deferred();
+    await readWith(async (r) => { await hold.p; await r.continue(); });
+    await page.locator("#mb-msg.mut").getByText("Reading…", { exact: true }).waitFor();
+    assert.equal(await page.isDisabled("#mb-read"), true, "no second read while one runs");
+    hold.release();
+    await page.locator("#mb-msg.ok").getByText(/^Unit /).waitFor();
+    assert.equal(await page.isDisabled("#mb-read"), false);
+    // an answer without a JSON body
+    await readWith((r) => r.fulfill({ status: 500, contentType: "text/plain", body: "boom" }));
+    await page.locator("#mb-msg.bad").getByText("Error 500: no answer", { exact: true }).waitFor();
+    // no answer from the gateway
+    await readWith((r) => r.abort());
+    await page.locator("#mb-msg.bad").getByText(/^Error 0: no answer from the gateway \(/).waitFor();
+    assert.equal(await page.isDisabled("#mb-read"), false);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    // a new draw of the form (+ device, Discard) keeps the typed values and the result
+    await page.click("#add-dev");
+    await waitText("#b-chg", /^1 change, not saved$/);
+    await discard();
+    await page.locator('#f-dev > [data-dev="2"]').waitFor({ state: "detached" });
+    assert.deepEqual(await shownAll(["#mb-unit", "#mb-area", "#mb-addr", "#mb-count"]), ["2", "input", "40", "3"]);
+    assert.match(await page.textContent("#mb-msg"), /^Error 0: /);
+    assert.deepEqual(mbReads(), [{ unit: 2, area: "input", address: 40, count: 3 }], "the mock got only the first read");
+});
+
+test("the closed state of a device row follows its name to another index, and Close all and Open all stay after a new load (#222, #213, #332)", async () => {
+    await open({ config: TYPE_DOCS.two() });
+    await tab("config");
+    await devBtn("Pump1").click();
+    assert.equal(await devBtn("Pump1").getAttribute("aria-expanded"), "false");
+    // a new draw of the form: + device
+    await page.click("#add-dev");
+    assert.deepEqual(await devOpen(["Meter1", "Pump1", "Pump2", "Dev1"]), ["true", "false", "true", "true"]);
+    // Remove device of Meter1: Pump1 is now the row 0, and stays closed
+    await devRow(0).getByRole("button", { name: "Remove device" }).click();
+    assert.equal(await page.textContent(devHead(0)), "Pump1");
+    assert.deepEqual([await page.isVisible(dv(0, "name")), await page.isVisible(dv(1, "name"))], [false, true]);
+    // a new load draws the stored document: Pump1 stays closed
+    await reloadConfig();
+    assert.deepEqual(await devOpen(["Meter1", "Pump1", "Pump2"]), ["true", "false", "true"]);
+    // Close all closes the device rows and the type rows; the browser keeps it
+    await page.click("#cc-open");
+    await page.click("#cc-close");
+    await reloadConfig();
+    await page.click(DEV_COLL);
+    await page.click("#dt-card > h2.ch > button.coll");
+    /* the fields of the three device rows and the bodies of the two type rows */
+    const rowsShown = () => Promise.all([dv(0, "name"), dv(1, "name"), dv(2, "name"), "#tbody-0", "#tbody-1"].map((x) => page.isVisible(x)));
+    assert.deepEqual(await rowsShown(), [false, false, false, false, false]);
+    await page.click("#cc-open");
+    await reloadConfig();
+    assert.deepEqual(await rowsShown(), [true, true, true, true, true]);
+});
+
+test("a device type that no type has: (invalid value), the text of the tags, 0 tags; a selection writes the type (#213, #310, #332)", async () => {
+    await open();
+    await editJson((j) => { j.devices[1].type = "Nope"; });
+    const sel = dv(1, "type");
+    assert.deepEqual((await opts(sel)).map(([, t, on]) => [t, on]), [["(invalid value)", true], ["(none: own tags)", false], ["PumpType", false]]);
+    assert.equal(await devRow(1).locator(".tinfo").textContent(), "Tags: no device type Nope in the card Device types. Select a type in the list.");
+    assert.equal(await page.textContent(devSum(1)), "unit 2 · type Nope · 0 tags · disabled");
+    assert.equal(await page.textContent(DEV_SUM), "2 devices · 4 tags");
+    assert.equal(await page.locator(dpar(1, "Model")).count(), 0, "no parameters without the type");
+    assert.match(await page.textContent('[data-topic="1"]'), /\._raw\._tag_$/);
+    // another edit keeps the stored value
+    await page.fill(dv(1, "unit_id"), "6");
+    await tab("json");
+    assert.equal((await rawJson()).devices[1].type, "Nope");
+    await tab("config");
+    // a selection writes the type, without a question (the device has no own tags)
+    await page.selectOption(sel, "PumpType");
+    await page.locator(dpar(1, "Model")).waitFor();
+    assert.equal(await page.locator("#dlg[open]").count(), 0);
+    assert.deepEqual(await optTexts(sel), ["(none: own tags)", "PumpType"]);
+    assert.equal(await page.textContent(devSum(1)), "unit 6 · type PumpType · 4 tags · disabled");
+    await tab("json");
+    const d = (await rawJson()).devices[1];
+    assert.equal(d.type, "PumpType");
+    assert.equal("params" in d, false, "the values of the parameters are for the type that the device had");
+});
+
+test("a typed number of a device parameter keeps its text while it gives the value, also when the default of the type changes (#276, #332)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-open");
+    const kw = dpar(1, "Rated kW");
+    await page.fill(kw, "7.50");
+    assert.equal(await page.inputValue(kw), "7.50");
+    await page.fill(pp(0, 1, "default"), "8");
+    assert.equal(await page.getAttribute(kw, "placeholder"), "8");
+    assert.equal(await page.inputValue(kw), "7.50", "the typed text stays after the field draws again");
+    await page.fill(kw, "1.");
+    assert.equal(await page.inputValue(kw), "1.");
+    await page.fill(kw, "1e1");
+    assert.equal(await page.inputValue(kw), "1e1");
+    await tab("json");
+    assert.equal((await rawJson()).devices[1].params["Rated kW"], 10);
+    // a new draw of the form shows the stored value
+    await tab("config");
+    assert.equal(await page.inputValue(kw), "10");
+    // a text that is not a number stays as it is, and stays in the field
+    await page.fill(kw, "1.0x");
+    assert.equal(await page.inputValue(kw), "1.0x");
+    await tab("json");
+    assert.equal((await rawJson()).devices[1].params["Rated kW"], "1.0x");
+});
+
+test("the summary of the card Devices and tags counts the tags of the type for each device that uses it (#213, #332)", async () => {
+    await open({ config: TYPE_DOCS.two() });
+    await tab("config");
+    await page.click("#cc-open");
+    assert.equal(await page.textContent(DEV_SUM), "3 devices · 12 tags");
+    assert.equal(await page.textContent(devSum(2)), "unit 3 · type PumpType · 4 tags");
+    // + tag of the type: one more tag for each of its two devices
+    await page.click('[data-add-tag="device_types.0"]');
+    await waitText(DEV_SUM, /^3 devices · 14 tags$/, "attached");
+    assert.deepEqual([await page.textContent(devSum(1)), await page.textContent(devSum(2))], ["unit 2 · type PumpType · 5 tags · disabled", "unit 3 · type PumpType · 5 tags"]);
+    // an own tag less
+    await page.click('[data-del-tag="devices.0|0"]');
+    await waitText(DEV_SUM, /^3 devices · 13 tags$/, "attached");
+    assert.equal(await page.textContent(devSum(0)), "unit 1 · 3 tags");
+    // the other type for the device 2
+    await page.selectOption(dv(2, "type"), "Spare");
+    await waitText(DEV_SUM, /^3 devices · 10 tags$/, "attached");
+    assert.equal(await page.textContent(devSum(2)), "unit 3 · type Spare · 2 tags");
+});
+
+test("an error in the panel More device settings of a closed device row opens the card, the row and the panel (#191, #197, #332)", async () => {
+    await open();
+    await tab("config");
+    await devBtn("Pump1").click();
+    await page.click(DEV_COLL);
+    assert.equal(await page.isVisible("#f-dev"), false);
+    await validateWith((j) => { j.devices[1].slow_poll_ms = 1; });
+    await page.locator(`${dv(1, "slow_poll_ms")} + .ferr`).waitFor();
+    assert.equal(await page.isVisible("#f-dev"), true, "the card opens");
+    assert.equal(await devBtn("Pump1").getAttribute("aria-expanded"), "true", "the row opens");
+    assert.equal(await dmore(1).getAttribute("aria-expanded"), "true", "the panel opens");
+    assert.equal(await page.isVisible(dv(1, "slow_poll_ms")), true);
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.p), "devices.1.slow_poll_ms");
+    assert.equal(await page.isVisible(dv(0, "slow_poll_ms")), false, "the panel of the other device stays closed");
 });
 
 describe("web UI", { concurrency: JOBS }, () => {

@@ -5,48 +5,47 @@
 // + tag, x, Remove type, + parameter, x of a parameter, a new name of a type or a parameter and
 // another type of a parameter go to the handlers of actions.js (data-add-tag, data-del-tag,
 // data-del-dt, data-add-par, data-del-par, and the change of a field): readForms(), the change,
-// renderForms(). The summary of a type row (.tsum) is ccSum() of cards.js until the device card
-// moves (#332, part 3): it reads the device names of that card.
-import { signal, useComputed } from "@preact/signals";
-import { $, cfg } from "./core.js";
+// renderForms(). The header of a type row and its summary follow the signals (RowHead of ui.jsx).
+import { useComputed } from "@preact/signals";
+import { $ } from "./core.js";
 import { ccApply, ccSt, plur, typeOpen, typeSave } from "./cards.js";
-import { keyOf, notesOf, textOf } from "./store.js";
-import { Control, Field, mount, Notes, noteAttrs, Qi } from "./ui.jsx";
+import { keyOf, notesOf, refOf, textOf } from "./store.js";
+import { Control, Field, mount, Notes, noteAttrs, Qi, RowHead, rowApply, rowOf } from "./ui.jsx";
 import { TagTable, tblUpd } from "./tags.jsx";
-import { dtNames, PMAX, PTYPES } from "./types.js";
+import { dtNames, dtNamesDrawn, PMAX, PTYPES } from "./types.js";
 
-/* for each type row, from the document of the draw of the form: its open state (typeOpen, closed
-   by default; a new name of a type changes typeOpen only at the change of the field) and the
-   devices that use the type */
-let opens = [], users = [];
+/* the open state of each type row (typeOpen of cards.js: closed by default; a new name of a type
+   changes typeOpen only at the change of the field); renderTypes() makes the map again */
+let opens = new Map();
+const openOf = (j) => rowOf(opens, j, (k) => typeOpen.has(dtNamesDrawn()[k]));
 /** #213: open or close the type row @p j; @p save keeps the state in typeOpen (cards.js). */
 export function dtApply(j, open, save) {
-    const s = opens[+j];
-    if (!s) return;
-    s.value = open;
-    if (save) { const n = textOf(`device_types.${j}.name`); if (open) typeOpen.add(n); else typeOpen.delete(n); typeSave(); }
-    /* the shade of all the tables: a TagTable does not draw again when the row opens, and a long row
-       can add a scrollbar to the page */
+    /* a closed row also drops the names that no type of the draw has: the old name that a new name of
+       the type keeps for Discard (#362), and the names of removed types */
+    if (save && !open) { const ns = dtNamesDrawn(); typeOpen.forEach((n) => { if (!ns.includes(n)) typeOpen.delete(n); }); }
+    rowApply(openOf(j), open, save && { set: typeOpen, open: true, name: textOf(`device_types.${j}.name`), save: typeSave });
+    /* the shade of all the tables: a TagTable does not draw again when the row opens */
     if (open) tblUpd();
 }
 
-/* the devices of the document that use the type @p n */
-function dtUsers(n) {
-    return (Array.isArray(cfg.devices) ? cfg.devices : []).map((d, i) => (d && d.type != null && d.type !== "" && String(d.type) === n ? d.name || `Device ${i + 1}` : null)).filter((x) => x !== null);
+/* the devices that use the type @p j, with their live names (#362): the devices and their types of
+   the document of the draw (the field Device type of a device keeps the type of the draw until the
+   handler of actions.js draws the form again), and the name of the type of the draw */
+function typeUsers(j) {
+    const n = dtNamesDrawn()[j] ?? "", ds = refOf("devices");
+    return n === "" || !Array.isArray(ds) ? [] : ds.flatMap((d, i) => (d && typeof d === "object" && d.type != null && String(d.type) === n ? [textOf(`devices.${i}.name`) || `Device ${i + 1}`] : []));
 }
 
-/* the header of a type row: the markup of ccHead() of cards.js (data-tcc); only this part draws
-   again at each input in the name */
+/* the header of a type row (data-tcc) with its summary: the number of tags and the devices of the
+   type; only this part draws again at each input in the name */
 function TypeHead({ j }) {
-    const open = !!opens[j] && opens[j].value, name = textOf(`device_types.${j}.name`);
-    return <div class="dhd">
-        <button type="button" class="coll" data-tcc={j} aria-expanded={String(open)} aria-controls={`tbody-${j}`}><span class="car" aria-hidden="true">{open ? "▾" : "▸"}</span><span class="ct">{name || `Type ${j + 1}`}</span></button>
-        <span class="tsum" /><span class="ebadge hidden" />
-    </div>;
+    const name = textOf(`device_types.${j}.name`), a = keyOf(`device_types.${j}.tags`).value, u = typeUsers(j);
+    const sum = `${plur(Array.isArray(a) ? a.length : 0, "tag")} · used by ${u.join(", ") || "no device"}`;
+    return <RowHead attr="data-tcc" i={j} body={`tbody-${j}`} title={name || `Type ${j + 1}`} open={openOf(j).value} sum={sum} />;
 }
 
 function TypeRow({ j }) {
-    const u = users[j] || [], open = !!opens[j] && opens[j].value;
+    const u = typeUsers(j), open = openOf(j).value;
     return <div class="card" data-dt={j} id={`dt-${j}`}>
         <TypeHead j={j} />
         <div class={open ? "dbody" : "dbody hidden"} id={`tbody-${j}`}>
@@ -105,8 +104,7 @@ function Types() {
  *  if the user did not close it. */
 export function renderTypes() {
     const ns = dtNames();
-    opens = ns.map((n) => signal(typeOpen.has(n)));
-    users = ns.map(dtUsers);
+    opens = new Map();
     mount($("#f-dt"), <Types />);
     const c = $("#dt-card");
     if (!ns.length && ccSt.dtypes === undefined && c && !c.classList.contains("open")) ccApply(c, true);

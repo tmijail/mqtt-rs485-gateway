@@ -332,10 +332,7 @@ button.coll .car{display:inline-block;width:1.1em;color:var(--mut)}
  <div class="card cc" data-cc="dev" data-t="Devices and tags"><div id="f-dev" data-perr="devices" tabindex="-1"></div><button id="add-dev">+ device</button></div>
  <div class="card cc" data-cc="mbr" data-t="Modbus test read">
   <p class="mut">One read through the RS485 bus, for example to find out if a device answers before you add its tags. The read does not change the configuration.</p>
-  <div class="grid"><label>Unit ID (1-247)<input id="mb-unit" value="1"></label><label>Area<select id="mb-area"></select></label>
-   <label>Address (0-65535)<input id="mb-addr" value="0"></label><label>Count (1-16, empty = 1 or the size of the type)<input id="mb-count"></label>
-   <label>Type<select id="mb-type"></select></label><label>Word order<select id="mb-wo"></select></label></div>
-  <div class="row"><button id="mb-read">Read</button></div><div id="mb-msg" class="mut"></div></div>
+  <div id="f-mbr" style="display:contents"></div></div>
  <p class="mut">The secrets show as ********. If you do not change them, the gateway keeps them. For each key, refer to the <a href="https://mijail.ar/mqtt-rs485-gateway/reference/configuration/" target="_blank" rel="noopener">configuration reference</a> on the documentation site (needs internet).</p>
 </section>
 
