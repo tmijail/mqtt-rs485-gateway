@@ -6117,6 +6117,216 @@ test("a (?) button of the Status tab that the user clicked keeps the focus and i
         !document.getElementById("xpl").classList.contains("hidden")]), ["wref", "true", true]);
 });
 
+/* #334: the cards follow each later answer of GET /api/status. mock.answer() changes the answer of
+   the next polls; the polls are one at a time, so the second poll after the change draws it. */
+const nPolls = () => mock.requests.filter((r) => r.path === "/api/status").length;
+/** Give the answer @p s to the next polls, and wait until the page drew it. */
+async function nextStatus(s, status = 200) {
+    mock.answer("GET /api/status", s, status);
+    await waitPolls(nPolls() + 2);
+}
+const doCell = (n) => page.locator(`#st-io .cols > div:nth-child(2) tr:nth-child(${n + 1})`);
+
+test("the Modbus devices and the DOs follow a later poll: a device offline, added or removed, a DO that changes (#334)", async () => {
+    await open();
+    await page.locator('#st-io button[data-do="2"]').waitFor();
+    assert.equal(await page.textContent('#st-io button[data-do="2"]'), "Turn off");
+    const s = fixture("GET /api/status");
+    s.devices[0].online = false;
+    s.devices[0].write_refused = 0;
+    s.devices.push({ ...s.devices[0], name: "Meter9", unit_id: 9, online: true, tags: [{ name: "Flow", valid: true, value: 7 }] });
+    s.io.do = 8;   // DO 2 off, DO 4 on
+    await nextStatus(s);
+    const rows = () => page.$$eval("#st-mb tr", (rs) => rs.slice(1).map((r) => [...r.cells].map((c) => c.textContent)));
+    assert.deepEqual((await rows()).map((r) => [r[0], r[2], r[5]]),
+        [["Meter1", "offline", "Voltage=229.8, Setpoint=42.5, Status=3, Serial=—"], ["Pump1", "disabled", "not polled"], ["Meter9", "online", "Flow=7"]]);
+    assert.equal(await page.locator('#st-mb [data-x="wref"]').count(), 0, "no writes refused");
+    assert.equal(await page.textContent('#st-io button[data-do="2"]'), "Turn on");
+    assert.equal(await page.textContent('#st-io button[data-do="4"]'), "Turn off");
+    assert.deepEqual(await page.$$eval('#st-io button[data-do="2"], #st-io button[data-do="4"]', (bs) => bs.map((b) => b.dataset.on)), ["1", "0"]);
+    assert.deepEqual([await doCell(2).locator("td").nth(1).textContent(), await doCell(4).locator("td").nth(1).textContent()], ["off", "on"]);
+    // the device goes away again, and then all devices
+    s.devices.pop();
+    await nextStatus(s);
+    assert.deepEqual((await rows()).map((r) => r[0]), ["Meter1", "Pump1"]);
+    s.devices = [];
+    await nextStatus(s);
+    assert.equal(await page.textContent("#st-mb"), "no devices");
+    assert.equal(await page.locator("#st-mb table").count(), 0);
+});
+
+test("the header and the title follow a new name and location at a later poll, and go back with no name (#206, #334)", async () => {
+    await open();
+    const head = () => page.evaluate(() => [document.getElementById("hname").textContent, document.getElementById("hname").classList.contains("hidden"),
+        document.getElementById("hprod").classList.contains("hidden"), document.getElementById("hsub").classList.contains("hidden"),
+        document.getElementById("hsub").textContent, document.getElementById("node").textContent, document.title]);
+    await page.waitForFunction(() => document.title === "Line 3 gateway · Hall B, panel 4");
+    const sub = "Gateway RS485 → MQTT Sparkplug B · Plant1 / GW01";
+    assert.deepEqual(await head(), ["Line 3 gateway · Hall B, panel 4", false, true, false, sub, "Plant1 / GW01", "Line 3 gateway · Hall B, panel 4"]);
+    const s = fixture("GET /api/status");
+    s.gateway = { name: "Press 7", location: "" };
+    s.sparkplug = { ...s.sparkplug, group_id: "Plant2", edge_node_id: "GW07" };
+    await nextStatus(s);
+    assert.deepEqual(await head(), ["Press 7", false, true, false, "Gateway RS485 → MQTT Sparkplug B · Plant2 / GW07", "Plant2 / GW07", "Press 7"]);
+    s.gateway = {};
+    await nextStatus(s);
+    const h = await head();
+    assert.deepEqual(h.slice(1, 4), [true, false, true], "the product name of before; the text of the hidden #hname does not count");
+    assert.equal(h[5], "Plant2 / GW07");
+    assert.equal(h[6], "Gateway RS485 - Sparkplug B", "the title of index.html");
+    s.gateway = { name: "Press 8", location: "Hall C" };
+    await nextStatus(s);
+    const h2 = await head();
+    assert.deepEqual([...h2.slice(0, 4), h2[6]], ["Press 8 · Hall C", false, true, false, "Press 8 · Hall C"]);
+});
+
+test("safe mode and recovery at a later poll: the mode, the banner, the DO buttons and Restart into safe mode follow, and go back (#334)", async () => {
+    await open();
+    await page.locator('#st-io button[data-do="4"]').waitFor();
+    const mode = () => page.$eval("#st-dev", (d) => [...d.children].find((c) => c.firstElementChild.textContent === "Mode").lastChild.textContent);
+    const view = () => page.evaluate(() => [document.getElementById("banner").classList.contains("hidden"), document.getElementById("banner").textContent,
+        document.getElementById("rr-safe").disabled, document.getElementById("rr-note").classList.contains("hidden"),
+        document.querySelectorAll("#st-io button[data-do]").length]);
+    assert.equal(await mode(), "normal");
+    assert.deepEqual(await view(), [true, "", false, true, 7]);
+    const s = fixture("GET /api/status");
+    s.mode = "recovery";
+    s.safe_mode = { active: true, cause: "crash", left_s: 1500 };
+    await nextStatus(s);
+    assert.equal(await mode(), "recovery (safe mode)");
+    assert.deepEqual(await view(), [false, "Safe mode after repeated crashes: no polling and no MQTT. It ends in 25 min, or with a restart.", true, false, 0]);
+    assert.equal(await doCell(4).locator("td.ctl").textContent(), "—");
+    s.safe_mode = { active: false, cause: "", left_s: 0 };
+    s.config = { ...s.config, source: "littlefs", error: "devices[0].unit_id: out of range" };
+    await nextStatus(s);
+    assert.equal(await mode(), "recovery");
+    assert.deepEqual(await view(), [false, "Configuration rejected (littlefs): devices[0].unit_id: out of range. No polling and no MQTT. Correct the configuration and save it.", false, true, 0]);
+    await nextStatus(fixture("GET /api/status"));
+    assert.equal(await mode(), "normal");
+    assert.deepEqual(await view(), [true, "", false, true, 7]);
+});
+
+test("a DO button is disabled while its request runs, and enabled after its answer (#334)", async () => {
+    await open();
+    const b4 = '#st-io button[data-do="4"]';
+    await page.locator(b4).waitFor();
+    const hold = deferred();
+    let sent = 0;
+    await page.route("**/api/do", async (r) => { sent++; await hold.p; await r.continue(); });
+    await page.click(b4);
+    await (await dialog("Turn on DO 4?")).click();
+    await until(() => sent === 1, "the request of DO 4");
+    await page.waitForFunction((s) => document.querySelector(s).disabled, b4);
+    await waitPolls(nPolls() + 2);
+    assert.equal(await page.isDisabled(b4), true, "the polls keep the button disabled");
+    assert.equal(await page.isDisabled('#st-io button[data-do="2"]'), false, "only the button of the request");
+    hold.release();
+    await page.locator("#st-io").getByText("DO 4 is on.").waitFor();
+    await page.waitForFunction((s) => !document.querySelector(s).disabled, b4);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("a pulse DO sends on: true and gives its message; the message of a second change replaces the first (#204, #334)", async () => {
+    await open();
+    const b3 = page.locator('#st-io button[data-do="3"]');
+    await b3.waitFor();
+    assert.equal(await b3.textContent(), "Pulse 500 ms");
+    await b3.click();
+    await (await dialog("Pulse DO 3?")).click();
+    const msg = page.locator('#st-io [role="status"]');
+    await msg.getByText("DO 3 is on for 500 ms, then off. The host gets the two states in the next NDATA messages.").waitFor();
+    await page.route("**/api/do", (r) => r.fulfill({ status: 409, json: { error: "DO 4 has a local rule" } }));
+    await page.click('#st-io button[data-do="4"]');
+    await msg.locator(".bad").getByText("DO 4 did not change (409): DO 4 has a local rule").waitFor();
+    assert.equal(await msg.count(), 1, "one message");
+    assert.equal(await msg.textContent(), "DO 4 did not change (409): DO 4 has a local rule");
+    await page.unroute("**/api/do");
+    await page.click('#st-io button[data-do="2"]');
+    await msg.getByText("DO 2 is off. The host gets the new state in the next NDATA.").waitFor();
+    assert.equal(await msg.locator(".bad").count(), 0, "a good answer is not red");
+    // the message stays at the next polls
+    await waitPolls(nPolls() + 2);
+    assert.equal(await msg.textContent(), "DO 2 is off. The host gets the new state in the next NDATA.");
+    const bodies = mock.requests.filter((r) => r.path === "/api/do").map((r) => JSON.parse(r.body));
+    assert.deepEqual(bodies, [{ do: 3, on: true }, { do: 2, on: false }]);
+});
+
+test("an answer of GET /api/status that is not 200 leaves the cards and the header as they were (#334)", async () => {
+    await open();
+    await page.locator('#st-io button[data-do="4"]').waitFor();
+    const dom = () => page.evaluate(() => [document.title, ...["hname", "hsub", "st-dev", "st-net", "st-mb", "st-io", "st-io2", "banner"].map((id) => document.getElementById(id).outerHTML)]);
+    const d0 = await dom();
+    await nextStatus({ error: "busy" }, 503);
+    await waitPolls(nPolls() + 1);
+    assert.deepEqual(await dom(), d0);
+    // the next good answer draws again
+    const s = fixture("GET /api/status");
+    s.devices[0].online = false;
+    await nextStatus(s);
+    await page.locator("#st-mb").getByText("offline").first().waitFor();
+});
+
+/* #334: this test fails on main (a133dab): each poll wrote the cards again with innerHTML */
+test("an identical answer of GET /api/status changes no node of the cards (#334)", async () => {
+    await open();
+    await page.locator('#st-io button[data-do="4"]').waitFor();
+    await waitPolls(nPolls() + 1);
+    await page.evaluate(() => {
+        window.__mutl = [];
+        /* only a change: Preact writes the same empty text again into an empty text node of a table cell */
+        const o = new MutationObserver((l) => {
+            for (const m of l) {
+                const now = m.type === "attributes" ? m.target.getAttribute(m.attributeName) : m.type === "characterData" ? m.target.data : null;
+                if (m.type === "childList" || now !== m.oldValue) window.__mutl.push(`${m.type} ${m.target.parentNode?.nodeName}>${m.target.nodeName} ${m.attributeName || ""}`);
+            }
+        });
+        for (const id of ["hname", "st-dev", "st-net", "st-mb", "st-io", "st-io2"]) {
+            o.observe(document.getElementById(id), { subtree: true, childList: true, attributes: true, attributeOldValue: true, characterData: true, characterDataOldValue: true });
+        }
+    });
+    await waitPolls(nPolls() + 3);
+    assert.deepEqual(await page.evaluate(() => window.__mutl), []);
+});
+
+test("at 390 px the Status tab with long values and a DO message does not scroll the page to the side (#310, #334)", async () => {
+    const s = STATUS_DOCS.odd();
+    s.io = fixture("GET /api/status").io;
+    s.devices[0].tags = Array.from({ length: 12 }, (_, i) => ({ name: `Tag${i + 1}`, valid: true, value: 1234.5 }));
+    await openStatus(s);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.click('#st-io button[data-do="4"]');
+    await (await dialog("Turn on DO 4?")).click();
+    await page.locator("#st-io").getByText("DO 4 is on.").waitFor();
+    assert.equal(await pageWidth(), 390);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("no poll of GET /api/status runs during a firmware upload; the poll starts again after it (#215, #334)", async () => {
+    await open();
+    await page.locator('#st-io button[data-do="4"]').waitFor();
+    const hold = deferred();
+    let sent = 0;
+    await page.route("**/api/firmware", async (r) => {
+        if (r.request().method() !== "POST") return r.continue();
+        sent++;
+        await hold.p;
+        await r.fulfill({ status: 200, json: { ok: true } });
+    });
+    await page.click('#fw-card [data-src="file"]');
+    await page.setInputFiles("#fw-file", { name: "gw.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(4096, 0xe9) });
+    await page.click("#fw-go");
+    await (await dialog("Install gw.bin?")).click();
+    await until(() => sent === 1, "the upload");
+    await page.waitForTimeout(2500);   // a poll in progress at the click ends
+    const n0 = nPolls();
+    await page.waitForTimeout(5000);   // two intervals of 2 s, and more
+    assert.equal(nPolls(), n0, "no poll during the upload");
+    hold.release();
+    await page.locator("#fw-msg").getByText("Image installed: restarting into the new version.").waitFor();
+    await waitPolls(n0 + 1);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 describe("web UI", { concurrency: JOBS }, () => {
     before(async () => {
         browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});
