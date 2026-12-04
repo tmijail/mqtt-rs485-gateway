@@ -1,13 +1,12 @@
 // Issue #311: the Firmware card (#215): the state of the slots, the download and the upload,
 // and the pre-flight check refusal (#192). #334: the answer of GET /api/firmware (fwW), the upload
 // (fwUp) and the refusal (fwRef) are signals. Components mounted once draw the parts with markup,
-// and an effect (fwSync) sets the static elements of the card; the dialogs (ask() of dialog.js)
-// still take an HTML text, with esc().
+// and an effect (fwSync) sets the static elements of the card. #387: the dialogs (ask() of
+// dialog.jsx) take their content as nodes.
 import { effect, signal } from "@preact/signals";
 import { $, api } from "./core.js";
 import { mount } from "./ui.jsx";
-import { esc } from "./fields.js";
-import { ask } from "./dialog.js";
+import { ask } from "./dialog.jsx";
 import { ccReveal } from "./cards.js";
 import { show } from "./form.js";
 import { poll, stat } from "./status.jsx";
@@ -112,7 +111,7 @@ function Refused() {
 }
 /* #193: the confirmation of a forced install (into recovery mode) */
 async function fwForce(title,action,what,ver,er,go){
- if(!await ask({title,action,danger:true,fact:`${esc(what)} · the pre-flight check refused it`,html:`<p>The gateway installs the image although the pre-flight check refused it. The image then must only reach recovery mode: no polling and no MQTT.</p>${/NVS/.test(er)?`<p class="warnline"><b>Caution:</b> Do not continue unless you accept the loss of the secrets. ${esc(ver)} cannot read the NVS of this firmware, and it can erase it.</p>`:""}`}))return;
+ if(!await ask({title,action,danger:true,fact:`${what} · the pre-flight check refused it`,body:<><p>The gateway installs the image although the pre-flight check refused it. The image then must only reach recovery mode: no polling and no MQTT.</p>{/NVS/.test(er)&&<p class="warnline"><b>Caution:</b>{` Do not continue unless you accept the loss of the secrets. ${ver} cannot read the NVS of this firmware, and it can erase it.`}</p>}</>}))return;
  fwref();go()}
 const fwmsg=(t,c)=>{const m=$("#fw-msg");m.textContent=t;m.className=c||"mut"};
 /* the SHA-256 field: its error below it (#191), in place of the hint */
@@ -169,15 +168,15 @@ $("#fw-mq-go").onclick=e=>{e.preventDefault();show("config");const c=$("#c-ota")
 $("#fw-go").onclick=async()=>{fwref();const sha=fwShaRead();
  if(sha===null){fwmsg("Not started: correct the SHA-256.","bad");$("#fw-sha").focus();return}
  const w=fwW.peek()||{},slot=w.other_slot||"the other slot",run=w.running||"this firmware",
-  trial=`<p class="mut">The new image runs on trial for ${FWTRIAL}&nbsp;s. If the trial fails, the gateway goes back to ${esc(run)}.</p>`;
+  trial=<p class="mut">{`The new image runs on trial for ${FWTRIAL}\u00a0s. If the trial fails, the gateway goes back to ${run}.`}</p>;
  if(fwSrc==="url"){const u=$("#fw-url").value.trim();
   if(!u){fwmsg("Not started: give the URL of the image.","bad");$("#fw-url").focus();return}
-  if(await ask({title:"Download and install the image?",action:"Download and install",fact:`${esc(u)} · ${sha?`SHA-256 ${fwShort(sha)}`:"SHA-256 check: off"}`,
-   html:`<p>The gateway downloads the image into ${esc(slot)} and verifies it. Then it restarts into the image. The MQTT hosts get the NDEATH.</p>${trial}`}))fwDownload(u,sha,false)}
+  if(await ask({title:"Download and install the image?",action:"Download and install",fact:`${u} · ${sha?`SHA-256 ${fwShort(sha)}`:"SHA-256 check: off"}`,
+   body:<><p>{`The gateway downloads the image into ${slot} and verifies it. Then it restarts into the image. The MQTT hosts get the NDEATH.`}</p>{trial}</>}))fwDownload(u,sha,false)}
  else if(fwSrc==="file"&&fwFile){const f=fwFile;
   if(await ask({title:`Install ${f.name}?`,action:"Upload and install",fact:`${f.size} B · SHA-256 check: ${sha?"on":"off"}`,
-   html:`<p>This page uploads the image into ${esc(slot)}. The gateway verifies it, then restarts into it. The MQTT hosts get the NDEATH.</p>${trial}`}))fwUpload(f,sha,false)}};
+   body:<><p>{`This page uploads the image into ${slot}. The gateway verifies it, then restarts into it. The MQTT hosts get the NDEATH.`}</p>{trial}</>}))fwUpload(f,sha,false)}};
 // issue #146: in recovery mode, the configuration from before the update replaces the stored one
-$("#fw-prev").onclick=async()=>{const c=(fwW.peek()||{}).cfg_prev||{};if(!await ask({title:"Restore the configuration from before the update?",action:"Restore and restart",danger:true,fact:`${esc(c.version||"")} · ${fwDate(c.saved)}`,html:"<p>The configuration from before the update replaces the stored configuration. Then the gateway restarts.</p>"}))return;const r=await api("POST","/api/config?restore_prev=1");fwmsg(r.status===200?"Configuration restored: restarting…":`Not restored (${r.status}): ${(r.json||{}).error||""}`,r.status===200?"ok":"bad")};
-$("#fw-other").onclick=async()=>{const w=fwW.peek()||{},v=w.other||"the other slot";fwref();if(await ask({title:`Restart into ${v}?`,action:`Restart into ${v}`,danger:true,fact:`${esc(v)} in ${esc(w.other_slot||"")} · ${esc(FWOS[w.other_state]||w.other_state||"")}`,html:`<p>The image of the other slot runs on trial. A reset during the trial goes back to ${esc(w.running||"this firmware")}. The MQTT hosts get the NDEATH.</p>`}))fwother(false)};
+$("#fw-prev").onclick=async()=>{const c=(fwW.peek()||{}).cfg_prev||{};if(!await ask({title:"Restore the configuration from before the update?",action:"Restore and restart",danger:true,fact:`${c.version||""} · ${fwDate(c.saved)}`,body:<p>The configuration from before the update replaces the stored configuration. Then the gateway restarts.</p>}))return;const r=await api("POST","/api/config?restore_prev=1");fwmsg(r.status===200?"Configuration restored: restarting…":`Not restored (${r.status}): ${(r.json||{}).error||""}`,r.status===200?"ok":"bad")};
+$("#fw-other").onclick=async()=>{const w=fwW.peek()||{},v=w.other||"the other slot";fwref();if(await ask({title:`Restart into ${v}?`,action:`Restart into ${v}`,danger:true,fact:`${v} in ${w.other_slot||""} · ${FWOS[w.other_state]||w.other_state||""}`,body:<p>{`The image of the other slot runs on trial. A reset during the trial goes back to ${w.running||"this firmware"}. The MQTT hosts get the NDEATH.`}</p>}))fwother(false)};
 }

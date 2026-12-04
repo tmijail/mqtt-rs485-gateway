@@ -1,10 +1,10 @@
 // Issue #311: the new web password (#194), the errors and warnings at their fields (#191
 // #290), Save and restart, Discard, the bar of the changes and the load of the configuration.
 import { $, api, cfg, msg, setCfg, setTab, tab } from "./core.js";
-import { ask } from "./dialog.js";
+import { ask } from "./dialog.jsx";
 import { ccBadge, ccReveal, ccSum, plur } from "./cards.js";
 import { revealField } from "./tags.js";
-import { webOff } from "./network.js";
+import { webOff } from "./network.jsx";
 import { renderForms, show, sync } from "./form.js";
 import { lioMarks } from "./localio.jsx";
 import { st0 } from "./status.jsx";
@@ -24,7 +24,7 @@ function same194(){if(tab!=="config")return true;const v=pw194(),e=$("#i-pw2");i
 /* true when the save can continue: the document @b keeps the web password, or the operator agrees */
 function keep194(b){const w=JSON.parse(b).web||{};if(!(base191&&base191.web&&base191.web.password)||w.password)return Promise.resolve(true);
  return ask({title:"Remove the web password?",action:"Remove the password",danger:true,fact:`web.password: ${"password" in w?"empty":"not in the document"}`,
-  html:"<p>After the restart, the gateway accepts only the user admin with the commissioning password. Only the serial console shows this password.</p><p>The Wi-Fi password of the access point also becomes the commissioning password. A push of BOOT then opens the claim window: a person at the panel can set a new web password and keep this configuration.</p>"})}
+  body:<><p>After the restart, the gateway accepts only the user admin with the commissioning password. Only the serial console shows this password.</p><p>The Wi-Fi password of the access point also becomes the commissioning password. A push of BOOT then opens the claim window: a person at the panel can set a new web password and keep this configuration.</p></>})}
 function body(){if(!sync())return null;return JSON.stringify(cfg,null,2)}
 /* #169, #289: the warnings of an accepted document (names that UMH Core and other UNS hosts change,
    a unit of two devices) */
@@ -115,7 +115,7 @@ export async function save290(){
   if(!j.ok){busy(false);err290(r,j);return}
   msg("");warn290(j);
   if(!await ask({title:n?`Save the ${plur(n,"change")} and restart?`:"Save the configuration and restart?",action:"Save and restart",fact:who(),
-   html:"<ul><li>The gateway saves the configuration.</li><li>The gateway restarts and stops the poll and MQTT for some seconds.</li><li>This page loads again after 15 s.</li></ul>"})){clear191();msg("Not saved.");warn290(j);return}
+   body:<ul><li>The gateway saves the configuration.</li><li>The gateway restarts and stops the poll and MQTT for some seconds.</li><li>This page loads again after 15 s.</li></ul>})){clear191();msg("Not saved.");warn290(j);return}
   if(!await keep194(b)||!await webOff(b)){clear191();msg("Not saved.");warn290(j);return}
   msg("Saving…");
   const r2=await api("PUT","/api/config",b),j2=r2.json||{};
@@ -128,7 +128,7 @@ export async function save290(){
 export async function discard290(){const n=doc191()===undefined?-1:ndiff191(base191,doc191());if(!n)return;
  if(!await ask({title:n>0?`Discard the ${plur(n,"change")}?`:"Discard the changes?",action:"Discard the changes",danger:true,
   fact:n>0?`${plur(n,"change")}, not saved`:"JSON not valid, not saved",
-  html:"<ul><li>The forms and the editor get the saved configuration again.</li><li>The changes that are not saved go away.</li></ul>"}))return;
+  body:<ul><li>The forms and the editor get the saved configuration again.</li><li>The changes that are not saved go away.</li></ul>}))return;
  const r=await api("GET","/api/config");
  if(r.status!==200){msg(`Cannot read the saved configuration (${r.status}): ${(r.json||{}).error||""}. The changes stay.`,"bad");return}
  const t=tab;setCfg(r.json);base191=JSON.parse(JSON.stringify(cfg));pin290=false;clear191();msg("");$("#msg").title="";setTab("");show(t);upd191()}

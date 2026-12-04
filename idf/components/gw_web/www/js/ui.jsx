@@ -18,9 +18,9 @@ export function mount(el, vnode) {
     render(<Fragment key={++mounts}>{vnode}</Fragment>, el);
 }
 
-/* #191: the notes of a key after its control, the last one first (as note191 of save.js) */
+/* #191: the notes of a key after its control, the last one first (as note191 of save.jsx) */
 export const Notes = ({ ns }) => ns.map((n) => <span key={n.id} class={n.cls === "err" ? "ferr" : "fwarn"} id={n.id}>{n.text}</span>);
-/* the attributes of an element with notes (as note191 of save.js) */
+/* the attributes of an element with notes (as note191 of save.jsx) */
 export function noteAttrs(ns, cls) {
     if (!ns.length) return { class: cls };
     const c = [...new Set(ns.map((n) => n.cls))];

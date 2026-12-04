@@ -74,9 +74,9 @@ class CheckPage(unittest.TestCase):
         (self.repo / WWW / "js" / "new.js").write_text("export const x=1;\n")
         f = self.repo / WWW / "js" / "main.js"
         f.write_text('import { x } from "./new.js";\n' + f.read_text())
-        (self.repo / WWW / "js" / "dialog.js").unlink()
+        (self.repo / WWW / "js" / "help.js").unlink()
         self.refused("js/main.js: changed after the build of the page")
-        self.refused("js/dialog.js: in the list, not in the checkout")
+        self.refused("js/help.js: in the list, not in the checkout")
 
     def test_a_changed_lock_file_is_refused(self):
         f = self.repo / "idf/tools/web/package-lock.json"

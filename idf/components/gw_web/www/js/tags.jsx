@@ -4,7 +4,7 @@
 // (#202, #221), the placeholders of Write min and Write max tell if the tag is writable (#196),
 // and Bit width gives the bits. The table scrolls in its box on a narrow screen: the Tag column
 // stays at the left, the details row stays in view, a shade shows more columns.
-// + tag, x and the removal of a device or a type go to tagOps() of actions.js (data-add-tag,
+// + tag, x and the removal of a device or a type go to tagOps() of actions.jsx (data-add-tag,
 // data-del-tag): the change, renderForms().
 import { batch, useComputed } from "@preact/signals";
 import { useLayoutEffect, useRef } from "preact/hooks";
@@ -116,5 +116,5 @@ export function tblUpd(tw) {
     });
 }
 
-/** A removal of a tag, a device or a type closes the details rows (tagOps() of actions.js). */
+/** A removal of a tag, a device or a type closes the details rows (tagOps() of actions.jsx). */
 export function closeDets() { batch(() => detOpen.forEach((s) => { s.value = false; })); }

@@ -8,7 +8,7 @@
 // The links to the other modules:
 //   - renderForms() (form.js) calls drawn(): a new reference for the rules below, the signals of
 //     the keys from cfg, and no notes; mount() (ui.jsx) then draws the components again;
-//   - note191() and clear191() (save.js) call addNote() and clearNotes() for an element of a
+//   - note191() and clear191() (save.jsx) call addNote() and clearNotes() for an element of a
 //     component (owned()), and mark a static element of index.html in the DOM;
 //   - help.js publishes the open explainer in xpl.
 // Preact draws at once (init below): a module that reads the DOM after a change finds the result.

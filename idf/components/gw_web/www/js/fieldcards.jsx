@@ -157,7 +157,7 @@ function WebWarn({ p, children }) {
     return (v == null || v) ? null : <span class="lwarn" id={`lw-${p}`}>{children}</span>;
 }
 /* #194: the second field of a new web password, while the password field has a new value. It
-   is empty again when it shows again. save.js examines the two values before a save (same194);
+   is empty again when it shows again. save.jsx examines the two values before a save (same194);
    its note goes to the notes of the key "i-pw2" (note191: a control without data-p) */
 function Pw2() {
     const on = newPw(keyOf("web.password").value) !== null, ns = notesOf("i-pw2").value;
@@ -182,7 +182,7 @@ const Web = () => <>
     <Pw2 />
 </>;
 
-/* #216: Modbus TCP; the allowed clients between the two parts are a list (network.js) */
+/* #216: Modbus TCP; the allowed clients between the two parts are a list (network.jsx) */
 const MbTcp = () => <>
     <Field path="modbus_tcp.enabled" label="Enabled" kind="bool" def={false} help="mben" hint="No authentication. Limit the clients below." />
     <Field path="modbus_tcp.port" label="Port" kind="int" ph="502" />

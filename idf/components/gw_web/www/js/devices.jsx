@@ -4,7 +4,7 @@
 // or its own TagTable of tags.jsx. A device with Enabled off gets the notice and a dashed border
 // (#214).
 // + device, + tag, x, Remove device, the field Device type, Make a type from these tags and Go to
-// the type go to the handlers of actions.js (#add-dev, data-add-tag, data-del-tag, data-del-dev,
+// the type go to the handlers of actions.jsx (#add-dev, data-add-tag, data-del-tag, data-del-dev,
 // the change of the field Device type, data-mk-type, data-goto-dt): the change,
 // renderForms(). The header of a device row and its summary follow the signals (RowHead of ui.jsx).
 import { batch } from "@preact/signals";
@@ -17,7 +17,7 @@ import { dtNamesDrawn, parText, PTYPES } from "./types.js";
 
 /* the rows read the document of the draw of the form (refOf of store.js): a list of devices and the
    type of a device change only with renderForms() (the field Device type writes nothing: the
-   handler of actions.js draws the form again) */
+   handler of actions.jsx draws the form again) */
 const listOf = (p) => { const a = refOf(p); return Array.isArray(a) ? a : []; };
 /* the device @p i of the draw (an item that is not an object gives {}) */
 const devOf = (i) => { const d = refOf(`devices.${i}`); return d && typeof d === "object" ? d : {}; };
@@ -67,7 +67,7 @@ function DevHead({ i, ty, j }) {
     return <RowHead attr="data-dcc" i={i} body={`dbody-${i}`} title={name || `Device ${i + 1}`} open={openOf(i).value} sum={sum} />;
 }
 
-/* #213: the field Device type. It writes nothing: the handler of actions.js asks first when the
+/* #213: the field Device type. It writes nothing: the handler of actions.jsx asks first when the
    device has own tags, then writes the key and draws the form again. A value that the parser
    refuses shows as "(invalid value)" (q8 of #310) */
 /* the notes of the key (#191): the select is in the mount of the card, so note191() gives them to the store */

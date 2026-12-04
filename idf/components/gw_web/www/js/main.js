@@ -11,13 +11,13 @@ import { init as initCards } from "./cards.js";
 import { init as initTags } from "./tags.js";
 import { init as initLists } from "./lists.jsx";
 import { show } from "./form.js";
-import { init as initSave, load } from "./save.js";
+import { init as initSave, load } from "./save.jsx";
 import { init as initStatus, poll } from "./status.jsx";
 import { init as initFirmware } from "./firmware.jsx";
 import { init as initMaintenance } from "./maintenance.jsx";
 import { init as initMbRead } from "./mbread.jsx";
 import { init as initLog } from "./log.jsx";
-import { init as initActions } from "./actions.js";
+import { init as initActions } from "./actions.jsx";
 import { init as initIp4 } from "./ip4.js";
 import { init as initFiles } from "./files.jsx";
 
