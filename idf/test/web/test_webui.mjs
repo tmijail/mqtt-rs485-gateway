@@ -4123,14 +4123,21 @@ test("an error in a details field opens the details row and shows at the field (
     assert.equal(await page.getAttribute(more("device_types.0", 2), "aria-expanded"), "true");
 });
 
-test("an error of the tag list shows after the table; a tag that is not an object shows at its name (#191, #332)", async () => {
+// decision A1 and q6 of #310: the form does not change a tag that is not an object, and its error
+// shows at the list with its path. This test fails on main: readForms() writes the empty controls
+// of the row into the item, so the item becomes an object and the error moves to its Name field.
+test("a tag that is not an object stays, and its error and an error of the list show after the table (A1, #191, #332)", async () => {
     await open();
     await validateWith((j) => { j.devices[0].tags[1] = "x"; });
-    await page.locator(`${tg("devices.0", 1, "name")} + .ferr`).waitFor();
+    const e = page.locator('[data-perr="devices.0.tags"] + .ferr');
+    await e.waitFor();
+    assert.match(await e.textContent(), /^devices\[0\]\.tags\[1\]: expected a JSON object/);
+    await tab("json");
+    assert.equal((await rawJson()).devices[0].tags[1], "x", "the form keeps the item");
     await validateWith((j) => {
         j.devices[0].tags = [...Array(65)].map((_, k) => ({ name: `T${k}`, area: "holding", address: k, type: "uint16" }));
     });
-    await page.locator('[data-perr="devices.0.tags"] + .ferr').waitFor();
+    await e.waitFor();
     assert.match(await page.textContent("#msg"), /^1 error: /);
 });
 
