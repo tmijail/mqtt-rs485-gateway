@@ -15,7 +15,7 @@ export { get, set } from "./store.js";
    an absent key shows that option. A save does not add the key when the default stays selected
    (readForms), as for a checkbox: a checkbox of an absent key shows the default of the parser
    (opts = true or false) and a save does not add the key. */
-/* q8 of #310: the option of a value that the parser refuses. data-inv tells readForms and readLio to
+/* q8 of #310: the option of a value that the parser refuses. data-inv tells readForms to
    keep the stored value until a selection (inv191) */
 export const invOpt=v=>`<option value="${esc(v)}" data-inv selected>(invalid value)</option>`;
 export const inv191=el=>!!el.selectedOptions[0]?.hasAttribute("data-inv");

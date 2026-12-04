@@ -479,6 +479,18 @@ async function check() {
     return false;
 }
 
+/** The scroll width of the page after the layout of the next frame. */
+async function pageWidth() {
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    return page.evaluate(() => document.documentElement.scrollWidth);
+}
+/** Discard, and OK in its confirmation: the title gives the number of changes of the bar. */
+async function discard() {
+    const n = (await page.textContent("#b-chg")).match(/^\d+ changes?/)[0];
+    await page.click("#b-disc");
+    await (await dialog(`Discard the ${n}?`)).click();
+}
+
 /** #290: with no change, the bar of the changes is not shown. */
 async function noChanges() {
     await page.waitForTimeout(300);   // the bar updates 150 ms after an input
@@ -861,8 +873,7 @@ test("at a phone width of 390 px no tab scrolls the page to the side", async () 
             await page.click("#cc-open");
             await waitRequest("GET", "/api/web/certificate");   // the last part of the form
         }
-        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-        const w = await page.evaluate(() => document.documentElement.scrollWidth);
+        const w = await pageWidth();
         if (w > 390) {
             const who = await page.evaluate(() => [...document.querySelectorAll("body *")]
                 .filter((e) => e.getBoundingClientRect().right > 391 && e.offsetParent)
@@ -3492,6 +3503,482 @@ test("the focus after a field load and after a load in the card (#330)", async (
     const f2 = await page.evaluate(() => document.activeElement.id || document.activeElement.tagName);
     // record of the focus: [after a field load, after a load in the card]
     assert.deepEqual([f1, f2], ["mqtt.tls.ca_file", "pf-load"]);
+});
+
+/* Issue #331: the card Local I/O moves to Preact components. These tests examine the behaviour on
+ * main (d4ed81f): the move must keep it. */
+const LIO_SELS = ["#f-lio", "#lio-fastn", "#lio-di", "#lio-do", "#f-bz"];
+const LIO_DOM = join(ROOT, "idf/test/web/fixtures/lio-card.json");
+/** The control @p k (data-lio) of the channel @p i (from 0) of the table @p t ("di" or "do"). */
+const lio = (t, i, k) => `#lio-${t} tr[data-i="${i}"] [data-lio="${k}"]`;
+const LIO_SUM = '.card.cc[data-cc="lio"] > h2.ch > .tsum';
+const LIO_DOCS = {
+    full: () => undefined,
+    none: () => fullWith((d) => { delete d.local_io; }),
+    odd: () => fullWith((d) => {
+        d.local_io.di[1] = { invert: "yes", debounce_ms: "20" };
+        d.local_io.do_failsafe = ["off", 5, "hold"];
+        d.local_io.do_pulse_ms = [0, "7", 500];
+        d.local_io.rules = [{ di: "1", do: 1 }, { di: 3, do: 1 }, { di: 4, do: 2, mode: "bad" }, { di: 5, do: 9 }];
+        d.local_io.fast_counters = [{ di: 1 }, { di: 2, glitch_ns: 500 }, { di: 3 }, { di: 4 }, { di: 5 }, { di: 3, glitch_ns: 7 }];
+        d.local_io.run_hours = ["DI/1", "DO/8", "DI/9", 4, "DI/1"];
+        d.local_io.buzzer = { alarms: ["mqtt_down", "x", 3] };
+    }),
+};
+for (const [name, doc] of Object.entries(LIO_DOCS)) {
+    test(`the card Local I/O keeps the DOM of main (${name}, #331)`, async () => {
+        await open({ config: doc() });
+        await tab("config");
+        const got = await fieldDom(LIO_SELS, true);
+        await noChanges();
+        await sameDom(LIO_DOM, name, got, LIO_SELS);
+    });
+}
+
+test("each control of Local I/O writes its key of the document (#331)", async () => {
+    await open();
+    await tab("config");
+    await page.check(lio("di", 1, "inv"));
+    await page.fill(lio("di", 1, "deb"), "50");
+    await page.selectOption(lio("di", 3, "cnt"), "fast");
+    await page.fill(lio("di", 3, "gl"), "2000");
+    await page.check(lio("di", 4, "rh"));
+    await page.selectOption(lio("do", 0, "rule"), "0");
+    await page.uncheck(lio("do", 1, "rh"));
+    await page.selectOption(lio("do", 2, "rule"), "5");
+    await page.selectOption(lio("do", 2, "mode"), "toggle");
+    await page.selectOption(lio("do", 3, "safe"), "hold");
+    await page.fill(lio("do", 4, "pulse"), "100");
+    await page.uncheck('[data-lio-al="config_error"]');
+    await page.check('[data-lio-al="device_offline"]');
+    await page.fill('[data-p="local_io.failsafe_s"]', "90");
+    await waitText("#lio-fastn", /^Fast counters: 2 of 4 \(PCNT units\)$/, "attached");
+    // the cells that depend on another cell
+    assert.equal(await page.isVisible(lio("di", 3, "gl")), true, "the glitch filter of a fast counter");
+    assert.equal(await page.isVisible(lio("do", 0, "mode")), false, "no mode without a rule");
+    assert.equal(await page.isVisible(lio("do", 2, "mode")), true, "the mode of a rule");
+    await tab("json");
+    const want = structuredClone(exported().local_io);
+    want.di[1] = { invert: true, debounce_ms: 50 };
+    want.failsafe_s = 90;
+    want.do_failsafe = ["off", "on", "off", "hold"];
+    want.do_pulse_ms = [0, 0, 500, 0, 100];
+    want.fast_counters = [{ di: 3, glitch_ns: 1000 }, { di: 4, glitch_ns: 2000 }];
+    want.run_hours = ["DI/1", "DI/5"];
+    want.rules = [{ di: 5, do: 3, mode: "toggle" }];
+    want.buzzer.alarms = ["mqtt_down", "device_offline"];
+    assert.deepEqual((await rawJson()).local_io, want);
+    // the summary of the card
+    await tab("config");
+    await page.click('.card.cc[data-cc="lio"] > h2.ch > button.coll');
+    await waitText(LIO_SUM, /^8 DI · 8 DO · 1 rule · 2 fast counters$/, "attached");
+});
+
+test("a change of Local I/O and its undo give no change (#331)", async () => {
+    await open();
+    await tab("config");
+    await page.check(lio("di", 1, "inv"));
+    await page.uncheck(lio("di", 1, "inv"));
+    await page.selectOption(lio("di", 3, "cnt"), "fast");
+    await page.selectOption(lio("di", 3, "cnt"), "deb");
+    await page.selectOption(lio("do", 0, "rule"), "5");
+    await page.selectOption(lio("do", 0, "rule"), "2");
+    await page.selectOption(lio("do", 0, "mode"), "follow");
+    await page.selectOption(lio("do", 0, "mode"), "invert");
+    await page.check(lio("do", 4, "rh"));
+    await page.uncheck(lio("do", 4, "rh"));
+    await page.check('[data-lio-al="device_offline"]');
+    await page.uncheck('[data-lio-al="device_offline"]');
+    await page.fill(lio("do", 2, "pulse"), "1");
+    await page.fill(lio("do", 2, "pulse"), "500");
+    await noChanges();
+    await tab("json");
+    assert.deepEqual(await rawJson(), exported());
+});
+
+test("a second rule of a DO, a second fast counter of a DI and an unknown alarm stay (#331)", async () => {
+    await open();
+    await editJson((j) => {
+        j.local_io.rules = [{ di: 2, do: 1, mode: "invert" }, { di: 3, do: 1 }];
+        j.local_io.fast_counters = [{ di: 3, glitch_ns: 1000 }, { di: 3, glitch_ns: 500 }];
+        j.local_io.buzzer.alarms = ["x", "mqtt_down"];
+    });
+    await page.selectOption(lio("do", 0, "mode"), "toggle");
+    await page.fill(lio("di", 2, "gl"), "800");
+    await page.uncheck('[data-lio-al="mqtt_down"]');
+    await tab("json");
+    let l = (await rawJson()).local_io;
+    assert.deepEqual(l.rules, [{ di: 2, do: 1, mode: "toggle" }, { di: 3, do: 1 }]);
+    assert.deepEqual(l.fast_counters, [{ di: 3, glitch_ns: 800 }, { di: 3, glitch_ns: 500 }]);
+    assert.deepEqual(l.buzzer.alarms, ["x"]);
+    // without its rule, the DO keeps the second one
+    await tab("config");
+    await page.selectOption(lio("do", 0, "rule"), "0");
+    await page.selectOption(lio("di", 2, "cnt"), "deb");
+    await tab("json");
+    l = (await rawJson()).local_io;
+    assert.deepEqual(l.rules, [{ di: 3, do: 1 }]);
+    assert.deepEqual(l.fast_counters, [{ di: 3, glitch_ns: 500 }]);
+});
+
+test("a rule and a fast counter that the form adds get the error path of their item (#191, #331)", async () => {
+    await open();
+    await tab("config");
+    await page.selectOption(lio("do", 2, "rule"), "5");
+    await page.selectOption(lio("di", 5, "cnt"), "fast");
+    await page.check(lio("do", 6, "rh"));
+    await check();
+    assert.equal(await page.getAttribute(lio("do", 2, "rule"), "data-perr"), "local_io.rules.1");
+    assert.equal(await page.getAttribute(lio("do", 2, "mode"), "data-perr"), "local_io.rules.1.mode");
+    assert.equal(await page.getAttribute(lio("di", 5, "cnt"), "data-perr"), "local_io.fast_counters.1");
+    assert.equal(await page.getAttribute(lio("di", 5, "gl"), "data-perr"), "local_io.fast_counters.1.glitch_ns");
+    assert.equal(await page.getAttribute(lio("do", 6, "rh"), "data-perr"), "local_io.run_hours.2");
+    assert.equal(await page.getAttribute(lio("do", 0, "rule"), "data-perr"), "local_io.rules.0");
+});
+
+for (const [what, change, sel] of [
+    ["a debounce out of range", (j) => { j.local_io.di[0].debounce_ms = 99999; }, lio("di", 0, "deb")],
+    ["a pulse out of range", (j) => { j.local_io.do_pulse_ms[2] = 99999999; }, lio("do", 2, "pulse")],
+    ["a mode of a rule that the parser refuses", (j) => { j.local_io.rules[0].mode = "bad"; }, lio("do", 0, "mode")],
+    ["a glitch filter out of range", (j) => { j.local_io.fast_counters[0].glitch_ns = 99999999; }, lio("di", 2, "gl")],
+    ["a fifth fast counter", (j) => { j.local_io.fast_counters = [1, 2, 3, 4, 5].map((di) => ({ di })); }, lio("di", 4, "cnt")],
+    ["a safe state that the parser refuses", (j) => { j.local_io.do_failsafe[1] = "x"; }, lio("do", 1, "safe")],
+]) {
+    test(`${what} shows at its control in Local I/O (#191, #331)`, async () => {
+        await open();
+        await validateWith(change);
+        await page.locator(`${sel} ~ .ferr`).waitFor();
+        assert.equal(await page.getAttribute(sel, "aria-invalid"), "true");
+        assert.match(await page.textContent("#msg"), /^1 error: Local I\/O · /);
+    });
+}
+
+test("a typed text that is not a number in Local I/O shows an error at its field (#191, #331)", async () => {
+    await open();
+    await tab("config");
+    await page.fill(lio("di", 0, "deb"), "abc");
+    await check();
+    await page.locator(`${lio("di", 0, "deb")} ~ .ferr`).waitFor();
+    assert.equal(await page.inputValue(lio("di", 0, "deb")), "abc", "the field keeps the typed text");
+});
+
+const LIO_BADGE = '.card.cc[data-cc="lio"] > h2.ch > .ebadge';
+/** The changes of the full configuration that the next tests make in the form, and their result. */
+async function lioChanges() {
+    await page.check(lio("di", 1, "inv"));
+    await page.fill(lio("do", 2, "pulse"), "250");
+    await page.check('[data-lio-al="device_offline"]');
+    await page.check(lio("do", 3, "rh"));
+}
+function lioChanged() {
+    const l = structuredClone(exported().local_io);
+    l.di[1].invert = true;
+    l.do_pulse_ms[2] = 250;
+    l.buzzer.alarms.push("device_offline");
+    l.run_hours.push("DO/4");
+    return l;
+}
+
+test("the bar counts the changes of Local I/O (#290, #331)", async () => {
+    await open();
+    await tab("config");
+    await lioChanges();
+    await waitText("#b-chg", /^4 changes, not saved$/);
+    await page.fill('[data-p="local_io.failsafe_s"]', "61");
+    await waitText("#b-chg", /^5 changes, not saved$/);
+    await page.uncheck(lio("di", 1, "inv"));
+    await waitText("#b-chg", /^4 changes, not saved$/);
+});
+
+test("Save and restart sends the changes of Local I/O (#331)", async () => {
+    await open();
+    await tab("config");
+    await lioChanges();
+    await save();
+    await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
+    const want = exported();
+    want.local_io = lioChanged();
+    assert.deepEqual(saved(), want);
+    assert.equal(mock.state.restarts, 1);
+});
+
+test("Discard draws the card Local I/O again from the saved document (#331)", async () => {
+    await open();
+    await tab("config");
+    const before = await fieldDom(LIO_SELS, true);
+    await lioChanges();
+    await page.fill(lio("di", 0, "deb"), "abc");
+    await page.selectOption(lio("di", 4, "cnt"), "fast");
+    await page.selectOption(lio("do", 5, "rule"), "4");
+    await waitText("#lio-fastn", /^Fast counters: 2 of 4 \(PCNT units\)$/, "attached");
+    await waitText("#b-chg", /^\d+ changes, not saved$/);
+    await discard();
+    await noChanges();
+    // each control, the hidden cells and the number of fast counters of the saved document
+    assert.deepEqual(await fieldDom(LIO_SELS, true), before);
+    // a change after Discard starts from the saved document
+    await page.check(lio("do", 6, "rh"));
+    await tab("json");
+    const want = exported();
+    want.local_io.run_hours.push("DO/7");
+    assert.deepEqual(await rawJson(), want);
+});
+
+test("a typed text in Local I/O stays when another control changes; the next draw shows the document (#331)", async () => {
+    const TYPED = [lio("di", 0, "deb"), lio("do", 4, "pulse"), lio("di", 2, "gl"), '[data-p="local_io.failsafe_s"]'];
+    await open();
+    await tab("config");
+    await page.fill(lio("di", 0, "deb"), "05");
+    await page.uncheck(lio("di", 0, "inv"));
+    await page.fill(lio("do", 4, "pulse"), "0100");
+    await page.selectOption(lio("do", 4, "rule"), "3");
+    await page.fill(lio("di", 2, "gl"), "0900");
+    await page.check(lio("di", 2, "rh"));
+    await page.fill('[data-p="local_io.failsafe_s"]', "061");
+    await page.check('[data-lio-al="device_offline"]');
+    await page.check(lio("di", 1, "inv"));
+    assert.deepEqual(await shownAll(TYPED),
+        ["05", "0100", "0900", "061"], "the typed texts stay");
+    await tab("json");
+    const l = (await rawJson()).local_io;
+    assert.deepEqual(l.di.slice(0, 2), [{ invert: false, debounce_ms: 5 }, { invert: true, debounce_ms: 20 }]);
+    assert.deepEqual(l.do_pulse_ms, [0, 0, 500, 0, 100]);
+    assert.deepEqual(l.rules, [{ di: 2, do: 1, mode: "invert" }, { di: 3, do: 5, mode: "follow" }]);
+    assert.deepEqual(l.fast_counters, [{ di: 3, glitch_ns: 900 }]);
+    assert.equal(l.failsafe_s, 61);
+    await tab("config");
+    assert.deepEqual(await shownAll(TYPED),
+        ["5", "100", "900", "61"], "the values of the document after the JSON tab");
+});
+
+test("the fields of Local I/O and the table writes keep each other's values (#331)", async () => {
+    await open();
+    await tab("config");
+    await page.fill('[data-p="local_io.failsafe_s"]', "90");
+    await page.fill('[data-p="local_io.counter_save_s"]', "");
+    await page.fill('[data-p="local_io.buzzer.alarm_after_s"]', "45");
+    await page.check(lio("di", 4, "inv"));
+    await page.selectOption(lio("do", 2, "rule"), "6");
+    await page.uncheck('[data-lio-al="config_error"]');
+    await page.uncheck('[data-lio-al="mqtt_down"]');
+    await tab("json");
+    const want = structuredClone(exported().local_io);
+    want.failsafe_s = 90;
+    delete want.counter_save_s;
+    want.buzzer = { alarm_after_s: 45 };
+    want.di[4] = { invert: true };
+    want.di[2] = want.di[3] = {};
+    want.rules.push({ di: 6, do: 3, mode: "follow" });
+    assert.deepEqual((await rawJson()).local_io, want);
+    // without its last key, the buzzer object of the saved document stays
+    await tab("config");
+    await page.fill('[data-p="local_io.buzzer.alarm_after_s"]', "");
+    await tab("json");
+    assert.deepEqual((await rawJson()).local_io.buzzer, {});
+});
+
+test("a document without local_io: the form adds values and removes them, and no local_io stays (#331)", async () => {
+    await open({ config: LIO_DOCS.none() });
+    await tab("config");
+    const add = async () => {
+        await page.check(lio("di", 0, "inv"));
+        await page.selectOption(lio("do", 0, "rule"), "2");
+        await page.check('[data-lio-al="mqtt_down"]');
+        await page.check(lio("do", 1, "rh"));
+        await page.fill(lio("do", 2, "pulse"), "7");
+    };
+    const removeTable = async () => {
+        await page.uncheck(lio("di", 0, "inv"));
+        await page.selectOption(lio("do", 0, "rule"), "0");
+        await page.uncheck('[data-lio-al="mqtt_down"]');
+        await page.uncheck(lio("do", 1, "rh"));
+        await page.fill(lio("do", 2, "pulse"), "0");
+    };
+    const fields = async (v) => {
+        await page.fill('[data-p="local_io.failsafe_s"]', v);
+        await page.fill('[data-p="local_io.buzzer.alarm_after_s"]', v);
+    };
+    // no draw of the form between the changes: the reference document stays without local_io.
+    // The table goes first, then the fields
+    await add();
+    await fields("5");
+    await waitText("#b-chg", /^1 change, not saved$/);
+    await removeTable();
+    await waitText("#b-chg", /^1 change, not saved$/);
+    await fields("");
+    await noChanges();
+    await tab("json");
+    assert.equal("local_io" in await rawJson(), false, "first the table: no empty local_io");
+    // the fields go first, then the table
+    await tab("config");
+    await fields("5");
+    await add();
+    await fields("");
+    await waitText("#b-chg", /^1 change, not saved$/);
+    await removeTable();
+    await noChanges();
+    await tab("json");
+    assert.equal("local_io" in await rawJson(), false, "first the fields: no empty local_io");
+    // the values that the form adds
+    await tab("config");
+    await add();
+    await fields("5");
+    await tab("json");
+    assert.deepEqual((await rawJson()).local_io, {
+        di: [{ invert: true }], rules: [{ di: 2, do: 1, mode: "follow" }], run_hours: ["DO/2"], do_pulse_ms: [0, 0, 7],
+        failsafe_s: 5, buzzer: { alarms: ["mqtt_down"], alarm_after_s: 5 },
+    });
+});
+
+test("an empty pulse on a key that the document has becomes 0 (#331)", async () => {
+    await open();
+    await tab("config");
+    await page.fill(lio("do", 2, "pulse"), "");
+    await waitText("#b-chg", /^1 change, not saved$/);
+    await tab("json");
+    assert.deepEqual((await rawJson()).local_io.do_pulse_ms, [0, 0, 0]);
+    await tab("config");
+    assert.equal(await page.inputValue(lio("do", 2, "pulse")), "0");
+});
+
+// decision A1 of #310: a stored value of a wrong type stays when another control of its channel changes
+test("a value that the parser refuses stays when another control of its channel changes (#331)", async () => {
+    await open({ config: LIO_DOCS.odd() });
+    await tab("config");
+    await tab("json");
+    const l0 = (await rawJson()).local_io;
+    await tab("config");
+    await page.check(lio("di", 1, "rh"));
+    await page.selectOption(lio("do", 1, "rule"), "6");
+    await page.selectOption(lio("do", 0, "mode"), "toggle");
+    await page.selectOption(lio("do", 2, "safe"), "on");
+    await tab("json");
+    let l = (await rawJson()).local_io;
+    const want = structuredClone(l0);
+    want.run_hours.push("DI/2");
+    want.rules[0] = { di: "1", do: 1, mode: "toggle" };
+    want.rules[2] = { di: 6, do: 2, mode: "bad" };
+    want.do_failsafe[2] = "on";
+    assert.deepEqual(l, want);
+    assert.deepEqual(l.di[1], { invert: "yes", debounce_ms: "20" }, "invert \"yes\" and debounce \"20\" stay");
+    // a change of the control itself writes it, and the other value of the channel stays
+    await tab("config");
+    await page.fill(lio("di", 1, "deb"), "35");
+    await page.fill(lio("do", 1, "pulse"), "8");
+    await tab("json");
+    l = (await rawJson()).local_io;
+    assert.deepEqual(l.di[1], { invert: "yes", debounce_ms: 35 });
+    assert.deepEqual([l.do_failsafe[1], l.do_pulse_ms[1]], [5, 8]);
+    await tab("config");
+    await page.uncheck(lio("di", 1, "inv"));
+    await tab("json");
+    assert.deepEqual((await rawJson()).local_io.di[1], { invert: false, debounce_ms: 35 });
+});
+
+test("the option (invalid value) of Local I/O stays until the next draw, and a selection of it gives the value back (#167, #331)", async () => {
+    await open();
+    await editJson((j) => { j.local_io.do_failsafe[1] = 5; });
+    const S = lio("do", 1, "safe");
+    const shown = async () => (await opts(S)).map(([, t, on]) => [t, on]);
+    await page.selectOption(S, "off");
+    assert.deepEqual(await shown(), [["(invalid value)", false], ["off", true], ["on", false], ["hold", false]]);
+    await page.selectOption(S, { label: "(invalid value)" });
+    await tab("json");
+    assert.equal((await rawJson()).local_io.do_failsafe[1], 5, "the stored value again");
+    await tab("config");
+    assert.deepEqual(await shown(), [["(invalid value)", true], ["off", false], ["on", false], ["hold", false]]);
+    await page.selectOption(S, "on");
+    await tab("json");
+    assert.equal((await rawJson()).local_io.do_failsafe[1], "on");
+    await tab("config");
+    assert.deepEqual(await shown(), [["off", false], ["on", true], ["hold", false]], "no (invalid value) after the draw");
+});
+
+test("the summary of the closed card Local I/O follows the JSON tab and Discard (#222, #331)", async () => {
+    await open();
+    await tab("config");
+    await page.click('.card.cc[data-cc="lio"] > h2.ch > button.coll');
+    await waitText(LIO_SUM, /^8 DI · 8 DO · 1 rule · 1 fast counter$/, "attached");
+    // a rule with an invalid DI counts; a rule with DI 0 is no rule
+    await editJson((j) => {
+        j.local_io.rules = [{ di: "1", do: 1 }, { di: 0, do: 2 }, { di: 3, do: 3 }, { di: 4, do: 4 }];
+        j.local_io.fast_counters = [{ di: 1 }, { di: 2 }, { di: 5 }];
+    });
+    await waitText(LIO_SUM, /^8 DI · 8 DO · 3 rules · 3 fast counters$/, "attached");
+    await discard();
+    await noChanges();
+    await waitText(LIO_SUM, /^8 DI · 8 DO · 1 rule · 1 fast counter$/, "attached");
+});
+
+test("an error in Local I/O goes after a fix and a new dry run, and after a draw of the form (#191, #331)", async () => {
+    await open();
+    await validateWith((j) => { j.local_io.di[0].debounce_ms = 99999; });
+    const D = lio("di", 0, "deb");
+    await page.locator(`${D} ~ .ferr`).waitFor();
+    assert.equal(await page.textContent(LIO_BADGE), "1 error");
+    await page.fill(D, "30");
+    assert.equal(await check(), true, "the fixed document is valid");
+    assert.equal(await page.locator("#lio-card .ferr").count(), 0);
+    assert.equal(await page.getAttribute(D, "aria-invalid"), null);
+    assert.equal(await page.textContent(LIO_BADGE), "");
+    // the next draw of the form removes a note
+    await validateWith((j) => { j.local_io.do_failsafe[1] = "x"; });
+    await page.locator(`${lio("do", 1, "safe")} ~ .ferr`).waitFor();
+    await tab("json");
+    await tab("config");
+    assert.equal(await page.locator("#lio-card .ferr").count(), 0);
+    assert.equal(await page.getAttribute(lio("do", 1, "safe"), "aria-invalid"), null);
+});
+
+test("the error paths of Local I/O follow the items that the form removes, and a fifth fast counter of the form (#191, #331)", async () => {
+    await open();
+    await tab("config");
+    await page.selectOption(lio("do", 0, "rule"), "0");
+    await page.selectOption(lio("do", 2, "rule"), "5");
+    await page.uncheck(lio("di", 0, "rh"));
+    for (const i of [0, 1, 3, 4]) await page.selectOption(lio("di", i, "cnt"), "fast");
+    await waitText("#lio-fastn", /^Fast counters: 5 of 4 \(PCNT units\)$/, "attached");
+    assert.equal(await check(), false, "five fast counters are an error");
+    await page.locator(`${lio("di", 4, "cnt")} ~ .ferr`).waitFor();
+    assert.match(await page.textContent("#msg"), /^1 error: Local I\/O · DI 5 · Counter/);
+    const sels = [lio("do", 0, "rule"), lio("do", 2, "rule"), lio("di", 0, "rh"), lio("do", 1, "rh"), lio("di", 2, "cnt"), lio("di", 4, "cnt")];
+    assert.deepEqual(await page.evaluate((ss) => ss.map((q) => document.querySelector(q).getAttribute("data-perr")), sels),
+        [null, "local_io.rules.0", null, "local_io.run_hours.0", "local_io.fast_counters.0", "local_io.fast_counters"]);
+});
+
+test("at 390 px the card Local I/O with invalid values or an error does not scroll the page to the side (#331)", async () => {
+    await open({ config: LIO_DOCS.odd() });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await tab("config");
+    assert.equal(await page.$eval(lio("do", 1, "safe"), (e) => e.selectedOptions[0].textContent), "(invalid value)");
+    assert.ok(await pageWidth() <= 390, "the options (invalid value)");
+    // a valid Local I/O with a fifth fast counter: the error shows in the table
+    await validateWith((j) => {
+        j.local_io = structuredClone(exported().local_io);
+        j.local_io.fast_counters = [1, 2, 3, 4, 5].map((di) => ({ di }));
+    });
+    await page.locator(`${lio("di", 4, "cnt")} ~ .ferr`).waitFor();
+    assert.ok(await pageWidth() <= 390, "an error in the table");
+});
+
+// the review of PR #331: the regressions that code-review found (both tests pass on main)
+test("an error of a rule stays at its channel when the form adds or removes a rule, until the next check (#191, #331)", async () => {
+    await open();
+    await validateWith((j) => { j.local_io.rules = [{ di: 2, do: 1 }, { di: 3, do: 3, mode: "bad" }]; });
+    const M = `${lio("do", 2, "mode")} ~ .ferr`;
+    await page.locator(M).waitFor();
+    await page.selectOption(lio("do", 0, "rule"), "0");
+    await page.selectOption(lio("do", 4, "rule"), "4");
+    assert.equal(await page.locator(M).count(), 1, "the error stays at DO 3");
+    assert.equal(await page.locator("#lio-do .ferr").count(), 1, "no error at another DO");
+});
+
+test("the form writes new alarms in the order of the checkboxes (#331)", async () => {
+    await openWithout("local_io");
+    await page.check('[data-lio-al="device_offline"]');
+    await page.check('[data-lio-al="mqtt_down"]');
+    await tab("json");
+    assert.deepEqual((await rawJson()).local_io.buzzer.alarms, ["mqtt_down", "device_offline"]);
 });
 
 describe("web UI", { concurrency: JOBS }, () => {
