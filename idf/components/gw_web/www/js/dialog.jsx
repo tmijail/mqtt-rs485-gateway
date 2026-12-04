@@ -10,15 +10,18 @@ export const RST={title:"Restart the gateway?",action:"Restart",body:<p>The gate
    o.locked: OK starts disabled; o.go: OK runs it, and only a true result closes the dialog (#330:
    the dialogs of the card Certificates, files.jsx).
    The content is mounted for the dialog and goes when it closes: a component of the body keeps no
-   state for the next dialog, and a field gets its value again. */
+   state for the next dialog, and a field gets its value again. Preact sets spellcheck as a property,
+   which the browser does not show as the attribute: the ref sets the attribute.
+   Enter in a field confirms, and does not also reach the button that gets the focus after the close
+   (it would open the dialog again). */
 export function ask(o){const d=$("#dlg"),b=$("#dlg-b"),ok=$("#dlg-ok"),no=$("#dlg-no"),i=$("#dlg-i"),f=o.input;
  $("#dlg-t").textContent=o.title;render(null,b);
  render(<>{o.fact&&<p class="fact">{o.fact}</p>}
-  {f&&<div class="fld"><span class="lbl"><label for="dlg-n">{f.label}</label></span><input id="dlg-n" maxLength={f.ml||255} autocomplete="off" spellCheck={false} value={f.value||""} aria-describedby="dlg-nh" /><span class="hint" id="dlg-nh">{f.hint||""}</span></div>}
+  {f&&<div class="fld"><span class="lbl"><label for="dlg-n">{f.label}</label></span><input id="dlg-n" maxLength={f.ml||255} autocomplete="off" ref={(e)=>e&&e.setAttribute("spellcheck","false")} value={f.value||""} aria-describedby="dlg-nh" /><span class="hint" id="dlg-nh">{f.hint||""}</span></div>}
   {o.body}</>,b);
  ok.textContent=o.action;ok.className=o.danger?"dgo":"pri";$("#dlg-w").classList.toggle("hidden",!o.word);i.value="";ok.disabled=!!o.word||!!o.locked;
  if(o.word)$("#dlg-wl").textContent=`Type ${o.word} to confirm`;
- i.oninput=()=>{ok.disabled=i.value.trim().toUpperCase()!==o.word.toUpperCase()};i.onkeydown=e=>{if(e.key==="Enter"&&!ok.disabled)ok.click()};
+ i.oninput=()=>{ok.disabled=i.value.trim().toUpperCase()!==o.word.toUpperCase()};i.onkeydown=e=>{if(e.key==="Enter"&&!ok.disabled){e.preventDefault();ok.click()}};
  const n=f?$("#dlg-n"):null,h=f?$("#dlg-nh"):null;
  if(n){n.oninput=()=>{n.classList.remove("err");n.removeAttribute("aria-invalid");h.className="hint";h.textContent=f.hint||""};n.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();ok.click()}}}
  return new Promise(res=>{const end=v=>{d.onclose=null;if(d.open)d.close();render(null,b);res(v)};

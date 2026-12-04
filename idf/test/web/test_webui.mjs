@@ -6979,7 +6979,7 @@ for (const [what, title, go] of XSS_DIALOGS) {
     });
 }
 
-test("the word FORMAT: any case and spaces around it; OK and Enter do nothing with another text; Enter confirms the word (#310, #387)", async () => {
+test("the word FORMAT: any case and spaces around it; OK and Enter do nothing with another text; Enter confirms the word one time (#310, #387)", async () => {
     await openX({ st: stX((s) => { s.card = { state: "mounted", name: "SD16", size_mb: 15193, fat: "FAT32", cluster: 32768, free_mb: 15000 }; }) });
     await page.click("#sd-fmt");
     const ok = await dialog("Format the microSD card?");
@@ -6996,10 +6996,10 @@ test("the word FORMAT: any case and spaces around it; OK and Enter do nothing wi
     await page.fill("#dlg-i", " format ");
     await page.press("#dlg-i", "Enter");
     await waitRequest("POST", "/api/card/format?confirm=1");
-    /* on main the Enter key then also reaches #sd-fmt, which has the focus again after the close, and
-       the dialog opens again (no preventDefault in the keydown of #dlg-i): this test does not pin it */
-    await page.waitForTimeout(200);
-    if (await page.locator("#dlg[open]").count()) await page.click("#dlg-no");
+    /* the Enter key does not also reach #sd-fmt, which has the focus again after the close: the
+       dialog does not open again. This part fails before #387 (no preventDefault in the keydown of #dlg-i) */
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator("#dlg[open]").count(), 0, "the dialog does not open again after Enter");
     assert.deepEqual(writes(), ["POST /api/card/format?confirm=1"]);
 });
 
