@@ -7,7 +7,7 @@
 import { cloneElement } from "preact";
 import { batch, computed, signal } from "@preact/signals";
 import { $, cfg } from "./core.js";
-import { get, INV, keyOf, notesOf, refOf, write } from "./store.js";
+import { get, INV, notesOf, refOf, write } from "./store.js";
 import { inv191 } from "./fields.js";
 import { Field, mount, Notes, noteAttrs, Qi } from "./ui.jsx";
 
@@ -145,8 +145,13 @@ const setCh = (t, i, k, v) => { const s = st.value; lioWrite({ ...s, [t]: s[t].m
 /* #191: the paths of the list items of Local I/O at the controls of their channel: a rule, a fast
    counter and an item of run_hours (q4 of #310; the last item of a channel wins). The fifth fast
    counter is an error of the list */
+/* the lists of the last draw or read of the form: a note of a check keeps its control until the
+   next check or draw, also when the form adds or removes an item (as the old readLio()) */
+const lists = signal({});
+/** renderLio() and readForms() (form.js): the paths of the errors from the lists of the document. */
+export function lioMarks() { lists.value = { ru: get(cfg, "local_io.rules"), fc: get(cfg, "local_io.fast_counters"), rl: get(cfg, "local_io.run_hours") }; }
 const marks = computed(() => {
-    const ru = keyOf("local_io.rules").value, fc = keyOf("local_io.fast_counters").value, rl = keyOf("local_io.run_hours").value, m = { di: [], dout: [] };
+    const { ru, fc, rl } = lists.value, m = { di: [], dout: [] };
     for (let i = 0; i < 8; i++) { m.di.push({}); m.dout.push({}); }
     if (Array.isArray(ru)) ru.forEach((x, k) => { if (okDo(x)) Object.assign(m.dout[x.do - 1], { rule: `local_io.rules.${k}`, mode: `local_io.rules.${k}.mode` }); });
     if (Array.isArray(fc)) fc.forEach((x, k) => { if (okDi(x)) Object.assign(m.di[x.di - 1], { cnt: k === MAX_FAST ? "local_io.fast_counters" : `local_io.fast_counters.${k}`, gl: `local_io.fast_counters.${k}.glitch_ns` }); });
@@ -229,7 +234,7 @@ function Buzzer() {
             <legend class="lbl">Alarms <Qi k="alarms" t="Alarms" /></legend>
             <div class="row" style="gap:6px 18px;margin-top:6px">
                 {ALARMS.map(([k, t]) => <label class="cb"><input type="checkbox" data-lio-al={k} checked={s.al.includes(k)}
-                    onChange={(ev) => lioWrite({ ...s, al: ev.target.checked ? [...s.al, k] : s.al.filter((x) => x !== k) })} />{` ${t}`}</label>)}
+                    onChange={(ev) => lioWrite({ ...s, al: ALARMS.map(([x]) => x).filter((x) => (x === k ? ev.target.checked : s.al.includes(x))) })} />{` ${t}`}</label>)}
             </div>
         </fieldset>
         <Notes ns={ns} />
@@ -241,6 +246,7 @@ function Buzzer() {
 export function renderLio() {
     base = lioEff(lioObj(refOf("local_io")));
     st.value = stateOf(base);
+    lioMarks();
     mount($("#f-lio"), <>
         <Field path="local_io.failsafe_s" label="Safe state after (s)" kind="int" help="fs" />
         <Field path="local_io.counter_save_s" label="Counter save interval (s)" kind="int" help="csave" />

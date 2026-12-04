@@ -479,7 +479,6 @@ async function check() {
     return false;
 }
 
-/** #290: with no change, the bar of the changes is not shown. */
 /** The scroll width of the page after the layout of the next frame. */
 async function pageWidth() {
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
@@ -492,6 +491,7 @@ async function discard() {
     await (await dialog(`Discard the ${n}?`)).click();
 }
 
+/** #290: with no change, the bar of the changes is not shown. */
 async function noChanges() {
     await page.waitForTimeout(300);   // the bar updates 150 ms after an input
     assert.equal(await page.isVisible("#bar"), false, "no change");
@@ -3959,6 +3959,26 @@ test("at 390 px the card Local I/O with invalid values or an error does not scro
     });
     await page.locator(`${lio("di", 4, "cnt")} ~ .ferr`).waitFor();
     assert.ok(await pageWidth() <= 390, "an error in the table");
+});
+
+// the review of PR #331: the regressions that code-review found (both tests pass on main)
+test("an error of a rule stays at its channel when the form adds or removes a rule, until the next check (#191, #331)", async () => {
+    await open();
+    await validateWith((j) => { j.local_io.rules = [{ di: 2, do: 1 }, { di: 3, do: 3, mode: "bad" }]; });
+    const M = `${lio("do", 2, "mode")} ~ .ferr`;
+    await page.locator(M).waitFor();
+    await page.selectOption(lio("do", 0, "rule"), "0");
+    await page.selectOption(lio("do", 4, "rule"), "4");
+    assert.equal(await page.locator(M).count(), 1, "the error stays at DO 3");
+    assert.equal(await page.locator("#lio-do .ferr").count(), 1, "no error at another DO");
+});
+
+test("the form writes new alarms in the order of the checkboxes (#331)", async () => {
+    await openWithout("local_io");
+    await page.check('[data-lio-al="device_offline"]');
+    await page.check('[data-lio-al="mqtt_down"]');
+    await tab("json");
+    assert.deepEqual((await rawJson()).local_io.buzzer.alarms, ["mqtt_down", "device_offline"]);
 });
 
 describe("web UI", { concurrency: JOBS }, () => {
