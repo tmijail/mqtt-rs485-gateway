@@ -2,13 +2,13 @@
 // (ntp.servers, #312) and the allowed clients of Modbus TCP (one list of strings), the backup
 // brokers of MQTT, the device prefix of Sparkplug (#172) and store & forward (#221).
 // + and x of the three lists go to the list handler of actions.js (data-ladd, data-ldel and
-// LISTS below): readForms(), the change, renderForms(). The device prefix and store & forward
+// LISTS below): the change, renderForms(). The device prefix and store & forward
 // write their key at each change.
 import { Fragment } from "preact";
 import { signal } from "@preact/signals";
 import { $, cfg } from "./core.js";
 import { get, keyOf, notesOf, refOf, textOf, write } from "./store.js";
-import { Control, mount, Notes, noteAttrs, Qi } from "./ui.jsx";
+import { Control, mount, Noted, Notes, noteAttrs, Qi } from "./ui.jsx";
 import { grp } from "./status.js";
 
 /** #201 #216 #221: the lists of the document (p: the key, max: the limit, def: the default of the
@@ -142,20 +142,17 @@ function Sf() {
     const n = kbOf(s.kb);
     return <>
         <div class="fld"><span class="lbl"><label for="sf-en">Keep the changes without a session</label></span>
-            <input type="checkbox" id="sf-en" data-perr="sparkplug.store_forward.enabled" checked={s.en} {...noteAttrs(ne)}
-                onChange={(ev) => sfSet({ ...s, en: ev.target.checked, sd: ev.target.checked && s.sd })} />
-            <Notes ns={ne} /></div>
+            <Noted ns={ne}><input type="checkbox" id="sf-en" data-perr="sparkplug.store_forward.enabled" checked={s.en}
+                onChange={(ev) => sfSet({ ...s, en: ev.target.checked, sd: ev.target.checked && s.sd })} /></Noted></div>
         <div class="fld"><span class="lbl"><label for="sf-sd">Spill to the microSD card</label><Qi k="sfsd" t="Spill to the microSD card" /></span>
-            <input type="checkbox" id="sf-sd" data-perr="sparkplug.store_forward.sd.enabled" aria-describedby="sf-sd-h" checked={s.sd} disabled={!s.en} {...noteAttrs(nsd)}
-                onChange={(ev) => sfSet({ ...s, sd: ev.target.checked })} />
-            <Notes ns={nsd} />
+            <Noted ns={nsd}><input type="checkbox" id="sf-sd" data-perr="sparkplug.store_forward.sd.enabled" aria-describedby="sf-sd-h" checked={s.sd} disabled={!s.en}
+                onChange={(ev) => sfSet({ ...s, sd: ev.target.checked })} /></Noted>
             <span id="sf-sd-h" class={!s.en ? "hint" : s.sd ? "lwarn" : "hidden"}>
                 {!s.en ? "Turn on store & forward first." : s.sd && <>The board has a pull-up on D0 (GPIO45), a strapping pin. The spill does not change its level at reset: an eFuse of the module sets the voltage of the flash. <a href="https://mijail.ar/mqtt-rs485-gateway/reference/store-and-forward/#the-microsd-card-and-gpio45" target="_blank" rel="noopener">Read more</a></>}
             </span></div>
         <div class="fld"><span class="lbl"><label for="sf-kb">Space on the card (KB)</label><Qi k="sfkb" t="Space on the card (KB)" /></span>
-            <input id="sf-kb" data-perr="sparkplug.store_forward.sd.max_kb" inputMode="numeric" placeholder={String(SFKB)} value={s.kb} aria-describedby="sf-kb-h" disabled={!s.en} {...noteAttrs(nkb)}
-                onInput={(ev) => sfSet({ ...s, kb: ev.target.value })} />
-            <Notes ns={nkb} />
+            <Noted ns={nkb}><input id="sf-kb" data-perr="sparkplug.store_forward.sd.max_kb" inputMode="numeric" placeholder={String(SFKB)} value={s.kb} aria-describedby="sf-kb-h" disabled={!s.en}
+                onInput={(ev) => sfSet({ ...s, kb: ev.target.value })} /></Noted>
             <span class="hint" id="sf-kb-h">{`${Number.isInteger(n) && n > 0 ? `= ${grp(Math.round(n / 102.4) / 10)} MB. ` : ""}64 to 4 194 304 KB.`}</span></div>
     </>;
 }

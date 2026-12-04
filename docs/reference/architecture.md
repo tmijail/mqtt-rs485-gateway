@@ -107,26 +107,25 @@ The web UI page is one HTML file with ES modules, in [`idf/components/gw_web/www
 | Module (`www/js/`) | Function |
 |---|---|
 | `core.js` | The shared state (`cfg`, `tab`), the value lists of `gw_config.c` and the REST client `api()` |
-| `fields.js` | `esc()`, the path access `get()` and `set()`, the options of a `<select>` and `field()` |
-| `help.js` | The (?) button of a module and the behaviour of the one explainer (#190): hover, focus, click, Esc, the phone sheet and the position |
+| `fields.js` | `esc()`, for each value in an HTML text of a dialog and of the tabs **Status** and **Maintenance** |
+| `help.js` | The behaviour of the one explainer (#190): hover, focus, click, Esc, the phone sheet and the position |
 | `helptext.js` | The texts of the explainers (`HELP`). It imports nothing |
 | `dialog.js` | The one `<dialog>` of the confirmations (#192, #193) |
 | `cards.js` | The cards of the Configuration tab that open and close (#222), the error count of a card and the summaries |
 | `tags.js` | The listeners of the device and type cards, and `revealField()`: it opens the details row of a tag or the panel **More device settings** of a field with an error (#191) |
 | `tags.jsx` | The tag table of a device and of a device type as a Preact component (#189, #332): the details row, the fields that apply to the type of the tag, the placeholders of **Write min** and **Write max**, the bits of **Bit width**, and the shade of a table that scrolls |
-| `umh.js` | `val()`: the value of a key as its field shows it |
 | `localio.jsx` | The card **Local I/O** as Preact components (#331): the digital inputs, the digital outputs with their local rules, and the buzzer. At each change, it writes the keys of the tables from the document of the last draw of the form and the controls |
 | `types.js` | The helpers of the device types (#213) and of the template parameters (#276): the names of the types and the checks of a new name |
 | `devices.jsx` | The card **Devices and tags** as Preact components (#332): the fields of a device, the field **Device type** (#213), the panel **More device settings** (#197), the topics of a device (#170), the parameters of a device (#276) and its tag table |
 | `mbread.jsx` | The card **Modbus test read** (#182) as a Preact component |
 | `types.jsx` | The card **Device types** (#213) with the template parameters (#276) as Preact components (#332), and the open state of each type row (`dtApply()`) |
 | `network.js` | The confirmation before the web interface goes off |
-| `store.js` | The store of the Preact components (#312), with `@preact/signals`. It has a signal for each key that a component shows, the notes of the last check (#191, #290) and the open explainer (#190). `rule()` holds the rules of the form for each kind of control; `readForms()` uses it too. It also has the path access `get()` and `set()` |
-| `ui.jsx` | The Preact components `Control` and `Field` (the `field()` of `fields.js`), `Qi` (the (?) button) and `Explainer` (the one popup of the explainers). It also has `RowHead`, the header of a device row and of a type row, and the open state of these rows (#332) |
+| `store.js` | The store of the Preact components (#312), with `@preact/signals`. It has a signal for each key that a component shows, the notes of the last check (#191, #290) and the open explainer (#190). `rule()` holds the rules of the form for each kind of control. It also has the path access `get()` and `set()`, the mounts of the components (`owned()`) and `inv191()` |
+| `ui.jsx` | The Preact components `Control` and `Field`, `Select` (a select with the option "(invalid value)"), `Noted` (a control with its notes, #353), `Qi` (the (?) button) and `Explainer` (the one popup of the explainers). It also has `RowHead`, the header of a device row and of a type row, and the open state of these rows (#332) |
 | `lists.jsx` | The lists and groups as Preact components (#329). The card **Time** and the allowed clients of **Modbus TCP** use one list of strings. The module also has the backup brokers of **MQTT**, the device prefix of **Sparkplug** and store & forward |
 | `syslog.jsx` | The card **Remote syslog** as Preact components |
 | `fieldcards.jsx` | The cards with fields only as Preact components (#328). These are **Gateway**, **Network (Ethernet)**, **Wi-Fi** with the list of the near networks (#208), **IPv6**, **Sparkplug** and **Firmware updates**. **Web interface**, **RS485** and the fields of **MQTT** and **Modbus TCP** are also there. The lists of these cards are in `lists.jsx`, and the file fields are in `files.jsx` |
-| `form.js` | The Configuration form (`renderForms`, `readForms`), the agreement of the form and the JSON tab, and the tabs |
+| `form.js` | The Configuration form (`renderForms`), the agreement of the form and the JSON tab, and the tabs |
 | `save.js` | The web password (#194), the errors and warnings at their fields (#191, #290), **Save and restart**, **Discard** and the load of the configuration |
 | `status.js` | The Status tab and the poll of `GET /api/status` |
 | `firmware.js` | The card **Firmware** (#215) |
@@ -141,30 +140,32 @@ The rules of the modules:
 
 - `core.js` imports nothing. The other modules change `cfg` and `tab` only with `setCfg()` and `setTab()`, because a module cannot assign an imported binding.
 - A module puts its listeners in its `init()`. `main.js` calls the `init()` functions in the sequence of the page before #311. Thus two listeners of the same event on the same element run in the same sequence as before.
-- ESLint refuses a statement at the top level of a module other than `main.js`, and an import in `core.js` (`idf/tools/lint/eslint.config.mjs`). The other rules have no automatic check.
+- ESLint refuses a statement at the top level of a module other than `main.js`, and an import in `core.js` (`idf/tools/lint/eslint.config.mjs`). It also refuses `innerHTML`, `outerHTML` and `insertAdjacentHTML` in the modules of the Configuration tab, and `dangerouslySetInnerHTML` in a component (#333). The other rules have no automatic check.
 - At evaluation time, a top-level value of a module reads only `core.js`. The other values come from functions at run time. In a cycle of imports, a value of another module can be not yet set.
 - The bundle has no global names. A browser test examines the page through the DOM, not through a variable of the script.
-- Each value in an HTML text goes through `esc()`, as before the modules (#308).
-- A `.jsx` module has Preact components (#312). The cards move to components in steps (#308). JSX escapes each value, thus the module has no HTML text and no `esc()`.
+- The Configuration tab has no HTML text (#333). Each card is a Preact component in a `.jsx` module (#312), and JSX escapes each value. `cardHead()` of `ui.jsx` draws the header of a card. The count of the bar uses the DOM API.
+- Each value in an HTML text goes through `esc()` of `fields.js`. The tabs **Status** and **Maintenance** and the content of a dialog (`ask()` of `dialog.js`) still use HTML text.
 - A component reads the signals of the store (`store.js`): the value of a key, the notes of a key and the open explainer. It draws again only when one of its signals changes.
-- A control writes its key into `cfg` at each input, with `rule()` of `store.js`, the same rules as `readForms()`. The reference of the rules is the document of the last draw of the form (`renderForms()`), not the current `cfg`. Thus a typed and then cleared field gives the value of that document again. A field that clears a key also removes each empty parent object that the reference does not have.
+- A control writes its key into `cfg` at each input, with `rule()` of `store.js`. Thus the form has nothing to read: `readForms()` goes in #333. The reference of the rules is the document of the last draw of the form (`renderForms()`), not the current `cfg`. Thus a typed and then cleared field gives the value of that document again. A field that clears a key also removes each empty parent object that the reference does not have.
 - Preact draws at once, thus a module that reads the DOM after a change finds the result.
-- Each `renderForms()` mounts the components again, as it draws the other cards again with `innerHTML`. Thus a typed text or the option "(invalid value)" lasts until the next draw of the form.
-- The mount of a component has the attribute `data-c`. `readForms()` does not read its controls, and `note191()` and `clear191()` put its notes into the store. `ip4Blur()` normalizes its controls as the other controls: it sets the value and sends an input event. The controls keep `data-p` and `data-perr`, thus the summaries and the selectors of the tests find them.
+- Each `renderForms()` mounts the components again. Thus a typed text or the option "(invalid value)" lasts until the next draw of the form.
+- `mount()` of `ui.jsx` adds its element to the mounts of `store.js` (`addMount()`). `note191()` and `clear191()` put the notes of an element in a mount into the store (`owned()`), and the component shows them.
+- `ip4Blur()` sets the value of a control and sends an input event. The control then writes its key. The controls keep `data-p` and `data-perr`, thus the selectors of the tests find them.
+- The summaries of the cards (`ccSum()` of `cards.js`) read `cfg` with `get()`, and the typed text of a number with `textNow()` of `store.js`. They make no signal, thus `ccSum()` must not be in a component or a computed signal.
 - `help.js` keeps the state of the open explainer in one object, in a signal of the store, and it is the only writer of that signal. The component `Explainer` draws it. `help.js` also sets the state of each (?) button, also of a `Qi`.
 - `store.js` imports no module of `www/js/` other than `core.js`, which imports nothing (an ESLint rule). Thus no cycle of imports goes through a component.
-- x and + of the card Time, of the allowed clients and of the backup brokers go to the list handler of `actions.js`. The handler uses `data-ladd`, `data-ldel` and `LISTS` of `lists.jsx`. It reads the form, changes the list and draws the form again.
+- x and + of the card Time, of the allowed clients and of the backup brokers go to the list handler of `actions.js`. The handler uses `data-ladd`, `data-ldel` and `LISTS` of `lists.jsx`. It changes the list and draws the form again.
 - The device prefix and store & forward write their key at each change (`write()` of `store.js`). The topics of the devices (`devices.jsx`) read the key. A level keeps its typed text until the levels draw again. + level and x change the key only when the levels with text change.
-- The row of the primary broker shows the typed text of an int field (`typedOf()` of `store.js`), as `val()` of `umh.js`.
+- The row of the primary broker shows the typed text of an int field (`typedOf()` of `store.js`), as the summaries do (`textNow()`).
 - Store & forward compares its controls with the document of the last draw of the form (`refOf()` of `store.js`). When the controls agree with it, the key gets its stored value again. Thus the form alone gives no change.
-- `renderForms()` removes the notes of the components, as it removes the error marks of the other cards.
+- `renderForms()` removes the notes of the components.
 - A part of a card that is not a field reads the signals too (#328). The hint of **Update from MQTT** follows `sparkplug.group_id` and `sparkplug.edge_node_id`. The warnings of `web.enabled` and `web.https` show while their value is off. The second field of a new web password shows while `web.password` has a new value.
 - The state of the Wi-Fi scan (#208) is a signal of `fieldcards.jsx`. Thus the list stays when the form draws again. A click on a network puts its SSID into the field and sends an input event, as a typed value.
 - The second field of the web password has no `data-p`. `note191()` puts its note into the store under its id, `i-pw2`.
 - The list of the PEM files and the HTTPS certificate are signals of `files.jsx`. A load or a removal of a file changes each file field and the card **Certificates** at once.
 - The dialogs of the card **Certificates** use `ask()` of `dialog.js`. A component draws their content in a container in `#dlg-b`, and the container goes when the dialog closes. With `go`, the OK button runs the load, and the dialog stays open after an error.
 - The tables of **Local I/O** keep the state of their controls in a signal of `localio.jsx`: the text of a field, the value of a select and the state of a checkbox. At each change, the card writes the keys of the tables again. It starts from the document of the last draw of the form (`refOf()` of `store.js`), and changes a key only where a control differs from that document. Thus the form alone gives no change.
-- The path of the error of a rule, of a fast counter and of a run hours item follows the lists of the document at the last draw or read of the form (`lioMarks()`, which `readForms()` calls). Thus the error of an item shows at the control of its channel, also for an item that the form added. A note of a check stays at its control until the next check or draw.
+- The path of the error of a rule, of a fast counter and of a run hours item follows the lists of the document at the last draw of the form or the last check (`lioMarks()`). Thus the error of an item shows at the control of its channel, also for an item that the form added. A note of a check stays at its control until the next check or draw.
 - The cards **Device types** and **Devices** put their tag tables directly in their rows (#332). + tag, x and the removal of a device or a type go to `tagOps()` of `actions.js`.
 - A list of types or of devices changes only with `renderForms()`, which mounts the card again. The rows take the document of the draw (`renderTypes()`, `renderDevices()`), not a signal of the list. `drawn()` gives the signals new values before the new mount, while the old rows still exist.
 - The field **Device type** of a device writes nothing. The handler of `actions.js` asks first when the device has own tags. Then it writes the key and draws the form again.
@@ -177,8 +178,8 @@ The rules of the modules:
 - A component that reads no changed signal and gets the same props does not draw again (`@preact/signals`). Thus `dtApply()` updates the shade of the tag tables of a type row when the row opens.
 - Each details row of a tag has its own signal. Thus **More** draws only its row, also with 256 tags.
 - A `num` field keeps its typed text as an `int` field (`typedOf()` of `store.js`), for example `1.` while the user types a decimal.
-- A static container with `data-perr` keeps the error of its key as a note of the old code, after the container. The mount of a component is static too: only the elements in it are parts of the component (`owned()` of `store.js`). Thus the `data-perr` can be on the mount (`#f-dt`). It can also be on a static container around a mount with `display:contents`: `#f-bk` and `#f-bkm`, `#f-pfx` and `#f-pfxm`, `#f-sf` and `#f-sfm`.
-- A component does not convert a stored value of a wrong type when the form only shows it (decision of the product owner, 2026-12-03). For example, `"port": "514"` stays a text, and the bar shows no change. The validation marks the value at its field. Since #332 each card of the form is a component, so `readForms()` reads no control. #333 removes this part of `readForms()`.
+- A static container of `index.html` with `data-perr` gets the error of its key as a note in the DOM, after the container. The note stays after a new draw of the form. The mount of a component is static too: only the elements in it are parts of the component (`owned()` of `store.js`). Thus the `data-perr` can be on the mount (`#f-dt`). It can also be on a static container around a mount with `display:contents`: `#f-bk` and `#f-bkm`, `#f-pfx` and `#f-pfxm`, `#f-sf` and `#f-sfm`.
+- A component does not convert a stored value of a wrong type when the form only shows it (decision of the product owner, 2026-12-03). For example, `"port": "514"` stays a text, and the bar shows no change. The validation marks the value at its field. Since #333 this applies to each card: the form reads no control and converts no value.
 
 ## Tasks, queues and ownership
 

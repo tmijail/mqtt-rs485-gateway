@@ -4,12 +4,10 @@
 // keys again from the document of the last draw of the form (refOf() of store.js) and the
 // controls: a key changes only where a control differs from that document, so the form alone
 // gives no change (#310, decision A1).
-import { cloneElement } from "preact";
 import { batch, computed, signal } from "@preact/signals";
 import { $, cfg } from "./core.js";
-import { get, INV, notesOf, refOf, write } from "./store.js";
-import { inv191 } from "./fields.js";
-import { Field, mount, Notes, noteAttrs, Qi } from "./ui.jsx";
+import { get, INV, inv191, notesOf, refOf, write } from "./store.js";
+import { Field, mount, Noted, Qi, Select } from "./ui.jsx";
 
 const SAFE = ["off", "on", "hold"], MODE = ["follow", "invert", "toggle"];
 const ALARMS = [["config_error", "Configuration rejected"], ["mqtt_down", "No MQTT session"], ["device_offline", "Device offline"]];
@@ -145,10 +143,10 @@ const setCh = (t, i, k, v) => { const s = st.value; lioWrite({ ...s, [t]: s[t].m
 /* #191: the paths of the list items of Local I/O at the controls of their channel: a rule, a fast
    counter and an item of run_hours (q4 of #310; the last item of a channel wins). The fifth fast
    counter is an error of the list */
-/* the lists of the last draw or read of the form: a note of a check keeps its control until the
-   next check or draw, also when the form adds or removes an item (as the old readLio()) */
+/* the lists of the last draw of the form or the last check: a note of a check keeps its control
+   until the next check or draw, also when the form adds or removes an item (as the old readLio()) */
 const lists = signal({});
-/** renderLio() and readForms() (form.js): the paths of the errors from the lists of the document. */
+/** renderLio() and a check (save290() of save.js): the paths of the errors from the lists of the document. */
 export function lioMarks() { lists.value = { ru: get(cfg, "local_io.rules"), fc: get(cfg, "local_io.fast_counters"), rl: get(cfg, "local_io.run_hours") }; }
 const marks = computed(() => {
     const { ru, fc, rl } = lists.value, m = { di: [], dout: [] };
@@ -161,16 +159,13 @@ const marks = computed(() => {
 
 /* a control of a table: @p perr the path of its errors (undefined: none), with the notes after it */
 function Cell({ perr, children: c, cls }) {
-    const ns = perr ? notesOf(perr).value : [];
-    return <>{cloneElement(c, { "data-perr": perr, ...noteAttrs(ns, cls) })}<Notes ns={ns} /></>;
+    return <Noted ns={perr ? notesOf(perr).value : []} cls={cls} data-perr={perr}>{c}</Noted>;
 }
 function Sel({ t, i, k, perr, aria, cls }) {
     const v = st.value[t][i][k], b = base[t][i][k], bad = !selOk(k, b);
     return <Cell perr={perr} cls={cls}>
-        <select data-lio={k} aria-label={aria} onChange={(ev) => setCh(t, i, k, inv191(ev.target) ? INV : ev.target.value)}>
-            {bad && <option value={String(b)} data-inv="" selected={v === INV}>(invalid value)</option>}
-            {SEL[k].opts.map(([x, txt]) => <option value={x} selected={v === x}>{txt}</option>)}
-        </select>
+        <Select data-lio={k} aria-label={aria} onChange={(ev) => setCh(t, i, k, inv191(ev.target) ? INV : ev.target.value)}
+            inv={bad && { value: String(b), sel: v === INV }} opts={SEL[k].opts.map(([x, txt]) => [x, txt, v === x])} />
     </Cell>;
 }
 const Txt = ({ t, i, k, perr, aria, cls }) => (
@@ -230,14 +225,13 @@ const FastN = () => `Fast counters: ${lioCounts().fast} of ${MAX_FAST} (PCNT uni
 function Buzzer() {
     const s = st.value, P = "local_io.buzzer.alarms", ns = notesOf(P).value;
     return <>
-        <fieldset style="grid-column:span 2" data-perr={P} tabIndex={-1} {...noteAttrs(ns, "fld")}>
+        <Noted ns={ns} cls="fld"><fieldset style="grid-column:span 2" data-perr={P} tabIndex={-1}>
             <legend class="lbl">Alarms <Qi k="alarms" t="Alarms" /></legend>
             <div class="row" style="gap:6px 18px;margin-top:6px">
                 {ALARMS.map(([k, t]) => <label class="cb"><input type="checkbox" data-lio-al={k} checked={s.al.includes(k)}
                     onChange={(ev) => lioWrite({ ...s, al: ALARMS.map(([x]) => x).filter((x) => (x === k ? ev.target.checked : s.al.includes(x))) })} />{` ${t}`}</label>)}
             </div>
-        </fieldset>
-        <Notes ns={ns} />
+        </fieldset></Noted>
         <Field path="local_io.buzzer.alarm_after_s" label="Alarm after (s)" kind="int" help="aafter" />
     </>;
 }

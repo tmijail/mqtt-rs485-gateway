@@ -5,7 +5,7 @@
 // and Bit width gives the bits. The table scrolls in its box on a narrow screen: the Tag column
 // stays at the left, the details row stays in view, a shade shows more columns.
 // + tag, x and the removal of a device or a type go to tagOps() of actions.js (data-add-tag,
-// data-del-tag): readForms(), the change, renderForms().
+// data-del-tag): the change, renderForms().
 import { batch, useComputed } from "@preact/signals";
 import { useLayoutEffect, useRef } from "preact/hooks";
 import { AREA, TYPE, WO } from "./core.js";

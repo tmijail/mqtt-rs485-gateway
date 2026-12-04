@@ -1,21 +1,20 @@
-// Issue #312: the Preact components of the form: Control and Field (the field() of fields.js:
-// the label, the control, the explainer and the notes at the field), Qi (the (?) button) and
+// Issue #312: the Preact components of the form: Control and Field (the label, the control, the
+// explainer and the notes at the field), Qi (the (?) button) and
 // Explainer (the one popup of the explainers, #190). #332: RowHead, the header of a device row
 // and of a type row, and the open state of these rows (rowOf, rowApply). A component reads the signals of store.js:
 // it draws again only when one of them changes. JSX escapes each value.
-import { Fragment, render } from "preact";
+import { cloneElement, Fragment, render } from "preact";
 import { batch } from "@preact/signals";
 import { useRef } from "preact/hooks";
-import { input, INV, keyOf, notesOf, owned, shownOf, sig, typedOf, xpl } from "./store.js";
-import { inv191 } from "./fields.js";
+import { addMount, input, INV, inv191, keyOf, notesOf, shownOf, sig, typedOf, xpl } from "./store.js";
 import { HELP } from "./helptext.js";
 
 let mounts = 0;
-/** Draw @p vnode into @p el; data-c marks the part of the page that the components draw. Each
- *  call (renderForms()) mounts the components again, as the innerHTML of the other cards: a typed
- *  text or the option "(invalid value)" lasts until the next draw of the form. */
+/** Draw @p vnode into @p el, the mount of a part of the page (addMount() of store.js). Each call
+ *  (renderForms()) mounts the components again: a typed text or the option "(invalid value)" lasts
+ *  until the next draw of the form. */
 export function mount(el, vnode) {
-    if (!owned(el)) el.setAttribute("data-c", "");
+    addMount(el);
     render(<Fragment key={++mounts}>{vnode}</Fragment>, el);
 }
 
@@ -27,6 +26,17 @@ export function noteAttrs(ns, cls) {
     const c = [...new Set(ns.map((n) => n.cls))];
     return { class: [cls, ...c].filter(Boolean).join(" "), "aria-invalid": c.includes("err") ? "true" : undefined, "aria-describedby": ns[0].id };
 }
+/** #353: the control @p children with the notes @p ns (noteAttrs(), @p cls its classes) and the
+ *  notes after it; @p p: more props of the control (for example data-perr). */
+export const Noted = ({ ns, cls, children: c, ...p }) => <>{cloneElement(c, { ...p, ...noteAttrs(ns, cls) })}<Notes ns={ns} /></>;
+/** #353: a select with the options @p opts ([value, text, selected]) and, first, the option
+ *  "(invalid value)" of @p inv ({value, sel}: q8 of #310, data-inv for inv191() of store.js). */
+export const Select = ({ inv, opts, ...p }) => (
+    <select {...p}>
+        {inv && <option value={inv.value} data-inv="" selected={inv.sel}>(invalid value)</option>}
+        {opts.map(([x, t, s]) => <option value={x} selected={s}>{t}</option>)}
+    </select>
+);
 
 /** The same number: the typed text @p t of an int or num control stays while it gives the value
  *  @p v of the document. */
@@ -44,7 +54,7 @@ export function Control({ path, kind, opts, def, ml, ph, aria, desc }) {
     const v = keyOf(path).value, ns = notesOf(path).value;
     /* the value at the mount: a sel shows a refused value as "(invalid value)" */
     const first = useRef(v).current;
-    const a = { id: `i-${path}`, "data-p": path, "data-k": kind, "aria-label": aria, "aria-describedby": desc, ...noteAttrs(ns) };
+    const a = { id: `i-${path}`, "data-p": path, "data-k": kind, "aria-label": aria, "aria-describedby": desc };
     let c;
     if (kind === "bool") {
         c = <input type="checkbox" {...a} data-def={def ? 1 : 0} checked={shownOf(path, kind, opts, def)}
@@ -53,10 +63,8 @@ export function Control({ path, kind, opts, def, ml, ph, aria, desc }) {
         /* q8 of #310: a value that the parser refuses shows as "(invalid value)" until the form
            draws again; a selection of it gives that value back */
         const inv = first != null && !opts.includes(first), bad = v != null && !opts.includes(v), s = v ?? def;
-        c = <select {...a} data-def={def} onChange={(ev) => input(path, kind, inv191(ev.target) ? INV : ev.target.value, def)}>
-            {inv && <option value={String(first)} data-inv="" selected={bad}>(invalid value)</option>}
-            {opts.map((x) => <option value={x} selected={!bad && x === s}>{def != null && x === def ? `${x} (default)` : x}</option>)}
-        </select>;
+        c = <Select {...a} data-def={def} onChange={(ev) => input(path, kind, inv191(ev.target) ? INV : ev.target.value, def)}
+            inv={inv && { value: String(first), sel: bad }} opts={opts.map((x) => [x, def != null && x === def ? `${x} (default)` : x, !bad && x === s])} />;
     } else {
         /* the typed text of an int or a num (typedOf of store.js) stays while it gives the value of
            the document: "0514", or "1." while the user types a decimal */
@@ -68,11 +76,11 @@ export function Control({ path, kind, opts, def, ml, ph, aria, desc }) {
                 input(path, kind, ev.target.value, def);
             })} />;
     }
-    return <>{c}<Notes ns={ns} /></>;
+    return <Noted ns={ns}>{c}</Noted>;
 }
 
 /**
- * The field() of fields.js: the label, the (?) button of @p help, the control, the @p hint (@p hid:
+ * A field: the label, the (?) button of @p help, the control, the @p hint (@p hid:
  * its id, the description of the control) and the @p children (a warning at the field). @p wide:
  * the field takes the full width of the grid; @p cls: more classes of the field.
  */
@@ -85,17 +93,23 @@ export const Field = ({ label, help, hint, hid, wide, cls, children, ...p }) => 
     </div>
 );
 
+/* the parts of a header: the button @p attr = @p i with the title @p title, which opens and closes
+   the body @p body, the summary @p sum and the error count */
+const Head = ({ attr, i, body, title, open, sum }) => <>
+    <button type="button" class="coll" {...{ [attr]: i }} aria-expanded={String(open)} aria-controls={body}><span class="car" aria-hidden="true">{open ? "▾" : "▸"}</span><span class="ct">{title}</span></button>
+    <span class="tsum">{sum}</span><span class="ebadge hidden" />
+</>;
+/** #332: the header of a device row (@p attr "data-dcc") or of a type row ("data-tcc"). */
+export const RowHead = (p) => <div class="dhd"><Head {...p} /></div>;
 /**
- * #332: the header of a device row (@p attr "data-dcc") or of a type row ("data-tcc"), the markup of
- * ccHead() of cards.js: the button of the row @p i with the title @p title, which opens and closes
- * the body @p body, and the summary @p sum of the row.
+ * #222 #333: draw the header of the card @p c (data-cc, data-t, data-x: its (?) button) into its
+ * h2 @p h, closed; @p body is the id of the body. ccApply() of cards.js then opens or closes it:
+ * the button stays the same element (a keyboard user keeps the focus).
  */
-export const RowHead = ({ attr, i, body, title, open, sum }) => (
-    <div class="dhd">
-        <button type="button" class="coll" {...{ [attr]: i }} aria-expanded={String(open)} aria-controls={body}><span class="car" aria-hidden="true">{open ? "▾" : "▸"}</span><span class="ct">{title}</span></button>
-        <span class="tsum">{sum}</span><span class="ebadge hidden" />
-    </div>
-);
+export function cardHead(c, h, body) {
+    const { cc, t, x } = c.dataset;
+    render(<><Head attr="data-cc" i={cc} body={body} title={t} open={false} />{x && <Qi k={x} t={t} />}</>, h);
+}
 /**
  * #332: the signal of the open state of the row @p i of a card in the map @p m. The module of the
  * card makes the map again at each draw of the form; @p first(i) gives the state at the draw.

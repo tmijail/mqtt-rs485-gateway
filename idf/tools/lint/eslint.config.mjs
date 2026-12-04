@@ -9,6 +9,8 @@
 //   no-irregular-whitespace  a template literal can hold U+202F (the digit groups of a number)
 //   no-useless-assignment    off: it reports a defensive initial value (let j={}) that a try
 //                            always replaces; such a dead store is not an error
+// Two rules of the structure of the web UI are not rules of errors: the rules of the modules (#311)
+// and no HTML text in the modules of the web UI (#333, an injection of a value into the page).
 // Run it from the root of the repository (see CLAUDE.md, section Commands): with --config, the
 // paths in "files" are relative to the current directory.
 import js from "@eslint/js";
@@ -27,6 +29,12 @@ const rules = {
     "no-unused-vars": ["error", { caughtErrors: "none" }],
     "no-irregular-whitespace": ["error", { skipTemplates: true }],
     "no-useless-assignment": "off",
+};
+
+// #333: no HTML text in a component (the Configuration tab)
+const NO_HTML_JSX = {
+    selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
+    message: "the Configuration tab makes no HTML text (#333): JSX escapes each value",
 };
 
 // #311: a statement at the top level of a module, other than a declaration, an import or an export
@@ -73,6 +81,25 @@ export default [
         files: ["idf/components/gw_web/www/js/*.js", "idf/components/gw_web/www/js/*.jsx"],
         ignores: ["idf/components/gw_web/www/js/main.js"],
         rules: { "no-restricted-syntax": ["error", ...MODULE_RULES] },
+    },
+    {
+        // #333: the modules of the web UI make no HTML text: a Preact component draws a control
+        // (JSX escapes each value), and other code makes its elements with the DOM API. Not yet:
+        // dialog.js (ask() takes an HTML text from its callers, each value through esc() of
+        // fields.js) and the modules of the tabs Status and Maintenance (#334)
+        files: ["idf/components/gw_web/www/js/*.js", "idf/components/gw_web/www/js/*.jsx"],
+        ignores: ["dialog", "status", "maintenance", "log", "firmware"].map((m) => `idf/components/gw_web/www/js/${m}.js`),
+        rules: {
+            "no-restricted-properties": ["error", ...["innerHTML", "outerHTML", "insertAdjacentHTML", "setHTMLUnsafe",
+                "createContextualFragment", "write", "writeln"].map((property) => ({
+                property, message: "the web UI makes no HTML text (#333): use a component or the DOM API",
+            }))],
+        },
+    },
+    {
+        // #333: and no HTML text in a component
+        files: ["idf/components/gw_web/www/js/*.jsx"],
+        rules: { "no-restricted-syntax": ["error", ...MODULE_RULES, NO_HTML_JSX] },
     },
     {
         // #312: store.js is the bottom of the import graph of the components: it imports only

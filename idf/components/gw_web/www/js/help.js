@@ -1,9 +1,7 @@
-// Issue #311: the explainers of the (?) buttons (#190): the (?) button of a module and the
-// behaviour of the one popup. #312: the texts (HELP) are in helptext.js.
-import { esc } from "./fields.js";
+// Issue #311: the explainers of the (?) buttons (#190): the behaviour of the one popup. #312: the
+// texts (HELP) are in helptext.js; a (?) button is a Qi of ui.jsx, or of a card header (cards.js).
 import { xpl } from "./store.js";
 
-export function qi(k,t){return `<button type="button" class="qi" data-x="${k}" data-t="${esc(t)}" aria-label="About ${esc(t)}" aria-expanded="false" aria-controls="xpl">?</button>`}
 /* #190: one explainer for all the (?) buttons. It opens on hover, on keyboard focus and on a click
    or tap (a click keeps it open). Esc, a click outside or a second click closes it. At the width
    of a phone it is a sheet at the bottom of the screen (a dialog), on a scrim. #312: the state of
