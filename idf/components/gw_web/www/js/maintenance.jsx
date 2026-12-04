@@ -1,5 +1,8 @@
 // Issue #311: the microSD card, the access point (#187), the
-// buttons of the Status tab, Identify (#207) and the card Restart and reset (#209 #203).
+// buttons of the Status tab, Identify (#207) and the card Restart and reset (#209 #203). #334: the
+// state of the card and of the access point are Preact trees that sd() and ap() draw again into
+// their containers; the dialogs (ask() of dialog.js) still take an HTML text, with esc().
+import { render } from "preact";
 import { $, api } from "./core.js";
 import { esc } from "./fields.js";
 import { ask, RST } from "./dialog.js";
@@ -8,25 +11,28 @@ import { poll, st0 } from "./status.jsx";
 const CS={unsupported:"not supported in this build",unchecked:"not checked",absent:"no card",not_mounted:"cannot mount",mounted:"mounted",formatting:"formatting",formatted:"formatted"},SP={off:"off",not_started:"did not start",on:"on",failed:"FAILED",stopped:"stopped"};
 let sdc={};
 const mb=v=>v>=10240?`${(v/1024).toFixed(1)} GB`:`${v} MB`;
-export function sd(s){const c=s.card||{},p=s.spill,f=s.card_format||{};sdc=c;
- let h=`Card: <b>${CS[c.state]||esc(c.state||"?")}</b>${c.name?` · ${esc(c.name)}`:""}${c.size_mb?` · ${mb(c.size_mb)}`:""}${c.fat?` · ${esc(c.fat)}, cluster ${c.cluster/1024} KB`:""}${c.free_mb!=null?` · ${mb(c.free_mb)} free`:""}${c.detail?` · ${esc(c.detail)}`:""}`;
- if(p)h+=`<br>Store &amp; forward spill: ${SP[p.state]||esc(p.state)}${p.detail?` · ${esc(p.detail)}`:""}${p.state==="on"?` · ${p.waiting} samples on the card${p.ready?"":" (reading the card)"}, ${p.overwritten} overwritten before the send, ${p.holes} blocks lost`:""}${p.stranded?` · ${p.stranded} samples stay on the card`:""}`;
- const t={running:`formatting… ${f.elapsed_s} s`,done:`<span class="ok">done in ${f.duration_s} s: ${esc(f.fat)}, cluster ${f.cluster/1024} KB, ${mb(f.size_mb)}. Restart the gateway to use the card.</span>`,failed:`<span class="bad">failed after ${f.duration_s} s: ${esc(f.error||"")}</span>`}[f.state];
- if(t)h+=`<br>Format${f.simulated?" (simulated)":""}: ${t}`;
- $("#st-sd").innerHTML=h;$("#sd-fmt").disabled=f.state==="running";$("#sd-rst").classList.toggle("hidden",f.state!=="done");
+export function sd(s){const c=s.card||{},f=s.card_format||{};sdc=c;
+ render(<Sd c={c} p={s.spill} f={f} />,$("#st-sd"));$("#sd-fmt").disabled=f.state==="running";$("#sd-rst").classList.toggle("hidden",f.state!=="done");
+}
+/* the state of the card @p c, of the spill of store & forward @p p and of the last format @p f */
+function Sd({ c, p, f }) {
+ const t={running:`formatting… ${f.elapsed_s} s`,done:<span class="ok">{`done in ${f.duration_s} s: ${f.fat}, cluster ${f.cluster/1024} KB, ${mb(f.size_mb)}. Restart the gateway to use the card.`}</span>,failed:<span class="bad">{`failed after ${f.duration_s} s: ${f.error||""}`}</span>}[f.state];
+ return <>Card: <b>{CS[c.state]||c.state||"?"}</b>{`${c.name?` · ${c.name}`:""}${c.size_mb?` · ${mb(c.size_mb)}`:""}${c.fat?` · ${c.fat}, cluster ${c.cluster/1024} KB`:""}${c.free_mb!=null?` · ${mb(c.free_mb)} free`:""}${c.detail?` · ${c.detail}`:""}`}
+  {p&&<><br />{`Store & forward spill: ${SP[p.state]||p.state}${p.detail?` · ${p.detail}`:""}${p.state==="on"?` · ${p.waiting} samples on the card${p.ready?"":" (reading the card)"}, ${p.overwritten} overwritten before the send, ${p.holes} blocks lost`:""}${p.stranded?` · ${p.stranded} samples stay on the card`:""}`}</>}
+  {t&&<><br />{`Format${f.simulated?" (simulated)":""}: `}{t}</>}</>;
 }
 function sdmsg(t,c){const m=$("#sd-msg");m.textContent=t;m.className=c||"mut"}
 /* #187: the access point (NET-5): its state, and the button that closes it */
 const APS={request:"closed on request",idle:"stopped: no client for the idle time",time:"stopped: end of its maximum time"};
 const dur=s=>s>=60?`${Math.floor(s/60)} min ${s%60} s`:`${s} s`;
-export function ap(a){const b=$("#ap-stop"),e=$("#st-ap");apl=a||{};
- if(!a||!a.available){e.textContent="This build has no access point.";b.classList.add("hidden");return}
- if(a.running){
-  e.innerHTML=`<b>${esc(a.ssid)}</b> is on${a.simulated?" (simulated: the emulator has no radio)":""}. `+
-   (a.security==="open"?`<span class="bad">It is open (no Wi-Fi password) for the claim window: ${dur(a.open_left_s)} more.</span>`:`Wi-Fi password: ${a.key==="web_password"?"the web password":"the commissioning password (on the serial console)"}.`)+
-   ` Clients: ${a.clients}.<br>`+(a.left_s==null?"It stays on while a client is connected.":`It stops in ${dur(a.left_s)}${a.clients?"":" if no client connects"}.`);
- }else e.textContent=`Off${APS[a.last_stop]?` (${APS[a.last_stop]})`:""}. To start it, push the BOOT button of the gateway for 2 to 10 s.`;
- b.classList.toggle("hidden",!a.running);
+export function ap(a){apl=a||{};render(<Ap a={apl} />,$("#st-ap"));$("#ap-stop").classList.toggle("hidden",!(apl.available&&apl.running))}
+/* the state of the access point @p a */
+function Ap({ a }) {
+ if(!a.available)return "This build has no access point.";
+ if(!a.running)return `Off${APS[a.last_stop]?` (${APS[a.last_stop]})`:""}. To start it, push the BOOT button of the gateway for 2 to 10 s.`;
+ return <><b>{a.ssid}</b>{` is on${a.simulated?" (simulated: the emulator has no radio)":""}. `}
+  {a.security==="open"?<span class="bad">{`It is open (no Wi-Fi password) for the claim window: ${dur(a.open_left_s)} more.`}</span>:`Wi-Fi password: ${a.key==="web_password"?"the web password":"the commissioning password (on the serial console)"}.`}
+  {` Clients: ${a.clients}.`}<br />{a.left_s==null?"It stays on while a client is connected.":`It stops in ${dur(a.left_s)}${a.clients?"":" if no client connects"}.`}</>;
 }
 // #192 #193: one <dialog> for every confirmation, in place of the dialogs of the browser. o = {title (the
 // question), html (the result), fact, action (the name of the main button), danger (a red button),

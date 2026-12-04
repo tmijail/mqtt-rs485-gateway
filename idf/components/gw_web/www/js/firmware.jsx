@@ -1,5 +1,8 @@
 // Issue #311: the Firmware card (#215): the state of the slots, the download and the upload,
-// and the pre-flight check refusal (#192).
+// and the pre-flight check refusal (#192). #334: the parts that change are Preact trees that
+// fwRender() draws again into their containers (render() writes only the changed nodes); the
+// dialogs (ask() of dialog.js) still take an HTML text, with esc().
+import { render } from "preact";
 import { $, api } from "./core.js";
 import { esc } from "./fields.js";
 import { ask } from "./dialog.js";
@@ -34,13 +37,28 @@ function fwLast(w){
   default:return [head||"idle",st==="idle"?"No update since the boot.":tail,"idle",""];
  }
 }
+/* the panel of the state of the card, only when necessary (an upload, a download, a failed SHA-256,
+   the trial, recovery mode) */
+function Panel({ w, up, rec, run, other }) {
+ if(up){const pct=up.total?Math.floor(up.sent*100/up.total):0;
+  return <div class="panel" role="status"><h3>{`Upload of ${up.name}: ${pct} %`}</h3><div class="prog"><i style={`width:${pct}%`}></i></div><div class="mut">{`${up.sent} of ${up.total} B. SHA-256 check: ${up.sha?"on":"off"}.`}</div><p class="mut">Keep this page open until the end. During the upload, the gateway does not answer the other requests of this page.</p></div>}
+ if(w.phase==="downloading"){const v=(w.state||"").replace(/^downloading ?/,"")||"the image",pd=fwPend||{};let host="";try{host=pd.url?new URL(pd.url).host:""}catch(e){}
+  return <div class="panel" role="status"><h3>{`Download of ${v}: ${w.progress} %`}</h3><div class="prog"><i style={`width:${w.progress}%`}></i></div><div class="mut">{`${w.bytes}${w.total?` of ${w.total}`:""} B${host?`, from ${host}`:""}.${pd.url?` SHA-256 check: ${pd.sha?"on":"off"}.`:""}`}</div><p class="mut">At the end, the gateway verifies the image and restarts into it. The MQTT hosts get the NDEATH. You can close this page.</p></div>}
+ if(w.phase==="failed"&&w.sha256_file)
+  return <div class="panel pb" role="alert"><h3 class="bad">The update failed: the SHA-256 of the file does not agree</h3><div class="hash">{`Expected: ${w.sha256_expected}`}</div><div class="hash">{`File:\u00a0\u00a0\u00a0\u00a0 ${w.sha256_file}`}</div><p>{`The gateway did not install the image. ${run} continues to run. Examine the URL (or the file) and the SHA-256. Then try again.`}</p></div>;
+ if(w.trial){const left=w.trial_left_s||0,pct=Math.max(0,Math.min(100,Math.round((FWTRIAL-left)*100/FWTRIAL)));
+  return <div class="panel pw" role="status"><h3>{`${run} runs on trial${left?`: ${left} s left`:""}`}</h3><div class="prog warn"><i style={`width:${pct}%`}></i></div><p>{`The gateway examines itself. When it is in ${w.expected_mode||"normal"} mode for ${FWTRIAL} s, it confirms ${run}. No action is necessary.`}</p><p class="mut">{`If a reset occurs during the trial, ${other} runs again. Until the end of the trial, the gateway refuses a new update, a configuration save and the restart into ${other}.`}</p></div>}
+ if(rec)
+  return <div class="panel pb" role="alert"><h3 class="bad">Recovery mode: the configuration was rejected</h3>{fwCfgErr&&<p>{fwCfgErr}</p>}<p>The gateway does not poll and does not connect to MQTT.</p><p class="mut">{`Change the configuration in the Configuration tab.${w.cfg_prev_restore?" Or restore the configuration from before the update (below).":""}`}</p></div>;
+ return null;
+}
 export function fwRender(){
  const w=fwW||{},up=fwUp,dl=!up&&(w.phase==="downloading"||w.phase==="restarting"),rec=fwMode==="recovery"&&!sm0.active;
  const run=w.running||"this firmware",other=w.other||"the other slot";
  $("#fw-run").textContent=w.running||"…";
- $("#fw-run-s").innerHTML=`in ${esc(w.slot||"?")}${rec?' · <span class="bad">recovery mode</span>':""}${w.safe_mode?` · <span class="bad">safe mode: ${sm0.cause==="request"?"on request":`${w.boot_count} crash resets in a row`}</span>`:""}`;
+ render(<>{`in ${w.slot||"?"}`}{rec&&<> · <span class="bad">recovery mode</span></>}{w.safe_mode&&<> · <span class="bad">{`safe mode: ${sm0.cause==="request"?"on request":`${w.boot_count} crash resets in a row`}`}</span></>}</>,$("#fw-run-s"));
  const [lv,ls,ld,lc]=fwLast(w);
- $("#fw-last").className="v "+lc;$("#fw-last").innerHTML=`<span class="dot ${ld}"></span>${esc(lv)}`;$("#fw-last-s").textContent=ls;
+ $("#fw-last").className="v "+lc;render(<><span class={`dot ${ld}`}></span>{lv}</>,$("#fw-last"));$("#fw-last-s").textContent=ls;
  const empty=w.other_state==="empty"||!w.other_state;
  $("#fw-oth").className="v"+(empty?" mut":"");$("#fw-oth").textContent=empty?"empty":other;
  $("#fw-oth-s").textContent=`${w.other_slot||""}${empty?"":` · ${FWOS[w.other_state]||w.other_state}`}${w.other_why?`: ${w.other_why}`:""}`;
@@ -48,18 +66,7 @@ export function fwRender(){
  const pc=w.cfg_prev&&w.cfg_prev.version;$("#fw-pcfg").classList.toggle("hidden",!pc);
  if(pc)$("#fw-pcfg").textContent=`Configuration from before the update: ${w.cfg_prev.version}, ${fwDate(w.cfg_prev.saved)}.`;
  /* the panel of the state, only when necessary */
- let p="";
- if(up){const pct=up.total?Math.floor(up.sent*100/up.total):0;
-  p=`<div class="panel" role="status"><h3>Upload of ${esc(up.name)}: ${pct} %</h3><div class="prog"><i style="width:${pct}%"></i></div><div class="mut">${up.sent} of ${up.total} B. SHA-256 check: ${up.sha?"on":"off"}.</div><p class="mut">Keep this page open until the end. During the upload, the gateway does not answer the other requests of this page.</p></div>`}
- else if(w.phase==="downloading"){const v=(w.state||"").replace(/^downloading ?/,"")||"the image",pd=fwPend||{};let host="";try{host=pd.url?new URL(pd.url).host:""}catch(e){}
-  p=`<div class="panel" role="status"><h3>Download of ${esc(v)}: ${w.progress} %</h3><div class="prog"><i style="width:${w.progress}%"></i></div><div class="mut">${w.bytes}${w.total?` of ${w.total}`:""} B${host?`, from ${esc(host)}`:""}.${pd.url?` SHA-256 check: ${pd.sha?"on":"off"}.`:""}</div><p class="mut">At the end, the gateway verifies the image and restarts into it. The MQTT hosts get the NDEATH. You can close this page.</p></div>`}
- else if(w.phase==="failed"&&w.sha256_file)
-  p=`<div class="panel pb" role="alert"><h3 class="bad">The update failed: the SHA-256 of the file does not agree</h3><div class="hash">Expected: ${esc(w.sha256_expected)}</div><div class="hash">File:&nbsp;&nbsp;&nbsp;&nbsp; ${esc(w.sha256_file)}</div><p>The gateway did not install the image. ${esc(run)} continues to run. Examine the URL (or the file) and the SHA-256. Then try again.</p></div>`;
- else if(w.trial){const left=w.trial_left_s||0,pct=Math.max(0,Math.min(100,Math.round((FWTRIAL-left)*100/FWTRIAL)));
-  p=`<div class="panel pw" role="status"><h3>${esc(run)} runs on trial${left?`: ${left} s left`:""}</h3><div class="prog warn"><i style="width:${pct}%"></i></div><p>The gateway examines itself. When it is in ${esc(w.expected_mode||"normal")} mode for ${FWTRIAL} s, it confirms ${esc(run)}. No action is necessary.</p><p class="mut">If a reset occurs during the trial, ${esc(other)} runs again. Until the end of the trial, the gateway refuses a new update, a configuration save and the restart into ${esc(other)}.</p></div>`}
- else if(rec)
-  p=`<div class="panel pb" role="alert"><h3 class="bad">Recovery mode: the configuration was rejected</h3>${fwCfgErr?`<p>${esc(fwCfgErr)}</p>`:""}<p>The gateway does not poll and does not connect to MQTT.</p><p class="mut">Change the configuration in the Configuration tab.${w.cfg_prev_restore?" Or restore the configuration from before the update (below).":""}</p></div>`;
- $("#fw-panel").innerHTML=p;
+ render(<Panel w={w} up={up} rec={rec} run={run} other={other} />,$("#fw-panel"));
  /* #192: a download of this page that the pre-flight check refused: the box, with a button that sends it again with force */
  if(fwPend&&w.phase==="failed"&&FWREF.test(w.detail||"")){const d=fwPend;fwPend=null;
   fwref(w.detail,d.url.split("/").pop()||d.url,"Install into recovery mode",(v,er)=>fwForce(`Install ${v} into recovery mode?`,"Install into recovery mode",d.url,v,er,()=>fwDownload(d.url,d.sha,true)))}
@@ -80,9 +87,11 @@ export function fwRender(){
 // with each reason; its button calls go(version, reason) (#215: a confirmation, then the request again
 // with force). The same box for an upload, a download and the other slot. False for another error.
 function fwref(e,what,act,go){const b=$("#fw-ref"),m=FWREF.exec(e||"");
- b.classList.toggle("hidden",!m);if(!m)return false;
- b.innerHTML=`<h3>The pre-flight check refused ${esc(what)} (${esc(m[1])})</h3><ul>${m[2].split("; ").map(x=>`<li>${esc(cap1(x))}</li>`).join("")}</ul><p>You can ${act==="Install into recovery mode"?"install the image":"start the image"} in recovery mode. In recovery mode the gateway does not poll and does not connect to MQTT: only the network and this page operate. Then change or restore the configuration.</p>${/NVS/.test(m[2])?`<p class="warn"><b>Caution:</b> Do not install this image unless you accept the loss of the secrets. The image cannot read the NVS of this firmware, and it can erase it.</p>`:""}<div class="row"><button class="danger" id="fw-rgo">${act}</button><button id="fw-rno">Cancel</button></div>`;
- $("#fw-rgo").onclick=()=>go(m[1],m[2]);$("#fw-rno").onclick=()=>fwref();fwmsg("");return true}
+ b.classList.toggle("hidden",!m);render(m?<Refused what={what} ver={m[1]} why={m[2]} act={act} go={go} />:null,b);if(!m)return false;
+ fwmsg("");return true}
+function Refused({ what, ver, why, act, go }) {
+ return <><h3>{`The pre-flight check refused ${what} (${ver})`}</h3><ul>{why.split("; ").map((x)=><li>{cap1(x)}</li>)}</ul><p>{`You can ${act==="Install into recovery mode"?"install the image":"start the image"} in recovery mode. In recovery mode the gateway does not poll and does not connect to MQTT: only the network and this page operate. Then change or restore the configuration.`}</p>{/NVS/.test(why)&&<p class="warn"><b>Caution:</b> Do not install this image unless you accept the loss of the secrets. The image cannot read the NVS of this firmware, and it can erase it.</p>}<div class="row"><button class="danger" id="fw-rgo" onClick={()=>go(ver,why)}>{act}</button><button id="fw-rno" onClick={()=>fwref()}>Cancel</button></div></>;
+}
 /* #193: the confirmation of a forced install (into recovery mode) */
 async function fwForce(title,action,what,ver,er,go){
  if(!await ask({title,action,danger:true,fact:`${esc(what)} · the pre-flight check refused it`,html:`<p>The gateway installs the image although the pre-flight check refused it. The image then must only reach recovery mode: no polling and no MQTT.</p>${/NVS/.test(er)?`<p class="warnline"><b>Caution:</b> Do not continue unless you accept the loss of the secrets. ${esc(ver)} cannot read the NVS of this firmware, and it can erase it.</p>`:""}`}))return;

@@ -4,7 +4,7 @@ import { $, cfg } from "./core.js";
 import { get, textNow } from "./store.js";
 import { cardHead } from "./ui.jsx";
 import { tblUpd } from "./tags.jsx";
-import { cap1 } from "./firmware.js";
+import { cap1 } from "./firmware.jsx";
 import { pf, wc } from "./files.jsx";
 import { dtApply } from "./types.jsx";
 import { devApply, devTotals } from "./devices.jsx";

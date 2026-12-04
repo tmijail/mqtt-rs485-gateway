@@ -9,9 +9,9 @@ import { plur } from "./cards.js";
 import { rec290, upd191 } from "./save.js";
 import { lines, mount, Qi } from "./ui.jsx";
 import { xSync } from "./help.js";
-import { fwRender, fwUp, setFwCfgErr, setFwMode, setFwW } from "./firmware.js";
-import { ap, idShow, sd } from "./maintenance.js";
-import { lgChg } from "./log.js";
+import { fwRender, fwUp, setFwCfgErr, setFwMode, setFwW } from "./firmware.jsx";
+import { ap, idShow, sd } from "./maintenance.jsx";
+import { lgChg } from "./log.jsx";
 
 /* the last answer of GET /api/status, and the message of the last change of a DO ({text, bad}) */
 const stat = signal(null), doMsg = signal(null);
