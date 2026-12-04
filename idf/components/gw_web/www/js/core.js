@@ -13,6 +13,8 @@ export const NAMING=["sparkplug","umh"];
 export const PROTO=["3.1.1","5"];
 export const ROLE=["backup","primary"];
 export const LEVEL=["error","warning","info","debug"];
+/* #193: the page of the documentation site that tells how to turn on the web interface again */
+export const WEBOFF="https://mijail.ar/mqtt-rs485-gateway/how-to/recover-the-gateway/#the-web-interface-is-off";
 /* A read (GET) that gets no full answer in API_MS ends with status 0: a half-open connection must not
    stop the poll of the Status tab (it starts a new poll only after the answer, q2 of #310). A write
    has no time limit: a save of a large configuration can take longer, and its answer counts.

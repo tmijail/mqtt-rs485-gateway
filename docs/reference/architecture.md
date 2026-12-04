@@ -116,11 +116,12 @@ The web UI page is one HTML file with ES modules, in [`idf/components/gw_web/www
 | `umh.js` | The UMH topics of the metrics (#170) |
 | `localio.js` | The card **Local I/O** |
 | `types.js` | The card **Device types** (#213) and the template parameters (#276) |
-| `network.js` | The cards of the network, the services, MQTT, the web server and store & forward |
+| `network.js` | The lists of the cards MQTT and Modbus TCP (the backup brokers, the allowed clients), the TLS files, the confirmation before the web interface goes off, and store & forward |
 | `store.js` | The store of the Preact components (#312), with `@preact/signals`. It has a signal for each key that a component shows, the notes of the last check (#191, #290) and the open explainer (#190). `rule()` holds the rules of the form for each kind of control; `readForms()` uses it too. It also has the path access `get()` and `set()` |
 | `ui.jsx` | The Preact components `Control` and `Field` (the `field()` of `fields.js`), `Qi` (the (?) button) and `Explainer` (the one popup of the explainers) |
 | `time.jsx` | The card **Time** (`ntp.servers`) as a Preact component |
 | `syslog.jsx` | The card **Remote syslog** as Preact components |
+| `fieldcards.jsx` | The cards with fields only as Preact components (#328). These are **Gateway**, **Network (Ethernet)**, **Wi-Fi** with the list of the near networks (#208), **IPv6**, **Sparkplug** and **Firmware updates**. **Web interface**, **RS485** and the fields of **MQTT** and **Modbus TCP** are also there. The lists and the file fields of these cards stay in `network.js` |
 | `form.js` | The Configuration form (`renderForms`, `readForms`), the agreement of the form and the JSON tab, and the tabs |
 | `save.js` | The web password (#194), the errors and warnings at their fields (#191, #290), **Save and restart**, **Discard** and the load of the configuration |
 | `status.js` | The Status tab and the poll of `GET /api/status` |
@@ -140,7 +141,7 @@ The rules of the modules:
 - At evaluation time, a top-level value of a module reads only `core.js`. The other values come from functions at run time. In a cycle of imports, a value of another module can be not yet set.
 - The bundle has no global names. A browser test examines the page through the DOM, not through a variable of the script.
 - Each value in an HTML text goes through `esc()`, as before the modules (#308).
-- A `.jsx` module has Preact components. This is the trial of a frontend framework (#312). JSX escapes each value, thus the module has no HTML text and no `esc()`.
+- A `.jsx` module has Preact components (#312). The cards move to components in steps (#308). JSX escapes each value, thus the module has no HTML text and no `esc()`.
 - A component reads the signals of the store (`store.js`): the value of a key, the notes of a key and the open explainer. It draws again only when one of its signals changes.
 - A control writes its key into `cfg` at each input, with `rule()` of `store.js`, the same rules as `readForms()`. The reference of the rules is the document of the last draw of the form (`renderForms()`), not the current `cfg`. Thus a typed and then cleared field gives the value of that document again. A field that clears a key also removes each empty parent object that the reference does not have.
 - Preact draws at once, thus a module that reads the DOM after a change finds the result.
@@ -150,6 +151,10 @@ The rules of the modules:
 - `store.js` imports no module of `www/js/` other than `core.js`, which imports nothing (an ESLint rule). Thus no cycle of imports goes through a component.
 - x and + of the card Time go to the list handler of `actions.js` (`data-ladd`, `data-ldel` and `LISTS` of `network.js`), as for the other lists.
 - `renderForms()` removes the notes of the components, as it removes the error marks of the other cards.
+- A part of a card that is not a field reads the signals too (#328). The hint of **Update from MQTT** follows `sparkplug.group_id` and `sparkplug.edge_node_id`. The warnings of `web.enabled` and `web.https` show while their value is off. The second field of a new web password shows while `web.password` has a new value.
+- The state of the Wi-Fi scan (#208) is a signal of `fieldcards.jsx`. Thus the list stays when the form draws again. A click on a network puts its SSID into the field and sends an input event, as a typed value.
+- The second field of the web password has no `data-p`. `note191()` puts its note into the store under its id, `i-pw2`.
+- A card with a component and a part of the old code has two containers with `display:contents` in its grid. An example is `#f-otam` and `#f-otaca` of **Firmware updates**. Thus `innerHTML` of the old part does not remove the component.
 - A component does not convert a stored value of a wrong type when the form only shows it (decision of the product owner, 2026-12-03). For example, `"port": "514"` stays a text, and the bar shows no change. The validation marks the value at its field. The old cards convert such a value in `readForms()` until they move. This difference is temporary: it goes away when the last card moves.
 
 ## Tasks, queues and ownership

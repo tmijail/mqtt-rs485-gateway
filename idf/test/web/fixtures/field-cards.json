@@ -1,0 +1,189 @@
+{
+ "_comment": "Issue #328: the DOM of the fields of the cards with fields only on main (9b754c0), for the full configuration of the tests and without the optional keys of these cards (fieldDefaults() of test_webui.mjs). The move to Preact components keeps it. To write it again after an intended change of these cards: GW_WEBUI_WRITE_FIELD_DOM=1 node --test --test-name-pattern=\"#328\" test_webui.mjs, then look at the diff.",
+ "full": {
+  "#f-gw": [
+   "div.fld(span.lbl(label[for=i-gateway.name](\"Name\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Name][data-t=Name][data-x=gname][type=button](\"?\")) input#i-gateway.name[data-k=str][data-p=gateway.name][maxlength=63][placeholder=Pump panel 2]=\"Line 3 gateway\")",
+   "div.fld(span.lbl(label[for=i-gateway.location](\"Location\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Location][data-t=Location][data-x=gloc][type=button](\"?\")) input#i-gateway.location[data-k=str][data-p=gateway.location][maxlength=63][placeholder=Plant 2, hall B]=\"Hall B, panel 4\")",
+   "div.fld[style=grid-column: 1 / -1;](span.lbl(label[for=i-gateway.comment](\"Comment\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Comment][data-t=Comment][data-x=gcom][type=button](\"?\")) input#i-gateway.comment[data-k=str][data-p=gateway.comment][maxlength=255]=\"Browser tests (#310)\")"
+  ],
+  "#f-net": [
+   "div.fld(span.lbl(label[for=i-network.dhcp](\"DHCP\")) input#i-network.dhcp[data-def=1][data-k=bool][data-p=network.dhcp][type=checkbox]:unchecked)",
+   "div.fld(span.lbl(label[for=i-network.ip](\"IP\")) input#i-network.ip[data-k=str][data-p=network.ip]=\"192.168.1.50\")",
+   "div.fld(span.lbl(label[for=i-network.netmask](\"Netmask\")) input#i-network.netmask[data-k=str][data-p=network.netmask]=\"255.255.255.0\")",
+   "div.fld(span.lbl(label[for=i-network.gateway](\"Gateway\")) input#i-network.gateway[data-k=str][data-p=network.gateway]=\"192.168.1.1\")",
+   "div.fld(span.lbl(label[for=i-network.dns](\"DNS\")) input#i-network.dns[data-k=str][data-p=network.dns]=\"192.168.1.1\")",
+   "div.fld(span.lbl(label[for=i-network.hostname](\"Hostname\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Hostname][data-t=Hostname][data-x=host][type=button](\"?\")) input#i-network.hostname[data-k=str][data-p=network.hostname]=\"gw01\")",
+   "div.fld(span.lbl(label[for=i-network.mdns](\"mDNS (.local)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About mDNS (.local)][data-t=mDNS (.local)][data-x=mdns][type=button](\"?\")) input#i-network.mdns[data-def=1][data-k=bool][data-p=network.mdns][type=checkbox]:checked)"
+  ],
+  "#f-wifi": [
+   "div.fld(span.lbl(label[for=i-network.wifi.enabled](\"Enabled\")) input#i-network.wifi.enabled[data-def=0][data-k=bool][data-p=network.wifi.enabled][type=checkbox]:checked)",
+   "div.fld(span.lbl(label[for=i-network.wifi.role](\"Role\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Role][data-t=Role][data-x=role][type=button](\"?\")) select#i-network.wifi.role[data-def=backup][data-k=sel][data-p=network.wifi.role]=\"backup\"(option=\"backup\":selected(\"backup (default)\") option=\"primary\"(\"primary\")))",
+   "div.fld(span.lbl(label[for=i-network.wifi.failback_s](\"Failback (s)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Failback (s)][data-t=Failback (s)][data-x=fb][type=button](\"?\")) input#i-network.wifi.failback_s[data-k=int][data-p=network.wifi.failback_s][placeholder=30]=\"30\")"
+  ],
+  "#f-wifi2": [
+   "div.fld.span2(span.lbl(label[for=i-network.wifi.ssid](\"SSID\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About SSID][data-t=SSID][data-x=ssid][type=button](\"?\")) div.srow(input#i-network.wifi.ssid[data-k=str][data-p=network.wifi.ssid][maxlength=32]=\"plant\" button#w-find[aria-controls=w-nets][aria-expanded=false][type=button](\"Find networks\")))",
+   "div.fld(span.lbl(label[for=i-network.wifi.password](\"Password\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Password][data-t=Password][data-x=wpw][type=button](\"?\")) input#i-network.wifi.password[autocomplete=new-password][data-k=pw][data-p=network.wifi.password][maxlength=64][type=password]=\"********\")"
+  ],
+  "#f-wifi-ip": [
+   "div.fld(span.lbl(label[for=i-network.wifi.dhcp](\"DHCP\")) input#i-network.wifi.dhcp[data-def=1][data-k=bool][data-p=network.wifi.dhcp][type=checkbox]:unchecked)",
+   "div.fld(span.lbl(label[for=i-network.wifi.ip](\"IP\")) input#i-network.wifi.ip[data-k=str][data-p=network.wifi.ip]=\"192.168.2.50\")",
+   "div.fld(span.lbl(label[for=i-network.wifi.netmask](\"Netmask\")) input#i-network.wifi.netmask[data-k=str][data-p=network.wifi.netmask]=\"255.255.255.0\")",
+   "div.fld(span.lbl(label[for=i-network.wifi.gateway](\"Gateway\")) input#i-network.wifi.gateway[data-k=str][data-p=network.wifi.gateway]=\"192.168.2.1\")",
+   "div.fld(span.lbl(label[for=i-network.wifi.dns](\"DNS\")) input#i-network.wifi.dns[data-k=str][data-p=network.wifi.dns]=\"192.168.2.1\")"
+  ],
+  "#f-v6": [
+   "div.fld(span.lbl(label[for=i-network.ipv6.enabled](\"Enabled\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Enabled][data-t=Enabled][data-x=v6en][type=button](\"?\")) input#i-network.ipv6.enabled[data-def=0][data-k=bool][data-p=network.ipv6.enabled][type=checkbox]:checked)",
+   "div.fld(span.lbl(label[for=i-network.ipv6.slaac](\"SLAAC\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About SLAAC][data-t=SLAAC][data-x=slaac][type=button](\"?\")) input#i-network.ipv6.slaac[data-def=1][data-k=bool][data-p=network.ipv6.slaac][type=checkbox]:checked)",
+   "div.fld(span.lbl(label[for=i-network.ipv6.address](\"Static address (Ethernet)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Static address (Ethernet)][data-t=Static address (Ethernet)][data-x=v6addr][type=button](\"?\")) input#i-network.ipv6.address[data-k=str][data-p=network.ipv6.address]=\"2001:db8::50\")",
+   "div.fld(span.lbl(label[for=i-network.ipv6.dns](\"DNS (IPv6)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About DNS (IPv6)][data-t=DNS (IPv6)][data-x=v6dns][type=button](\"?\")) input#i-network.ipv6.dns[data-k=str][data-p=network.ipv6.dns]=\"2001:db8::53\")"
+  ],
+  "#f-mqtt": [
+   "div.fld(span.lbl(label[for=i-mqtt.host](\"Broker\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Broker][data-t=Broker][data-x=broker][type=button](\"?\")) input#i-mqtt.host[data-k=str][data-p=mqtt.host]=\"192.168.1.10\")",
+   "div.fld(span.lbl(label[for=i-mqtt.port](\"Port\")) input#i-mqtt.port[data-k=int][data-p=mqtt.port]=\"8883\")",
+   "div.fld(span.lbl(label[for=i-mqtt.client_id](\"Client ID\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Client ID][data-t=Client ID][data-x=cid][type=button](\"?\")) input#i-mqtt.client_id[data-k=str][data-p=mqtt.client_id]=\"gw01\")",
+   "div.fld(span.lbl(label[for=i-mqtt.username](\"User\")) input#i-mqtt.username[data-k=str][data-p=mqtt.username]=\"gw\")",
+   "div.fld(span.lbl(label[for=i-mqtt.password](\"Password\")) input#i-mqtt.password[autocomplete=new-password][data-k=pw][data-p=mqtt.password][type=password]=\"********\")",
+   "div.fld(span.lbl(label[for=i-mqtt.keepalive_s](\"Keepalive (s)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Keepalive (s)][data-t=Keepalive (s)][data-x=keep][type=button](\"?\")) input#i-mqtt.keepalive_s[data-k=int][data-p=mqtt.keepalive_s]=\"30\")",
+   "div.fld(span.lbl(label[for=i-mqtt.protocol](\"Protocol\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Protocol][data-t=Protocol][data-x=proto][type=button](\"?\")) select#i-mqtt.protocol[data-def=3.1.1][data-k=sel][data-p=mqtt.protocol]=\"5\"(option=\"3.1.1\"(\"3.1.1 (default)\") option=\"5\":selected(\"5\")))"
+  ],
+  "#f-bk2": [
+   "div.fld(span.lbl(label[for=i-mqtt.failover_after](\"Failover after (attempts)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Failover after (attempts)][data-t=Failover after (attempts)][data-x=fo][type=button](\"?\")) input#i-mqtt.failover_after[data-k=int][data-p=mqtt.failover_after][placeholder=3]=\"3\")",
+   "div.fld(span.lbl(label[for=i-mqtt.primary_return_s](\"Back to the primary after (s)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Back to the primary after (s)][data-t=Back to the primary after (s)][data-x=ret][type=button](\"?\")) input#i-mqtt.primary_return_s[data-k=int][data-p=mqtt.primary_return_s][placeholder=0]=\"600\" span.hint(\"0 = stay on the backup until it fails\"))"
+  ],
+  "#f-spb": [
+   "div.fld(span.lbl(label[for=i-sparkplug.group_id](\"Group ID\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Group ID][data-t=Group ID][data-x=group][type=button](\"?\")) input#i-sparkplug.group_id[data-k=str][data-p=sparkplug.group_id][maxlength=32]=\"Plant1\")",
+   "div.fld(span.lbl(label[for=i-sparkplug.edge_node_id](\"Edge node ID\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Edge node ID][data-t=Edge node ID][data-x=edge][type=button](\"?\")) input#i-sparkplug.edge_node_id[data-k=str][data-p=sparkplug.edge_node_id][maxlength=32]=\"GW01\")",
+   "div.fld(span.lbl(label[for=i-sparkplug.primary_host_id](\"Primary host ID\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Primary host ID][data-t=Primary host ID][data-x=phost][type=button](\"?\")) input#i-sparkplug.primary_host_id[data-k=str][data-p=sparkplug.primary_host_id][maxlength=32]=\"SCADA\")",
+   "div.fld(span.lbl(label[for=i-sparkplug.naming](\"Naming\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Naming][data-t=Naming][data-x=naming][type=button](\"?\")) select#i-sparkplug.naming[data-def=sparkplug][data-k=sel][data-p=sparkplug.naming]=\"sparkplug\"(option=\"sparkplug\":selected(\"sparkplug (default)\") option=\"umh\"(\"umh\")))",
+   "div.fld(span.lbl(label[for=i-sparkplug.diagnostics_s](\"Diagnostics period (s)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Diagnostics period (s)][data-t=Diagnostics period (s)][data-x=diag][type=button](\"?\")) input#i-sparkplug.diagnostics_s[data-k=int][data-p=sparkplug.diagnostics_s][placeholder=60]=\"60\" span.hint(\"0 = only in the NBIRTH\"))"
+  ],
+  "#f-ota": [
+   "div.fld(span.lbl(label[for=i-ota.mqtt](\"Update from MQTT\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Update from MQTT][data-t=Update from MQTT][data-x=otamqtt][type=button](\"?\")) input#i-ota.mqtt[aria-describedby=h-otamqtt][data-def=0][data-k=bool][data-p=ota.mqtt][type=checkbox]:checked span#h-otamqtt.hint(\"Off by default. Turn it on only when the broker lets only your Sparkplug host publish to spBv1.0/Plant1/NCMD/GW01.\"))"
+  ],
+  "#f-web": [
+   "div.fld(span.lbl(label[for=i-web.enabled](\"Enabled\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Enabled][data-t=Enabled][data-x=webon][type=button](\"?\")) input#i-web.enabled[data-def=1][data-k=bool][data-p=web.enabled][type=checkbox]:checked)",
+   "div.fld(span.lbl(label[for=i-web.https](\"HTTPS\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About HTTPS][data-t=HTTPS][data-x=https][type=button](\"?\")) input#i-web.https[data-def=1][data-k=bool][data-p=web.https][type=checkbox]:checked)",
+   "div.fld(span.lbl(label[for=i-web.https_port](\"HTTPS port\")) input#i-web.https_port[data-k=int][data-p=web.https_port][placeholder=443]=\"443\")",
+   "div.fld(span.lbl(label[for=i-web.port](\"HTTP port\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About HTTP port][data-t=HTTP port][data-x=http][type=button](\"?\")) input#i-web.port[data-k=int][data-p=web.port][placeholder=80]=\"80\")",
+   "div.fld(span.lbl(label[for=i-web.username](\"User\")) input#i-web.username[data-k=str][data-p=web.username]=\"admin\")",
+   "div.fld(span.lbl(label[for=i-web.password](\"Password (8 to 63)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Password (8 to 63)][data-t=Password (8 to 63)][data-x=webpw][type=button](\"?\")) input#i-web.password[autocomplete=new-password][data-k=pw][data-p=web.password][maxlength=63][type=password]=\"********\")",
+   "div#pw2-f.fld.hidden(span.lbl(label[for=i-pw2](\"Confirm the password\")) input#i-pw2[autocomplete=new-password][maxlength=63][type=password]=\"\" span.hint(\"After the restart, the browser asks for the new password. The Wi-Fi password of the access point changes to the new password.\"))"
+  ],
+  "#f-mbtcp": [
+   "div.fld(span.lbl(label[for=i-modbus_tcp.enabled](\"Enabled\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Enabled][data-t=Enabled][data-x=mben][type=button](\"?\")) input#i-modbus_tcp.enabled[data-def=0][data-k=bool][data-p=modbus_tcp.enabled][type=checkbox]:checked span.hint(\"No authentication. Limit the clients below.\"))",
+   "div.fld(span.lbl(label[for=i-modbus_tcp.port](\"Port\")) input#i-modbus_tcp.port[data-k=int][data-p=modbus_tcp.port][placeholder=502]=\"502\")",
+   "div.fld(span.lbl(label[for=i-modbus_tcp.idle_timeout_s](\"Idle timeout (s)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Idle timeout (s)][data-t=Idle timeout (s)][data-x=idle][type=button](\"?\")) input#i-modbus_tcp.idle_timeout_s[data-k=int][data-p=modbus_tcp.idle_timeout_s][placeholder=60]=\"60\")"
+  ],
+  "#f-mbloc": [
+   "div.fld(span.lbl(label[for=i-modbus_tcp.local_unit_id](\"Local unit ID\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Local unit ID][data-t=Local unit ID][data-x=lunit][type=button](\"?\")) input#i-modbus_tcp.local_unit_id[data-k=int][data-p=modbus_tcp.local_unit_id][placeholder=0 = off]=\"100\")",
+   "div.fld(span.lbl(label[for=i-modbus_tcp.local_writes](\"Local writes (DOs)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Local writes (DOs)][data-t=Local writes (DOs)][data-x=lwr][type=button](\"?\")) input#i-modbus_tcp.local_writes[data-def=0][data-k=bool][data-p=modbus_tcp.local_writes][type=checkbox]:checked)"
+  ],
+  "#f-rs485": [
+   "div.fld(span.lbl(label[for=i-rs485.baud](\"Baud rate\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Baud rate][data-t=Baud rate][data-x=baud][type=button](\"?\")) input#i-rs485.baud[data-k=int][data-p=rs485.baud]=\"19200\")",
+   "div.fld(span.lbl(label[for=i-rs485.parity](\"Parity\")) select#i-rs485.parity[data-def=none][data-k=sel][data-p=rs485.parity]=\"even\"(option=\"none\"(\"none (default)\") option=\"even\":selected(\"even\") option=\"odd\"(\"odd\")))",
+   "div.fld(span.lbl(label[for=i-rs485.stop_bits](\"Stop bits\")) input#i-rs485.stop_bits[data-k=int][data-p=rs485.stop_bits]=\"1\")",
+   "div.fld(span.lbl(label[for=i-rs485.response_timeout_ms](\"Timeout (ms)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Timeout (ms)][data-t=Timeout (ms)][data-x=tmo][type=button](\"?\")) input#i-rs485.response_timeout_ms[data-k=int][data-p=rs485.response_timeout_ms]=\"200\")",
+   "div.fld(span.lbl(label[for=i-rs485.retries](\"Retries\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Retries][data-t=Retries][data-x=retry][type=button](\"?\")) input#i-rs485.retries[data-k=int][data-p=rs485.retries]=\"2\")",
+   "div.fld(span.lbl(label[for=i-rs485.inter_frame_delay_ms](\"Inter-frame delay (ms)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Inter-frame delay (ms)][data-t=Inter-frame delay (ms)][data-x=ifd][type=button](\"?\")) input#i-rs485.inter_frame_delay_ms[data-k=int][data-p=rs485.inter_frame_delay_ms]=\"5\")"
+  ],
+  "#w-nets": [
+   "nets hidden",
+   "group",
+   "Wi-Fi networks near the gateway",
+   0
+  ]
+ },
+ "defaults": {
+  "#f-gw": [
+   "div.fld(span.lbl(label[for=i-gateway.name](\"Name\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Name][data-t=Name][data-x=gname][type=button](\"?\")) input#i-gateway.name[data-k=str][data-p=gateway.name][maxlength=63][placeholder=Pump panel 2]=\"\")",
+   "div.fld(span.lbl(label[for=i-gateway.location](\"Location\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Location][data-t=Location][data-x=gloc][type=button](\"?\")) input#i-gateway.location[data-k=str][data-p=gateway.location][maxlength=63][placeholder=Plant 2, hall B]=\"\")",
+   "div.fld[style=grid-column: 1 / -1;](span.lbl(label[for=i-gateway.comment](\"Comment\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Comment][data-t=Comment][data-x=gcom][type=button](\"?\")) input#i-gateway.comment[data-k=str][data-p=gateway.comment][maxlength=255]=\"\")"
+  ],
+  "#f-net": [
+   "div.fld(span.lbl(label[for=i-network.dhcp](\"DHCP\")) input#i-network.dhcp[data-def=1][data-k=bool][data-p=network.dhcp][type=checkbox]:checked)",
+   "div.fld(span.lbl(label[for=i-network.ip](\"IP\")) input#i-network.ip[data-k=str][data-p=network.ip]=\"\")",
+   "div.fld(span.lbl(label[for=i-network.netmask](\"Netmask\")) input#i-network.netmask[data-k=str][data-p=network.netmask]=\"\")",
+   "div.fld(span.lbl(label[for=i-network.gateway](\"Gateway\")) input#i-network.gateway[data-k=str][data-p=network.gateway]=\"\")",
+   "div.fld(span.lbl(label[for=i-network.dns](\"DNS\")) input#i-network.dns[data-k=str][data-p=network.dns]=\"\")",
+   "div.fld(span.lbl(label[for=i-network.hostname](\"Hostname\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Hostname][data-t=Hostname][data-x=host][type=button](\"?\")) input#i-network.hostname[data-k=str][data-p=network.hostname]=\"\")",
+   "div.fld(span.lbl(label[for=i-network.mdns](\"mDNS (.local)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About mDNS (.local)][data-t=mDNS (.local)][data-x=mdns][type=button](\"?\")) input#i-network.mdns[data-def=1][data-k=bool][data-p=network.mdns][type=checkbox]:checked)"
+  ],
+  "#f-wifi": [
+   "div.fld(span.lbl(label[for=i-network.wifi.enabled](\"Enabled\")) input#i-network.wifi.enabled[data-def=0][data-k=bool][data-p=network.wifi.enabled][type=checkbox]:unchecked)",
+   "div.fld(span.lbl(label[for=i-network.wifi.role](\"Role\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Role][data-t=Role][data-x=role][type=button](\"?\")) select#i-network.wifi.role[data-def=backup][data-k=sel][data-p=network.wifi.role]=\"backup\"(option=\"backup\":selected(\"backup (default)\") option=\"primary\"(\"primary\")))",
+   "div.fld(span.lbl(label[for=i-network.wifi.failback_s](\"Failback (s)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Failback (s)][data-t=Failback (s)][data-x=fb][type=button](\"?\")) input#i-network.wifi.failback_s[data-k=int][data-p=network.wifi.failback_s][placeholder=30]=\"\")"
+  ],
+  "#f-wifi2": [
+   "div.fld.span2(span.lbl(label[for=i-network.wifi.ssid](\"SSID\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About SSID][data-t=SSID][data-x=ssid][type=button](\"?\")) div.srow(input#i-network.wifi.ssid[data-k=str][data-p=network.wifi.ssid][maxlength=32]=\"\" button#w-find[aria-controls=w-nets][aria-expanded=false][type=button](\"Find networks\")))",
+   "div.fld(span.lbl(label[for=i-network.wifi.password](\"Password\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Password][data-t=Password][data-x=wpw][type=button](\"?\")) input#i-network.wifi.password[autocomplete=new-password][data-k=pw][data-p=network.wifi.password][maxlength=64][type=password]=\"********\")"
+  ],
+  "#f-wifi-ip": [
+   "div.fld(span.lbl(label[for=i-network.wifi.dhcp](\"DHCP\")) input#i-network.wifi.dhcp[data-def=1][data-k=bool][data-p=network.wifi.dhcp][type=checkbox]:checked)",
+   "div.fld(span.lbl(label[for=i-network.wifi.ip](\"IP\")) input#i-network.wifi.ip[data-k=str][data-p=network.wifi.ip]=\"\")",
+   "div.fld(span.lbl(label[for=i-network.wifi.netmask](\"Netmask\")) input#i-network.wifi.netmask[data-k=str][data-p=network.wifi.netmask]=\"\")",
+   "div.fld(span.lbl(label[for=i-network.wifi.gateway](\"Gateway\")) input#i-network.wifi.gateway[data-k=str][data-p=network.wifi.gateway]=\"\")",
+   "div.fld(span.lbl(label[for=i-network.wifi.dns](\"DNS\")) input#i-network.wifi.dns[data-k=str][data-p=network.wifi.dns]=\"\")"
+  ],
+  "#f-v6": [
+   "div.fld(span.lbl(label[for=i-network.ipv6.enabled](\"Enabled\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Enabled][data-t=Enabled][data-x=v6en][type=button](\"?\")) input#i-network.ipv6.enabled[data-def=0][data-k=bool][data-p=network.ipv6.enabled][type=checkbox]:unchecked)",
+   "div.fld(span.lbl(label[for=i-network.ipv6.slaac](\"SLAAC\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About SLAAC][data-t=SLAAC][data-x=slaac][type=button](\"?\")) input#i-network.ipv6.slaac[data-def=1][data-k=bool][data-p=network.ipv6.slaac][type=checkbox]:checked)",
+   "div.fld(span.lbl(label[for=i-network.ipv6.address](\"Static address (Ethernet)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Static address (Ethernet)][data-t=Static address (Ethernet)][data-x=v6addr][type=button](\"?\")) input#i-network.ipv6.address[data-k=str][data-p=network.ipv6.address]=\"\")",
+   "div.fld(span.lbl(label[for=i-network.ipv6.dns](\"DNS (IPv6)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About DNS (IPv6)][data-t=DNS (IPv6)][data-x=v6dns][type=button](\"?\")) input#i-network.ipv6.dns[data-k=str][data-p=network.ipv6.dns]=\"\")"
+  ],
+  "#f-mqtt": [
+   "div.fld(span.lbl(label[for=i-mqtt.host](\"Broker\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Broker][data-t=Broker][data-x=broker][type=button](\"?\")) input#i-mqtt.host[data-k=str][data-p=mqtt.host]=\"192.168.1.10\")",
+   "div.fld(span.lbl(label[for=i-mqtt.port](\"Port\")) input#i-mqtt.port[data-k=int][data-p=mqtt.port]=\"\")",
+   "div.fld(span.lbl(label[for=i-mqtt.client_id](\"Client ID\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Client ID][data-t=Client ID][data-x=cid][type=button](\"?\")) input#i-mqtt.client_id[data-k=str][data-p=mqtt.client_id]=\"\")",
+   "div.fld(span.lbl(label[for=i-mqtt.username](\"User\")) input#i-mqtt.username[data-k=str][data-p=mqtt.username]=\"\")",
+   "div.fld(span.lbl(label[for=i-mqtt.password](\"Password\")) input#i-mqtt.password[autocomplete=new-password][data-k=pw][data-p=mqtt.password][type=password]=\"********\")",
+   "div.fld(span.lbl(label[for=i-mqtt.keepalive_s](\"Keepalive (s)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Keepalive (s)][data-t=Keepalive (s)][data-x=keep][type=button](\"?\")) input#i-mqtt.keepalive_s[data-k=int][data-p=mqtt.keepalive_s]=\"\")",
+   "div.fld(span.lbl(label[for=i-mqtt.protocol](\"Protocol\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Protocol][data-t=Protocol][data-x=proto][type=button](\"?\")) select#i-mqtt.protocol[data-def=3.1.1][data-k=sel][data-p=mqtt.protocol]=\"3.1.1\"(option=\"3.1.1\":selected(\"3.1.1 (default)\") option=\"5\"(\"5\")))"
+  ],
+  "#f-bk2": [
+   "div.fld(span.lbl(label[for=i-mqtt.failover_after](\"Failover after (attempts)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Failover after (attempts)][data-t=Failover after (attempts)][data-x=fo][type=button](\"?\")) input#i-mqtt.failover_after[data-k=int][data-p=mqtt.failover_after][placeholder=3]=\"\")",
+   "div.fld(span.lbl(label[for=i-mqtt.primary_return_s](\"Back to the primary after (s)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Back to the primary after (s)][data-t=Back to the primary after (s)][data-x=ret][type=button](\"?\")) input#i-mqtt.primary_return_s[data-k=int][data-p=mqtt.primary_return_s][placeholder=0]=\"\" span.hint(\"0 = stay on the backup until it fails\"))"
+  ],
+  "#f-spb": [
+   "div.fld(span.lbl(label[for=i-sparkplug.group_id](\"Group ID\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Group ID][data-t=Group ID][data-x=group][type=button](\"?\")) input#i-sparkplug.group_id[data-k=str][data-p=sparkplug.group_id][maxlength=32]=\"Plant1\")",
+   "div.fld(span.lbl(label[for=i-sparkplug.edge_node_id](\"Edge node ID\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Edge node ID][data-t=Edge node ID][data-x=edge][type=button](\"?\")) input#i-sparkplug.edge_node_id[data-k=str][data-p=sparkplug.edge_node_id][maxlength=32]=\"GW01\")",
+   "div.fld(span.lbl(label[for=i-sparkplug.primary_host_id](\"Primary host ID\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Primary host ID][data-t=Primary host ID][data-x=phost][type=button](\"?\")) input#i-sparkplug.primary_host_id[data-k=str][data-p=sparkplug.primary_host_id][maxlength=32]=\"\")",
+   "div.fld(span.lbl(label[for=i-sparkplug.naming](\"Naming\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Naming][data-t=Naming][data-x=naming][type=button](\"?\")) select#i-sparkplug.naming[data-def=sparkplug][data-k=sel][data-p=sparkplug.naming]=\"sparkplug\"(option=\"sparkplug\":selected(\"sparkplug (default)\") option=\"umh\"(\"umh\")))",
+   "div.fld(span.lbl(label[for=i-sparkplug.diagnostics_s](\"Diagnostics period (s)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Diagnostics period (s)][data-t=Diagnostics period (s)][data-x=diag][type=button](\"?\")) input#i-sparkplug.diagnostics_s[data-k=int][data-p=sparkplug.diagnostics_s][placeholder=60]=\"\" span.hint(\"0 = only in the NBIRTH\"))"
+  ],
+  "#f-ota": [
+   "div.fld(span.lbl(label[for=i-ota.mqtt](\"Update from MQTT\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Update from MQTT][data-t=Update from MQTT][data-x=otamqtt][type=button](\"?\")) input#i-ota.mqtt[aria-describedby=h-otamqtt][data-def=0][data-k=bool][data-p=ota.mqtt][type=checkbox]:unchecked span#h-otamqtt.hint(\"Off by default. Turn it on only when the broker lets only your Sparkplug host publish to spBv1.0/Plant1/NCMD/GW01.\"))"
+  ],
+  "#f-web": [
+   "div.fld(span.lbl(label[for=i-web.enabled](\"Enabled\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Enabled][data-t=Enabled][data-x=webon][type=button](\"?\")) input#i-web.enabled[data-def=1][data-k=bool][data-p=web.enabled][type=checkbox]:checked)",
+   "div.fld(span.lbl(label[for=i-web.https](\"HTTPS\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About HTTPS][data-t=HTTPS][data-x=https][type=button](\"?\")) input#i-web.https[data-def=1][data-k=bool][data-p=web.https][type=checkbox]:checked)",
+   "div.fld(span.lbl(label[for=i-web.https_port](\"HTTPS port\")) input#i-web.https_port[data-k=int][data-p=web.https_port][placeholder=443]=\"\")",
+   "div.fld(span.lbl(label[for=i-web.port](\"HTTP port\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About HTTP port][data-t=HTTP port][data-x=http][type=button](\"?\")) input#i-web.port[data-k=int][data-p=web.port][placeholder=80]=\"\")",
+   "div.fld(span.lbl(label[for=i-web.username](\"User\")) input#i-web.username[data-k=str][data-p=web.username]=\"\")",
+   "div.fld(span.lbl(label[for=i-web.password](\"Password (8 to 63)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Password (8 to 63)][data-t=Password (8 to 63)][data-x=webpw][type=button](\"?\")) input#i-web.password[autocomplete=new-password][data-k=pw][data-p=web.password][maxlength=63][type=password]=\"********\")",
+   "div#pw2-f.fld.hidden(span.lbl(label[for=i-pw2](\"Confirm the password\")) input#i-pw2[autocomplete=new-password][maxlength=63][type=password]=\"\" span.hint(\"After the restart, the browser asks for the new password. The Wi-Fi password of the access point changes to the new password.\"))"
+  ],
+  "#f-mbtcp": [
+   "div.fld(span.lbl(label[for=i-modbus_tcp.enabled](\"Enabled\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Enabled][data-t=Enabled][data-x=mben][type=button](\"?\")) input#i-modbus_tcp.enabled[data-def=0][data-k=bool][data-p=modbus_tcp.enabled][type=checkbox]:unchecked span.hint(\"No authentication. Limit the clients below.\"))",
+   "div.fld(span.lbl(label[for=i-modbus_tcp.port](\"Port\")) input#i-modbus_tcp.port[data-k=int][data-p=modbus_tcp.port][placeholder=502]=\"\")",
+   "div.fld(span.lbl(label[for=i-modbus_tcp.idle_timeout_s](\"Idle timeout (s)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Idle timeout (s)][data-t=Idle timeout (s)][data-x=idle][type=button](\"?\")) input#i-modbus_tcp.idle_timeout_s[data-k=int][data-p=modbus_tcp.idle_timeout_s][placeholder=60]=\"\")"
+  ],
+  "#f-mbloc": [
+   "div.fld(span.lbl(label[for=i-modbus_tcp.local_unit_id](\"Local unit ID\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Local unit ID][data-t=Local unit ID][data-x=lunit][type=button](\"?\")) input#i-modbus_tcp.local_unit_id[data-k=int][data-p=modbus_tcp.local_unit_id][placeholder=0 = off]=\"\")",
+   "div.fld(span.lbl(label[for=i-modbus_tcp.local_writes](\"Local writes (DOs)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Local writes (DOs)][data-t=Local writes (DOs)][data-x=lwr][type=button](\"?\")) input#i-modbus_tcp.local_writes[data-def=0][data-k=bool][data-p=modbus_tcp.local_writes][type=checkbox]:unchecked)"
+  ],
+  "#f-rs485": [
+   "div.fld(span.lbl(label[for=i-rs485.baud](\"Baud rate\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Baud rate][data-t=Baud rate][data-x=baud][type=button](\"?\")) input#i-rs485.baud[data-k=int][data-p=rs485.baud]=\"\")",
+   "div.fld(span.lbl(label[for=i-rs485.parity](\"Parity\")) select#i-rs485.parity[data-def=none][data-k=sel][data-p=rs485.parity]=\"none\"(option=\"none\":selected(\"none (default)\") option=\"even\"(\"even\") option=\"odd\"(\"odd\")))",
+   "div.fld(span.lbl(label[for=i-rs485.stop_bits](\"Stop bits\")) input#i-rs485.stop_bits[data-k=int][data-p=rs485.stop_bits]=\"\")",
+   "div.fld(span.lbl(label[for=i-rs485.response_timeout_ms](\"Timeout (ms)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Timeout (ms)][data-t=Timeout (ms)][data-x=tmo][type=button](\"?\")) input#i-rs485.response_timeout_ms[data-k=int][data-p=rs485.response_timeout_ms]=\"\")",
+   "div.fld(span.lbl(label[for=i-rs485.retries](\"Retries\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Retries][data-t=Retries][data-x=retry][type=button](\"?\")) input#i-rs485.retries[data-k=int][data-p=rs485.retries]=\"\")",
+   "div.fld(span.lbl(label[for=i-rs485.inter_frame_delay_ms](\"Inter-frame delay (ms)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About Inter-frame delay (ms)][data-t=Inter-frame delay (ms)][data-x=ifd][type=button](\"?\")) input#i-rs485.inter_frame_delay_ms[data-k=int][data-p=rs485.inter_frame_delay_ms]=\"\")"
+  ],
+  "#w-nets": [
+   "nets hidden",
+   "group",
+   "Wi-Fi networks near the gateway",
+   0
+  ]
+ }
+}

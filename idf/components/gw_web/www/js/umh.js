@@ -1,5 +1,5 @@
 // Issue #311: the UMH topics of the metrics (#170).
-import { $, cfg, pfx } from "./core.js";
+import { cfg, pfx } from "./core.js";
 import { esc, get } from "./fields.js";
 import { dtNames } from "./types.js";
 
@@ -19,5 +19,4 @@ export function updTopics(){
   const loc=umhLevels(id).map(l=>l[0]==="_"?`<span class="bad" title="UMH Core reads a level that starts with _ as the data contract">${esc(l)}</span>`:esc(l)).join(".");
   e.innerHTML=`Sparkplug: spBv1.0/${esc(g)}/DDATA/${esc(n)}/${esc(id)} <span class="mut">(${new TextEncoder().encode(id).length} bytes)</span><br>UMH: umh.v1.${loc}._raw.${esc(umhTag(t))}`;
  });
- const h=$("#h-otamqtt");if(h)h.textContent=`Off by default. Turn it on only when the broker lets only your Sparkplug host publish to spBv1.0/${g}/NCMD/${n}.`;
 }
