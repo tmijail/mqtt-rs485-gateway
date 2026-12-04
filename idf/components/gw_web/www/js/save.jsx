@@ -104,7 +104,10 @@ let busy290=false,pin290=false;
    the same document applies it again, for example after the load of a missing PEM file */
 export const rec290=()=>!!st0&&st0.mode==="recovery";
 /* while busy, the forms and the editor take no input: the PUT sends the document of the dry run */
-function busy(on,t){busy290=on;const b=$("#b-save");b.disabled=on;b.setAttribute("aria-busy",on?"true":"false");$("main").inert=on;if(t)msg(t)}
+/* #290: Save and restart is disabled from the click to the answer, also during its confirmation;
+   #376: with aria-disabled, so that it keeps the focus and a dialog gives the focus back to it.
+   save290() ignores a click while busy290 */
+function busy(on,t){busy290=on;const b=$("#b-save");if(on)b.setAttribute("aria-disabled","true");else b.removeAttribute("aria-disabled");b.setAttribute("aria-busy",on?"true":"false");$("main").inert=on;if(t)msg(t)}
 export async function save290(){
  if(busy290||!same194())return;
  const b=body();if(b==null)return;

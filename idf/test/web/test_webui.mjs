@@ -6506,13 +6506,14 @@ test("a DO button is disabled while its request runs, and enabled after its answ
     await page.route("**/api/do", async (r) => { sent++; await hold.p; await r.continue(); });
     await confirmDo(4, "Turn on DO 4?");
     await until(() => sent === 1, "the request of DO 4");
-    await page.waitForFunction((s) => document.querySelector(s).disabled, b4);
+    // #376: disabled with aria-disabled, so that the button keeps the focus
+    await page.waitForFunction((s) => document.querySelector(s).getAttribute("aria-disabled") === "true", b4);
     await waitPolls(nPolls() + 2);
     assert.equal(await page.isDisabled(b4), true, "the polls keep the button disabled");
     assert.equal(await page.isDisabled(doBtn(2)), false, "only the button of the request");
     hold.release();
     await page.locator("#st-io").getByText("DO 4 is on.").waitFor();
-    await page.waitForFunction((s) => !document.querySelector(s).disabled, b4);
+    await page.waitForFunction((s) => !document.querySelector(s).hasAttribute("aria-disabled"), b4);
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
@@ -7628,6 +7629,119 @@ test("the answer of the load of the old file keeps the examination of the new pi
         await page.locator("#dlg[open]").waitFor({ state: "detached" });
         put = deferred();
     }
+});
+
+/* #376: a button whose request runs keeps the focus (aria-disabled, not disabled), a second click
+   sends nothing, and a live region gives the result. Each test fails before #376: the focus went to
+   the body of the page. */
+const focusId = () => page.evaluate(() => document.activeElement.id || document.activeElement.tagName);
+
+test("Find networks and Read keep the focus during their request; the result is announced (#376)", async () => {
+    await open(undefined, (p) => p.clock.install());
+    await tab("config");
+    const seen = await wifiRoute({ status: 200, body: { state: "done", simulated: true, networks: NETS } });
+    await page.focus("#w-find");
+    await page.keyboard.press("Enter");
+    await waitText("#w-find", /^Finding networks…$/);
+    assert.deepEqual([await focusId(), await page.getAttribute("#w-find", "aria-disabled")], ["w-find", "true"]);
+    assert.equal(await page.textContent("#w-said"), "The gateway looks for Wi-Fi networks.");
+    await page.keyboard.press("Enter");
+    await page.clock.runFor(3000);
+    await page.locator("#w-nets button.net").first().waitFor();
+    assert.deepEqual(seen, ["?new=1", "", ""], "the second Enter starts no second search");
+    assert.deepEqual([await focusId(), await page.textContent("#w-said"), await page.getAttribute("#w-said", "role")], ["w-find", "3 networks near the gateway.", "status"]);
+    // Modbus test read
+    const hold = deferred();
+    let n = 0;
+    await page.route("**/api/modbus/read", async (r) => { n++; await hold.p; await r.fallback(); });
+    await page.focus("#mb-read");
+    await page.keyboard.press("Enter");
+    await until(() => n === 1, "the read");
+    await page.keyboard.press("Enter");
+    assert.deepEqual([await focusId(), await page.getAttribute("#mb-read", "aria-disabled"), await page.getAttribute("#mb-msg", "role")], ["mb-read", "true", "status"]);
+    hold.release();
+    await page.locator("#mb-msg.ok").waitFor();
+    assert.deepEqual([n, await focusId(), await page.getAttribute("#mb-read", "aria-disabled")], [1, "mb-read", null], "one read; the focus stays");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("a DO button keeps the focus after its dialog and during its request (#376)", async () => {
+    await openIo();
+    const hold = deferred();
+    let n = 0;
+    await page.route("**/api/do", async (r) => { n++; await hold.p; await r.continue(); });
+    await page.focus(doBtn(4));
+    await page.keyboard.press("Enter");
+    await (await dialog("Turn on DO 4?")).click();
+    await until(() => n === 1, "the request of DO 4");
+    assert.deepEqual([await focusId(), await page.getAttribute(doBtn(4), "aria-disabled")], ["BUTTON", "true"]);
+    assert.equal(await page.evaluate((s) => document.activeElement === document.querySelector(s), doBtn(4)), true, "the dialog gives the focus back to the button");
+    await page.keyboard.press("Enter");
+    hold.release();
+    await page.locator("#st-io").getByText("DO 4 is on.").waitFor();
+    assert.equal(n, 1, "the second Enter sends nothing");
+    assert.equal(await page.evaluate((s) => document.activeElement === document.querySelector(s), doBtn(4)), true);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("Save and restart keeps the focus: Esc in its confirmation gives the focus back to it, and it sends one request (#290, #376)", async () => {
+    await open();
+    await tab("config");
+    await page.fill('[data-p="mqtt.keepalive_s"]', "31");
+    await page.locator("#b-save").waitFor();
+    await page.focus("#b-save");
+    await page.keyboard.press("Enter");
+    await saveDialog();
+    assert.equal(await page.getAttribute("#b-save", "aria-disabled"), "true", "#290: disabled during its confirmation");
+    await page.keyboard.press("Escape");
+    await page.locator("#dlg[open]").waitFor({ state: "detached" });
+    await page.locator("#msg").getByText(/^Not saved\./).waitFor();
+    assert.deepEqual([await focusId(), await page.getAttribute("#b-save", "aria-disabled")], ["b-save", null]);
+    // a second Enter during the dry run sends nothing (#290)
+    const hold = deferred();
+    await page.route((u) => u.pathname === "/api/config" && u.search === "?dry_run=1", async (r) => { await hold.p; await r.fallback(); });
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    hold.release();
+    await saveDialog();
+    assert.equal(mock.requests.filter((r) => r.method === "PUT" && r.path === "/api/config?dry_run=1").length, 2, "one dry run for each save: the second Enter sent nothing");
+    await page.keyboard.press("Escape");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("OK of a load dialog keeps the focus after an error of the gateway (#376)", async () => {
+    await openFiles();
+    await filesRoute(() => FILES0(), (q) => (q.get("dry_run") === "1" ? { status: 200, body: { files: [newCa] } } : { status: 500, body: { error: "flash full" } }));
+    await page.click("#pf-load");
+    await dialog("Load a file");
+    await pick("f", "a.pem");
+    await waitText("#pf-ex", /^The gateway examined the file\./);
+    await page.focus("#dlg-ok");
+    await page.keyboard.press("Enter");
+    await page.locator("#pf-ex").getByText(/flash full/).waitFor();
+    assert.deepEqual([await focusId(), await page.isDisabled("#dlg-ok")], ["dlg-ok", false]);
+    await page.click("#dlg-no");
+});
+
+test("Install keeps the place of the focus during an upload and after a refusal of the pre-flight check (#376)", async () => {
+    await openFw(fwW0());
+    const hold = deferred();
+    await page.route("**/api/firmware", async (r) => {
+        if (r.request().method() !== "POST") return r.fallback();
+        await hold.p;
+        await r.fulfill({ status: 409, json: { error: "pre-flight check: image e2e-v9 refused: NVS format 3 (this firmware reads 2); force installs it into recovery mode" } });
+    });
+    await page.click('#fw-card [data-src="file"]');
+    await page.setInputFiles("#fw-file", { name: "gw.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(4096, 0xe9) });
+    await page.focus("#fw-go");
+    await page.keyboard.press("Enter");
+    await (await dialog("Install gw.bin?")).click();
+    await page.locator("#fw-lock:not(.hidden)").waitFor();
+    assert.equal(await focusId(), "fw-lock", "the focus is on the lock text while the area is inert");
+    hold.release();
+    await page.locator("#fw-ref:not(.hidden)").waitFor();
+    assert.equal(await focusId(), "fw-go", "the focus is back on Install");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 describe("web UI", { concurrency: JOBS }, () => {

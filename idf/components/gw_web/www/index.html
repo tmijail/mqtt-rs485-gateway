@@ -25,6 +25,10 @@ button.pri{background:var(--acc);border-color:var(--acc);color:#fff}button.sel{b
 @media (prefers-color-scheme:dark){button.pri{color:var(--bg)}}
 /* a disabled button looks disabled (for example "Remove type" of a type that devices use, #213) */
 button:disabled{opacity:.45;cursor:default}
+/* #376: a button whose request runs keeps the focus: aria-disabled and aria-busy, not disabled */
+button[aria-busy=true]{opacity:.45;cursor:default}
+/* a text for a screen reader only (a live region) */
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line)}
 td input,td select{width:100%;margin:0;padding:3px 4px}
 .ok{color:var(--ok)}.bad{color:var(--bad)}.mut{color:var(--mut)}.warn{color:var(--warn)}.err{outline:2px solid var(--bad)}.wrn{outline:2px solid var(--warn)}
@@ -255,7 +259,7 @@ button.coll .car{display:inline-block;width:1.1em;color:var(--mut)}
   <div id="fw-pcfg" class="prevcfg hidden"></div>
   <div id="fw-panel"></div>
   <div id="fw-ref" class="refuse hidden" role="alert"></div>
-  <div class="inst"><h3>Install a new image</h3><div id="fw-lock" class="lockmsg hidden"></div>
+  <div class="inst"><h3>Install a new image</h3><div id="fw-lock" class="lockmsg hidden" tabindex="-1"></div>
    <div id="fw-inst">
     <div class="fld" style="margin-top:8px"><span class="lbl" id="fw-l-src">Source</span><div class="src" role="radiogroup" aria-labelledby="fw-l-src">
      <button type="button" role="radio" aria-checked="false" data-src="url"><i class="rd"></i><span><b>From a URL</b><span class="d">The gateway downloads the image from an HTTPS server.</span></span></button>

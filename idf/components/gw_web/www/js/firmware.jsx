@@ -20,7 +20,7 @@ import { poll, stat } from "./status.jsx";
    restore). */
 export const fwW=signal(null),fwUp=signal(null);
 const fwRef=signal(null);
-let fwSrc="",fwFile=null,fwPend=null;
+let fwSrc="",fwFile=null,fwPend=null,fwFocus=null;
 /* the card shows values only after an answer of GET /api/firmware (or during an upload of this page) */
 const ready=()=>fwW.value||fwUp.value,fw=()=>fwW.value||{},sm=()=>(stat.value&&stat.value.safe_mode)||{};
 /* recovery mode after a rejected configuration (not safe mode) */
@@ -89,7 +89,13 @@ function fwSync(){
  /* the install area: locked during a transfer and during the trial */
  const lock=up||dl?"A transfer is in progress. A new update is possible after its end.":w.trial?`Possible after the trial${w.trial_left_s?` (${w.trial_left_s} s)`:""}.`:"";
  $("#fw-lock").textContent=lock;$("#fw-lock").classList.toggle("hidden",!lock);$("#fw-inst").classList.toggle("locked",!!lock);
- $("#fw-inst").inert=!!lock;
+ /* #376: the focus in the install area goes to the lock text while the area is inert, and back to
+    its control (or Install) at the end: a keyboard user keeps the place */
+ const inst=$("#fw-inst"),lk=$("#fw-lock"),was=inst.inert,a=document.activeElement;
+ if(lock&&!was&&inst.contains(a)){fwFocus=a;lk.focus()}
+ inst.inert=!!lock;
+ if(!lock&&was&&(a===lk||a===document.body)){const t=fwFocus&&fwFocus.isConnected&&!fwFocus.disabled?fwFocus:$("#fw-go");if(!t.disabled)t.focus()}
+ if(!lock)fwFocus=null;
  /* the actions with a restart */
  const zo=!empty,zp=!!w.cfg_prev_restore&&rec;
  $("#fw-zone").classList.toggle("hidden",!(zo||zp));$("#fw-z-other").classList.toggle("hidden",!zo);$("#fw-z-prev").classList.toggle("hidden",!zp);

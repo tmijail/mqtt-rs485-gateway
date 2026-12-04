@@ -38,8 +38,10 @@ export function ask(o){const d=$("#dlg"),b=$("#dlg-b"),ok=$("#dlg-ok"),no=$("#dl
  if(o.word)$("#dlg-wl").textContent=`Type ${o.word} to confirm`;
  i.oninput=()=>{ok.disabled=i.value.trim().toUpperCase()!==o.word.toUpperCase()};i.onkeydown=e=>{if(e.key==="Enter"&&!ok.disabled){e.preventDefault();ok.click()}};
  const n=f?$("#dlg-n"):null;
- return new Promise(res=>{const end=v=>{if(done)return;done=true;d.onclose=ok.onclick=no.onclick=i.oninput=i.onkeydown=null;if(d.open)d.close();render(null,b);res(v)};
-  ok.onclick=async()=>{if(h.go){busy=ok.disabled=true;let r=false;try{r=await h.go()}finally{busy=false;if(r)end(true);else if(!done)ok.disabled=!rdy}return}if(!n){end(true);return}const v=n.value.trim(),er=f.check?f.check(v):null;
+ return new Promise(res=>{const end=v=>{if(done)return;done=true;ok.removeAttribute("aria-disabled");ok.removeAttribute("aria-busy");d.onclose=ok.onclick=no.onclick=i.oninput=i.onkeydown=null;if(d.open)d.close();render(null,b);res(v)};
+  /* #376: during h.go, OK keeps the focus (aria-disabled and aria-busy; a click does nothing) */
+  const wait=on=>{busy=on;for(const a of ["aria-disabled","aria-busy"])if(on)ok.setAttribute(a,"true");else ok.removeAttribute(a)};
+  ok.onclick=async()=>{if(busy)return;if(h.go){wait(true);let r=false;try{r=await h.go()}finally{if(!done){wait(false);if(r)end(true);else ok.disabled=!rdy}}return}if(!n){end(true);return}const v=n.value.trim(),er=f.check?f.check(v):null;
    if(er){st.err(er);n.focus();return}end(v)};
   /* #290: the close event of the dialog before (a chain of confirmations) arrives late: it is
      not for this dialog while the dialog is open */

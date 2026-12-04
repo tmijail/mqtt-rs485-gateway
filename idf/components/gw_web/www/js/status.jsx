@@ -73,7 +73,7 @@ function Mb() {
    normal mode, with the expander that answers); the first change of the page session asks first
    (#193). The run hours show in hours with one decimal. */
 let doAsked = false;
-/* the DOs whose request runs: their buttons are disabled */
+/* the DOs whose request runs: their buttons are disabled (aria-disabled: they keep the focus, #376) */
 const doBusy = signal(new Set());
 const Rh = ({ v }) => (v == null ? <td class="mut">—</td> : <td class="num">{`${grp((v / 3600).toFixed(1))} h`}</td>);
 const St = ({ b, u }) => (u ? <td class="bad">unknown</td> : <td class={b ? "ok" : "mut"}>{b ? "on" : "off"}</td>);
@@ -89,7 +89,7 @@ function Io({ s }) {
                 const on = io.do != null && !!(io.do >> i & 1), r = (io.rules || []).find((x) => x.do === i + 1), p = pl[i] || 0, n = i + 1, want = p > 0 || !on;
                 /* data-on and data-pulse: the attributes of the button before #334 */
                 const c = r ? <span class="mut">{`Local rule: DI ${r.di}, ${r.mode}`}</span> : !ctl ? <span class="mut">—</span>
-                    : <button data-do={n} data-on={want ? 1 : 0} data-pulse={p} disabled={doBusy.value.has(n)} onClick={() => doClick(n, want, p, on)}>{p ? `Pulse ${grp(p)} ms` : on ? "Turn off" : "Turn on"}</button>;
+                    : <button data-do={n} data-on={want ? 1 : 0} data-pulse={p} aria-disabled={doBusy.value.has(n) ? "true" : undefined} aria-busy={doBusy.value.has(n) ? "true" : undefined} onClick={() => doClick(n, want, p, on)}>{p ? `Pulse ${grp(p)} ms` : on ? "Turn off" : "Turn on"}</button>;
                 return <tr><td class="ch">{`DO ${n}`}</td><St b={on} u={io.do == null} /><td class="ctl">{c}</td><Rh v={(rh.do || [])[i]} /></tr>;
             })}
         </tbody></table>
@@ -100,6 +100,7 @@ function Io({ s }) {
 }
 /* a click on the button of DO @p n: @p on the new state, @p p the pulse (ms), @p now the state */
 async function doClick(n, on, p, now) {
+    if (doBusy.peek().has(n)) return;   /* #376: the button keeps the focus while its request runs */
     const act = p ? `Pulse DO ${n}` : `Turn ${on ? "on" : "off"} DO ${n}`;
     if (!doAsked) {
         if (!await ask({ title: `${act}?`, action: act, danger: true, fact: `DO ${n} · now ${now ? "on" : "off"} · ${p ? `pulse DO, ${grp(p)} ms` : "no local rule"}`,
