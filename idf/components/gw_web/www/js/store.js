@@ -150,8 +150,9 @@ export function input(path, kind, raw, def) {
  *  reference of the key is taken first, as at an input. */
 export function write(path, v) { refOf(path); if (v === undefined) drop(path); else put(path, v); }
 
-/** True for an element in a part of the page that a component draws (its mount has data-c). */
-export const owned = (el) => !!(el && el.closest && el.closest("[data-c]"));
+/** True for an element in a part of the page that a component draws (its mount has data-c). The
+ *  mount itself is static: its data-perr keeps the error of its key as the old code (#f-dt). */
+export const owned = (el) => { const c = el && el.closest && el.closest("[data-c]"); return !!c && c !== el; };
 /** note191(): a note at the control of @p path. */
 export function addNote(path, text, cls) {
     const s = notesOf(path);

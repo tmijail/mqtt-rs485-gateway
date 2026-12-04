@@ -7,7 +7,8 @@ import { devMore, tagBox, tagsInit } from "./tags.js";
 import { mountTags } from "./tags.jsx";
 import { updTopics } from "./umh.js";
 import { lioMarks, renderLio } from "./localio.jsx";
-import { devParams, devTinfo, dtSel, readParams, renderTypes } from "./types.js";
+import { devParams, devTinfo, dtSel, readParams } from "./types.js";
+import { renderTypes } from "./types.jsx";
 import { upd191 } from "./save.js";
 import { renderFieldCards } from "./fieldcards.jsx";
 import { renderLists, resetPrefix } from "./lists.jsx";
@@ -17,8 +18,8 @@ import { drawn, INV, rule } from "./store.js";
 import { unmountIn } from "./ui.jsx";
 
 export function renderForms(){
- /* #332: the tag tables go with the innerHTML of their cards below: unmount them first */
- unmountIn($("#f-dt"));unmountIn($("#f-dev"));
+ /* #332: the tag tables go with the innerHTML of the device card below: unmount them first */
+ unmountIn($("#f-dev"));
  /* #312: the reference of the rules of the components (store.js), and no note stays at a component */
  drawn();
  /* #328: the cards with fields only (fieldcards.jsx) */
