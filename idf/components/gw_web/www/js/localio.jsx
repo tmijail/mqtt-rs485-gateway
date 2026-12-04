@@ -5,15 +5,16 @@
 // controls: a key changes only where a control differs from that document, so the form alone
 // gives no change (#310, decision A1).
 import { cloneElement } from "preact";
-import { batch, signal } from "@preact/signals";
+import { batch, computed, signal } from "@preact/signals";
 import { $, cfg } from "./core.js";
-import { INV, keyOf, notesOf, refOf, write } from "./store.js";
+import { get, INV, keyOf, notesOf, refOf, write } from "./store.js";
+import { inv191 } from "./fields.js";
 import { Field, mount, Notes, noteAttrs, Qi } from "./ui.jsx";
 
 const SAFE = ["off", "on", "hold"], MODE = ["follow", "invert", "toggle"];
 const ALARMS = [["config_error", "Configuration rejected"], ["mqtt_down", "No MQTT session"], ["device_offline", "Device offline"]];
-/* the defaults of gw_config.c for an absent key of Local I/O */
-const DEF = { deb: 20, pulse: 0, glitch: 1000 };
+/* the defaults of gw_config.c for an absent key of Local I/O; MAX_FAST: the PCNT units */
+const DEF = { deb: 20, pulse: 0, glitch: 1000 }, MAX_FAST = 4;
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const arr = (o, k) => (o && Array.isArray(o[k]) ? o[k] : []);
 const lioObj = (v) => (v && typeof v === "object" ? v : {});
@@ -23,7 +24,7 @@ const lioObj = (v) => (v && typeof v === "object" ? v : {});
 function lioEff(l) {
     const di = arr(l, "di"), fs = arr(l, "do_failsafe"), pu = arr(l, "do_pulse_ms"), fc = arr(l, "fast_counters"), rh = arr(l, "run_hours"), ru = arr(l, "rules"), m = { di: [], dout: [] };
     for (let i = 0; i < 8; i++) {
-        const d = di[i] && typeof di[i] === "object" ? di[i] : {}, f = fc.find((x) => x && x.di === i + 1), r = ru.find((x) => x && x.do === i + 1);
+        const d = isObj(di[i]) ? di[i] : {}, f = fc.find((x) => x && x.di === i + 1), r = ru.find((x) => x && x.do === i + 1);
         m.di.push({ invert: d.invert ?? false, deb: d.debounce_ms ?? DEF.deb, fast: !!f, glitch: f ? (f.glitch_ns ?? DEF.glitch) : DEF.glitch, rh: rh.includes(`DI/${i + 1}`) });
         m.dout.push({ safe: fs[i] ?? "off", pulse: pu[i] ?? DEF.pulse, rule: r ? r.di : 0, mode: r ? (r.mode ?? "follow") : "follow", rh: rh.includes(`DO/${i + 1}`) });
     }
@@ -31,11 +32,13 @@ function lioEff(l) {
     return m;
 }
 
+/* a channel number of the board, 1 to 8 */
+const chOk = (v) => Number.isInteger(v) && v >= 1 && v <= 8;
 /* the options of the selects: [value, text]; ok(v): the parser takes the value v */
 const RULES = [["0", "none"], ...[...Array(8)].map((_, k) => [String(k + 1), `DI ${k + 1}`])];
 const SEL = {
     safe: { opts: SAFE.map((x) => [x, x]) },
-    rule: { opts: RULES, ok: (v) => v === 0 || (Number.isInteger(v) && v >= 1 && v <= 8) },
+    rule: { opts: RULES, ok: (v) => v === 0 || chOk(v) },
     mode: { opts: MODE.map((x) => [x, x]) },
 };
 const selOk = (k, v) => (SEL[k].ok ? SEL[k].ok(v) : SEL[k].opts.some(([x]) => x === String(v)));
@@ -43,7 +46,6 @@ const selOk = (k, v) => (SEL[k].ok ? SEL[k].ok(v) : SEL[k].opts.some(([x]) => x 
 /* base: the values of the document at the draw of the form; st: the state of the controls (the
    text of a field, the value of a select or INV for "(invalid value)", the state of a checkbox) */
 let base = lioEff({});
-const st = signal(null);
 function stateOf(m) {
     const sel = (k, v) => (selOk(k, v) ? String(v) : INV);
     return {
@@ -53,25 +55,25 @@ function stateOf(m) {
     };
 }
 /* the value of the select @p k of DO @p i as the DOM gives it */
+const st = signal(stateOf(base));
 const selVal = (s, i, k) => (s.dout[i][k] === INV ? String(base.dout[i][k]) : s.dout[i][k]);
 const ruleOn = (s, i) => selVal(s, i, "rule") !== "0";
 /** The summary of the card (cards.js): the number of rules and of fast counters. */
 export function lioCounts() {
     const s = st.value;
-    return s ? { rules: s.dout.filter((_, i) => ruleOn(s, i)).length, fast: s.di.filter((d) => d.cnt === "fast").length } : { rules: 0, fast: 0 };
+    return { rules: s.dout.filter((_, i) => ruleOn(s, i)).length, fast: s.di.filter((d) => d.cnt === "fast").length };
 }
 
-const okDo = (x) => isObj(x) && Number.isInteger(x.do) && x.do >= 1 && x.do <= 8, okDi = (x) => isObj(x) && Number.isInteger(x.di) && x.di >= 1 && x.di <= 8;
+const okIn = (k) => (x) => isObj(x) && chOk(x[k]), okDo = okIn("do"), okDi = okIn("di");
+/* the run hours channels, in the order of the list that the form adds */
+const CH = ["DI", "DO"].flatMap((g) => [...Array(8)].map((_, i) => `${g}/${i + 1}`));
 /* the keys of the document that the tables write; buzzer.alarms is apart */
 const KEYS = ["di", "do_failsafe", "do_pulse_ms", "rules", "fast_counters", "run_hours"];
 
 /* write the keys of the tables from the reference document and the state @p s of the controls */
-function lioWrite(s) {
-    batch(() => lioPut(s));
-}
-function lioPut(s) {
+function lioWrite(s) { batch(() => {
     st.value = s;
-    const l0 = lioObj(refOf("local_io")), e = lioEff(l0), l = structuredClone(l0);
+    const l0 = lioObj(refOf("local_io")), e = base, l = structuredClone(l0);
     const num = (v) => (v.trim() === "" ? undefined : Number(v));
     const at = (k, i, fill) => { if (!Array.isArray(l[k])) l[k] = []; while (l[k].length <= i) l[k].push(fill()); return l[k]; };
     /* q9 of the decisions of #310: an empty field is the default of the parser (debounce 20 ms, pulse
@@ -129,26 +131,28 @@ function lioPut(s) {
     }, (r) => u.di.forEach((d, i) => {
         if (d.fast && !r.some((x) => okDi(x) && x.di === i + 1)) r.push(d.glitch === undefined || d.glitch === DEF.glitch ? { di: i + 1 } : { di: i + 1, glitch_ns: d.glitch });
     }));
-    const ch = ["DI", "DO"].flatMap((g) => [...Array(8)].map((_, i) => `${g}/${i + 1}`)), on = (c) => (c.startsWith("DI") ? u.di : u.dout)[+c.slice(3) - 1].rh;
-    list("run_hours", (x) => (typeof x === "string" && ch.includes(x) && !on(x) ? null : x), (r) => ch.forEach((c) => { if (on(c) && !r.includes(c)) r.push(c); }));
-    KEYS.forEach((k) => write(`local_io.${k}`, l[k]));
+    const on = (c) => (c.startsWith("DI") ? u.di : u.dout)[+c.slice(3) - 1].rh;
+    list("run_hours", (x) => (typeof x === "string" && CH.includes(x) && !on(x) ? null : x), (r) => CH.forEach((c) => { if (on(c) && !r.includes(c)) r.push(c); }));
+    /* only a key that changed: a write refreshes the signals of the form */
+    const put = (k, v) => { if (JSON.stringify(v) !== JSON.stringify(get(cfg, `local_io.${k}`))) write(`local_io.${k}`, v); };
+    KEYS.forEach((k) => put(k, l[k]));
     const ao = e.alarms, ar = ao.filter((x) => typeof x !== "string" || s.al.includes(x) || !ALARMS.some(([k]) => k === x)).concat(s.al.filter((x) => !ao.includes(x)));
-    write("local_io.buzzer.alarms", JSON.stringify(ar) === JSON.stringify(ao) ? structuredClone(refOf("local_io.buzzer.alarms")) : ar.length ? ar : undefined);
-}
+    put("buzzer.alarms", JSON.stringify(ar) === JSON.stringify(ao) ? structuredClone(refOf("local_io.buzzer.alarms")) : ar.length ? ar : undefined);
+}); }
 /* a change of the control @p k of the channel @p i of the table @p t ("di" or "dout") */
 const setCh = (t, i, k, v) => { const s = st.value; lioWrite({ ...s, [t]: s[t].map((c, j) => (j === i ? { ...c, [k]: v } : c)) }); };
 
 /* #191: the paths of the list items of Local I/O at the controls of their channel: a rule, a fast
    counter and an item of run_hours (q4 of #310; the last item of a channel wins). The fifth fast
    counter is an error of the list */
-function marks() {
+const marks = computed(() => {
     const ru = keyOf("local_io.rules").value, fc = keyOf("local_io.fast_counters").value, rl = keyOf("local_io.run_hours").value, m = { di: [], dout: [] };
     for (let i = 0; i < 8; i++) { m.di.push({}); m.dout.push({}); }
     if (Array.isArray(ru)) ru.forEach((x, k) => { if (okDo(x)) Object.assign(m.dout[x.do - 1], { rule: `local_io.rules.${k}`, mode: `local_io.rules.${k}.mode` }); });
-    if (Array.isArray(fc)) fc.forEach((x, k) => { if (okDi(x)) Object.assign(m.di[x.di - 1], { cnt: k === 4 ? "local_io.fast_counters" : `local_io.fast_counters.${k}`, gl: `local_io.fast_counters.${k}.glitch_ns` }); });
+    if (Array.isArray(fc)) fc.forEach((x, k) => { if (okDi(x)) Object.assign(m.di[x.di - 1], { cnt: k === MAX_FAST ? "local_io.fast_counters" : `local_io.fast_counters.${k}`, gl: `local_io.fast_counters.${k}.glitch_ns` }); });
     if (Array.isArray(rl)) rl.forEach((c, k) => { const r = typeof c === "string" && /^D([IO])\/([1-8])$/.exec(c); if (r) m[r[1] === "I" ? "di" : "dout"][r[2] - 1].rh = `local_io.run_hours.${k}`; });
     return m;
-}
+});
 
 /* a control of a table: @p perr the path of its errors (undefined: none), with the notes after it */
 function Cell({ perr, children: c, cls }) {
@@ -158,7 +162,7 @@ function Cell({ perr, children: c, cls }) {
 function Sel({ t, i, k, perr, aria, cls }) {
     const v = st.value[t][i][k], b = base[t][i][k], bad = !selOk(k, b);
     return <Cell perr={perr} cls={cls}>
-        <select data-lio={k} aria-label={aria} onChange={(ev) => setCh(t, i, k, ev.target.selectedOptions[0].hasAttribute("data-inv") ? INV : ev.target.value)}>
+        <select data-lio={k} aria-label={aria} onChange={(ev) => setCh(t, i, k, inv191(ev.target) ? INV : ev.target.value)}>
             {bad && <option value={String(b)} data-inv="" selected={v === INV}>(invalid value)</option>}
             {SEL[k].opts.map(([x, txt]) => <option value={x} selected={v === x}>{txt}</option>)}
         </select>
@@ -174,7 +178,7 @@ const Th = ({ l, h, c }) => <th class={c ? "chk" : undefined}><span class="lbl">
 const Cols = ({ w }) => <colgroup>{w.map((x) => <col style={`width:${x}px`} />)}<col /></colgroup>;
 
 function Di() {
-    const s = st.value, mk = marks().di;
+    const s = st.value, mk = marks.value.di;
     return <>
         <Cols w={[64, 90, 150, 190, 170, 110]} />
         <tbody>
@@ -198,7 +202,7 @@ function Di() {
     </>;
 }
 function Do() {
-    const s = st.value, mk = marks().dout;
+    const s = st.value, mk = marks.value.dout;
     return <>
         <Cols w={[64, 190, 130, 130, 130, 110]} />
         <tbody>
@@ -217,7 +221,7 @@ function Do() {
         </tbody>
     </>;
 }
-const FastN = () => `Fast counters: ${lioCounts().fast} of 4 (PCNT units)`;
+const FastN = () => `Fast counters: ${lioCounts().fast} of ${MAX_FAST} (PCNT units)`;
 function Buzzer() {
     const s = st.value, P = "local_io.buzzer.alarms", ns = notesOf(P).value;
     return <>
@@ -235,7 +239,7 @@ function Buzzer() {
 
 /** renderForms() (form.js): draw the card again from the document. */
 export function renderLio() {
-    base = lioEff(lioObj(cfg.local_io));
+    base = lioEff(lioObj(refOf("local_io")));
     st.value = stateOf(base);
     mount($("#f-lio"), <>
         <Field path="local_io.failsafe_s" label="Safe state after (s)" kind="int" help="fs" />
