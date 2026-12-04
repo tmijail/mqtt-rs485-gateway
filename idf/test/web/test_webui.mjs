@@ -6494,6 +6494,287 @@ test("the card Log keeps the DOM of main: live, paused with waiting lines, an er
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
+/* #334, part 2: the cards follow the later answers of GET /api/status and GET /api/firmware, and
+ * the actions of the cards Firmware and Log. These tests pass on main (fe84c1e) and on the move. */
+/** Open the page; GET /api/firmware answers cur.w, which the test changes for the next polls.
+ *  GET /api/status stays the answer of the mock (mock.answer()). */
+async function openFw(w) {
+    const cur = { w, posts: [] };
+    await open(undefined, (p) => p.route("**/api/firmware", (r) => (r.request().method() === "GET" ? r.fulfill({ json: cur.w }) : r.fallback())));
+    await page.waitForFunction(() => document.getElementById("fw-run").textContent !== "…");
+    return cur;
+}
+/** The state of the install area: [inert, the class locked, the lock text (or null when hidden)]. */
+const fwLock = () => page.evaluate(() => {
+    const i = document.getElementById("fw-inst"), l = document.getElementById("fw-lock");
+    return [i.inert, i.classList.contains("locked"), l.classList.contains("hidden") ? null : l.textContent];
+});
+const fwW0 = () => fixture("GET /api/firmware");
+
+test("the card Firmware follows a later poll: a download that progresses and restarts, the trial countdown and its end (#215, #334)", async () => {
+    const cur = await openFw({ ...fwW0(), phase: "downloading", state: "downloading e2e-v2", progress: 42, bytes: 420000, total: 1000000 });
+    await waitText("#fw-panel h3", /^Download of e2e-v2: 42 %$/);
+    assert.deepEqual(await fwLock(), [true, true, "A transfer is in progress. A new update is possible after its end."]);
+    assert.equal(await page.textContent("#fw-last-s"), "42 %");
+    cur.w = { ...cur.w, progress: 80, bytes: 800000 };
+    await waitText("#fw-panel h3", /^Download of e2e-v2: 80 %$/);
+    assert.equal(await page.$eval("#fw-panel .prog i", (e) => e.style.width), "80%");
+    assert.equal(await page.textContent("#fw-panel .mut"), "800000 of 1000000 B.");
+    assert.equal(await page.textContent("#fw-last-s"), "80 %");
+    cur.w = { ...cur.w, phase: "restarting", state: "restarting into e2e-v2", progress: 100 };
+    await waitText("#fw-last", /^restarting into e2e-v2$/);
+    assert.equal(await page.locator("#fw-panel > *").count(), 0, "no panel during the restart");
+    assert.deepEqual(await fwLock(), [true, true, "A transfer is in progress. A new update is possible after its end."]);
+    cur.w = { ...fwW0(), running: "e2e-v2", phase: "testing", state: "testing e2e-v2", trial: true, trial_left_s: 25, expected_mode: "normal",
+        other: "0.9.0-test", other_state: "previous", can_boot_other: false };
+    await waitText("#fw-panel h3", /^e2e-v2 runs on trial: 25 s left$/);
+    assert.equal(await page.$eval("#fw-panel .prog i", (e) => e.style.width), "58%");
+    assert.deepEqual(await fwLock(), [true, true, "Possible after the trial (25 s)."]);
+    assert.equal(await page.textContent("#fw-last-s"), "25 s left");
+    assert.equal(await page.isDisabled("#fw-other"), true);
+    assert.equal(await page.textContent("#fw-other-p"), "Possible after the trial. Then you can go back to 0.9.0-test in ota_1.");
+    cur.w = { ...cur.w, trial_left_s: 10 };
+    await waitText("#fw-panel h3", /^e2e-v2 runs on trial: 10 s left$/);
+    assert.equal(await page.$eval("#fw-panel .prog i", (e) => e.style.width), "83%");
+    assert.deepEqual(await fwLock(), [true, true, "Possible after the trial (10 s)."]);
+    cur.w = { ...cur.w, phase: "installed", state: "installed e2e-v2", trial: false, trial_left_s: 0, can_boot_other: true };
+    await waitText("#fw-last", /^installed e2e-v2$/);
+    assert.equal(await page.textContent("#fw-last-s"), "Confirmed after the trial.");
+    assert.equal(await page.locator("#fw-panel > *").count(), 0, "no panel after the trial");
+    assert.deepEqual(await fwLock(), [false, false, null]);
+    assert.equal(await page.isDisabled("#fw-other"), false);
+    assert.equal(await page.textContent("#fw-run"), "e2e-v2");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("the upload panel shows the upload while its request runs; the install area is locked, and opens at the end (#215, #334)", async () => {
+    await openFw(fwW0());
+    const hold = deferred();
+    let req = null;
+    await page.route("**/api/firmware", async (r) => {
+        if (r.request().method() !== "POST") return r.fallback();
+        req = r.request();
+        await hold.p;
+        await r.fulfill({ status: 500, json: { ok: false, error: "flash write failed" } });
+    });
+    await page.click('#fw-card [data-src="file"]');
+    await page.setInputFiles("#fw-file", { name: "gw.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(4096, 0xe9) });
+    await page.fill("#fw-sha", "A".repeat(64));
+    await page.click("#fw-go");
+    await (await dialog("Install gw.bin?")).click();
+    await until(() => req !== null, "the upload");
+    await waitText("#fw-panel h3", /^Upload of gw\.bin: \d+ %$/);
+    assert.match(await page.textContent("#fw-panel .mut"), /^\d+ of 4096 B\. SHA-256 check: on\.$/);
+    assert.equal(await page.getAttribute("#fw-panel .panel", "role"), "status");
+    assert.equal(await page.textContent("#fw-last"), "uploading");
+    assert.match(await page.textContent("#fw-last-s"), /^\d+ %, from this page$/);
+    assert.deepEqual(await fwLock(), [true, true, "A transfer is in progress. A new update is possible after its end."]);
+    assert.equal(req.headers()["x-image-sha256"], "a".repeat(64), "the SHA-256 in small letters");
+    assert.equal(req.url().endsWith("/api/firmware"), true, "no force");
+    hold.release();
+    await waitText("#fw-msg", /^Refused \(500\): flash write failed$/);
+    assert.equal(await page.locator("#fw-panel > *").count(), 0, "no panel after the upload");
+    assert.deepEqual(await fwLock(), [false, false, null]);
+    assert.equal(await page.textContent("#fw-last"), "idle");
+    assert.equal(await page.isVisible("#fw-ref"), false);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("a download of this page that the pre-flight check refuses at a later poll shows the box; its button sends the download with force (#192, #193, #215, #334)", async () => {
+    const ref8 = "pre-flight check: image e2e-v8 refused: NVS format 3 (this firmware reads 2); force installs it into recovery mode";
+    // a refusal of a download that this page did not start: no box
+    const cur = await openFw({ ...fwW0(), phase: "failed", state: "failed: pre-flight check", detail: ref8 });
+    await waitText("#fw-last-s", /^The pre-flight check refused e2e-v8\.$/);
+    assert.equal(await page.textContent("#fw-last"), "failed");
+    const bodies = [];
+    await page.route("**/api/firmware", (r) => {
+        if (r.request().method() !== "POST") return r.fallback();
+        bodies.push(JSON.parse(r.request().postData()));
+        // the firmware sets the phase "downloading" before its answer 202 (gw_fw.c)
+        cur.w = { ...fwW0(), phase: "downloading", state: "downloading", progress: 0, bytes: 0, total: 0 };
+        return r.fulfill({ status: 202, json: { ok: true } });
+    });
+    await waitPolls(nPolls() + 2);
+    assert.equal(await page.isVisible("#fw-ref"), false, "no box for a download of another page");
+    cur.w = fwW0();
+    await waitText("#fw-last", /^idle$/);
+    const url = "https://srv.example/fw/e2e-v9.bin";
+    await page.click('#fw-card [data-src="url"]');
+    await page.fill("#fw-url", url);
+    await page.click("#fw-go");
+    await (await dialog("Download and install the image?")).click();
+    await waitText("#fw-msg", /^Download started: the gateway restarts at the end\.$/);
+    cur.w = { ...fwW0(), phase: "downloading", state: "downloading e2e-v9", progress: 10, bytes: 100, total: 1000 };
+    await waitText("#fw-panel h3", /^Download of e2e-v9: 10 %$/);
+    assert.equal(await page.textContent("#fw-panel .mut"), "100 of 1000 B, from srv.example. SHA-256 check: off.");
+    cur.w = { ...fwW0(), phase: "failed", state: "failed: pre-flight check",
+        detail: "pre-flight check: image e2e-v9 refused: NVS format 3 (this firmware reads 2); force installs it into recovery mode" };
+    await page.locator("#fw-ref:not(.hidden)").waitFor();
+    assert.equal(await page.textContent("#fw-ref h3"), "The pre-flight check refused e2e-v9.bin (e2e-v9)");
+    assert.deepEqual(await page.locator("#fw-ref li").allTextContents(), ["NVS format 3 (this firmware reads 2)"]);
+    assert.equal(await page.textContent("#fw-rgo"), "Install into recovery mode");
+    assert.equal(await page.locator("#fw-ref p.warn").count(), 1, "the caution of the NVS");
+    assert.equal(await page.textContent("#fw-last-s"), "The pre-flight check refused e2e-v9.");
+    await waitPolls(nPolls() + 2);
+    assert.equal(await page.isVisible("#fw-ref"), true, "the box stays at the next polls");
+    // Esc in the confirmation keeps the box and sends nothing
+    await page.click("#fw-rgo");
+    await dialog("Install e2e-v9 into recovery mode?");
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.getElementById("dlg").open);
+    assert.equal(await page.isVisible("#fw-ref"), true);
+    assert.equal(bodies.length, 1);
+    await page.click("#fw-rgo");
+    await (await dialog("Install e2e-v9 into recovery mode?")).click();
+    await until(() => bodies.length === 2, "the download with force");
+    assert.deepEqual(bodies, [{ url }, { url, force: true }]);
+    await page.locator("#fw-ref").waitFor({ state: "hidden" });
+    await waitText("#fw-msg", /^Download started: the gateway restarts at the end\.$/);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("Restart into the other slot: a refusal of the pre-flight check gives the box; its button restarts with force; another 409 gives a message (#192, #193, #215, #334)", async () => {
+    await openFw({ ...fwW0(), other: "e2e-v2", other_state: "previous", can_boot_other: true });
+    await waitText("#fw-other", /^Restart into e2e-v2$/);
+    const ans = [{ status: 409, json: { error: "busy: a transfer is in progress" } },
+        { status: 409, json: { error: "pre-flight check: image e2e-v2 refused: configuration schema 4 (this firmware reads 3); force installs it into recovery mode" } },
+        { status: 202, json: { ok: true } }];
+    const paths = [];
+    await page.route("**/api/firmware/other**", (r) => {
+        paths.push(new URL(r.request().url()).pathname + new URL(r.request().url()).search);
+        return r.fulfill(ans[paths.length - 1]);
+    });
+    await page.click("#fw-other");
+    await (await dialog("Restart into e2e-v2?")).click();
+    await waitText("#fw-msg", /^Not restarted \(409\): busy: a transfer is in progress$/);
+    assert.equal(await page.isVisible("#fw-ref"), false, "no box for another error");
+    await page.click("#fw-other");
+    await (await dialog("Restart into e2e-v2?")).click();
+    await page.locator("#fw-ref:not(.hidden)").waitFor();
+    assert.equal(await page.textContent("#fw-ref h3"), "The pre-flight check refused the image of the other slot (e2e-v2)");
+    assert.deepEqual(await page.locator("#fw-ref li").allTextContents(), ["Configuration schema 4 (this firmware reads 3)"]);
+    assert.match(await page.textContent("#fw-ref p"), /^You can start the image in recovery mode\./);
+    assert.equal(await page.locator("#fw-ref p.warn").count(), 0, "no caution of the NVS");
+    assert.equal(await page.textContent("#fw-rgo"), "Restart into recovery mode");
+    assert.equal(await page.textContent("#fw-msg"), "", "the box replaces the message");
+    await page.click("#fw-rgo");
+    await (await dialog("Restart into e2e-v2 in recovery mode?")).click();
+    await waitText("#fw-msg", /^Restarting into the other slot…$/);
+    assert.deepEqual(paths, ["/api/firmware/other", "/api/firmware/other", "/api/firmware/other?force=1"]);
+    assert.equal(await page.isVisible("#fw-ref"), false, "the forced restart closes the box");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("the cards microSD card, Access point, Restart and reset and the recovery panel of Firmware follow a later poll (#187, #209, #215, #334)", async () => {
+    await open();
+    await waitText("#st-sd", /^Card: no card/);
+    const view = () => page.evaluate(() => {
+        const $ = (id) => document.getElementById(id);
+        return { fmt: $("sd-fmt").disabled, rst: !$("sd-rst").classList.contains("hidden"), stop: !$("ap-stop").classList.contains("hidden"),
+            safe: $("rr-safe").disabled, note: !$("rr-note").classList.contains("hidden"), title: $("rr-restart").title };
+    });
+    const T0 = "The gateway disconnects from MQTT, stops the polling and starts again.";
+    assert.deepEqual(await view(), { fmt: false, rst: false, stop: false, safe: false, note: false, title: T0 });
+    const s = fixture("GET /api/status");
+    s.card = { state: "formatting", name: "SD8", size_mb: 7600 };
+    s.card_format = { state: "running", elapsed_s: 7 };
+    s.ap = { ...s.ap, running: true, security: "wpa2", key: "web_password", clients: 2, left_s: 125 };
+    mock.answer("GET /api/status", s);
+    await waitText("#st-sd", /Format: formatting… 7 s$/);
+    assert.equal(await page.textContent("#st-ap"), "GW-GW01 is on. Wi-Fi password: the web password. Clients: 2.It stops in 2 min 5 s.");
+    assert.deepEqual(await view(), { fmt: true, rst: false, stop: true, safe: false, note: false, title: T0 });
+    s.card_format = { state: "running", elapsed_s: 9 };
+    s.ap = { ...s.ap, clients: 0, left_s: 30 };
+    mock.answer("GET /api/status", s);
+    await waitText("#st-sd", /Format: formatting… 9 s$/);
+    await waitText("#st-ap", /It stops in 30 s if no client connects\.$/);
+    s.card = { state: "formatted", name: "SD8", size_mb: 7600 };
+    s.card_format = { state: "done", duration_s: 12, fat: "FAT32", cluster: 32768, size_mb: 7600 };
+    s.ap = { ...s.ap, running: false, last_stop: "request", clients: 0, left_s: null };
+    s.mode = "recovery";
+    s.safe_mode = { active: true, cause: "request", left_s: 3000 };
+    mock.answer("GET /api/status", s);
+    await waitText("#st-sd", /Format: done in 12 s: FAT32, cluster 32 KB, 7600 MB\. Restart the gateway to use the card\.$/);
+    assert.equal(await page.textContent("#st-ap"), "Off (closed on request). To start it, push the BOOT button of the gateway for 2 to 10 s.");
+    assert.deepEqual(await view(), { fmt: false, rst: true, stop: false, safe: true, note: true, title: "Ends safe mode. The gateway starts in normal mode." });
+    assert.equal(await page.locator("#fw-panel > *").count(), 0, "safe mode is not the recovery after a rejected configuration");
+    assert.doesNotMatch(await page.textContent("#fw-run-s"), /recovery mode/);
+    // recovery mode after a rejected configuration: the panel and the mark of the card Firmware
+    s.safe_mode = { active: false, cause: "", left_s: 0 };
+    s.config = { ...s.config, error: "devices[0].unit_id: out of range" };
+    s.card_format = { state: "failed", duration_s: 3, error: "write error" };
+    mock.answer("GET /api/status", s);
+    await waitText("#fw-panel h3", /^Recovery mode: the configuration was rejected$/);
+    assert.equal(await page.textContent("#fw-panel p"), "devices[0].unit_id: out of range");
+    assert.equal(await page.textContent("#fw-run-s"), "in ota_0 · recovery mode");
+    assert.match(await page.textContent("#st-sd"), /Format: failed after 3 s: write error$/);
+    assert.deepEqual(await view(), { fmt: false, rst: false, stop: false, safe: false, note: false, title: T0 });
+    mock.answer("GET /api/status", fixture("GET /api/status"));
+    await waitText("#st-sd", /^Card: no card/);
+    await page.locator("#fw-panel > *").waitFor({ state: "detached" });
+    assert.equal(await page.textContent("#fw-run-s"), "in ota_0");
+    assert.equal(await page.textContent("#st-ap"), "Off. To start it, push the BOOT button of the gateway for 2 to 10 s.");
+    assert.deepEqual(await view(), { fmt: false, rst: false, stop: false, safe: false, note: false, title: T0 });
+});
+
+test("the card Log: Reset of a changed level and Reset all send their requests; a new build level changes the labels (#199, #334)", async () => {
+    const lv = fixture("GET /api/log/level");
+    lv.changed = [{ tag: "edge", level: "debug" }, { tag: "poll", level: "warn" }];
+    const s = fixture("GET /api/status");
+    s.log_levels = lv.changed;
+    await open(undefined, (p) => p.route("**/api/log/level", (r) => (r.request().method() === "GET" ? r.fulfill({ json: lv }) : r.fallback())));
+    mock.answer("GET /api/status", s);
+    await page.click("#lg-card > summary");
+    await page.locator('#lg-chg button[data-lr="edge"]').waitFor();
+    assert.deepEqual(await page.locator("#lg-chg button").evaluateAll((b) => b.map((x) => [x.dataset.lr, x.getAttribute("aria-label")])),
+        [["edge", "Reset edge to info"], ["poll", "Reset poll to info"], ["", null]]);
+    assert.equal(await page.isVisible("#lg-chg"), true);
+    const posts = () => mock.requests.filter((r) => r.method === "POST" && r.path === "/api/log/level").map((r) => JSON.parse(r.body));
+    lv.build = "warn";   // the next GET /api/log/level (after the request) gives another build level
+    await page.click('#lg-chg button[data-lr="edge"]');
+    await waitText("#lg-msg", /^edge: info$/);
+    assert.equal(await page.getAttribute("#lg-msg", "class"), "ok");
+    await page.locator('#lg-chg button[aria-label="Reset edge to warn"]').waitFor();
+    assert.equal(await page.getAttribute('#lg-chg button[data-lr="poll"]', "aria-label"), "Reset poll to warn");
+    await page.click('#lg-chg button[data-lr=""]');
+    await waitText("#lg-msg", /^Every tag: warn$/);
+    assert.deepEqual(posts(), [{ tag: "edge", level: "info" }, { reset: true }]);
+    // no changed level: the row is hidden
+    lv.changed = [];
+    s.log_levels = [];
+    mock.answer("GET /api/status", s);
+    await page.locator("#lg-chg").waitFor({ state: "hidden" });
+    assert.equal(await page.locator("#lg-chg > *").count(), 0);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("the card Log: Resume adds the lines that waited during the pause, in their order (#200, #334)", async () => {
+    let gate = false;
+    await open(undefined, (p) => p.route((u) => u.pathname === "/api/log", (r) => {
+        const since = new URL(r.request().url()).searchParams.get("since");
+        if (!gate || since === "0") return r.fallback();
+        if (since === "2") return r.fulfill({ json: { ...fixture("GET /api/log"), since: 2, last: 4, count: 4, lines: ["I (40000) web: one", "E (40001) bus: two"] } });
+        return r.fulfill({ json: { ...fixture("GET /api/log"), since: 4, last: 4, count: 4, lines: [] } });
+    }));
+    const lines = () => page.locator("#lg-lines .ln").allTextContents();
+    await page.click("#lg-card > summary");
+    await page.locator("#lg-lines .ln").nth(1).waitFor();
+    await page.click("#lg-pause");
+    assert.equal(await page.textContent("#lg-pause"), "Resume");
+    gate = true;
+    await waitText("#lg-st", /^Paused: 2 new lines wait$/);
+    const before = await lines();
+    assert.equal(before.length, 2, "the view does not change during the pause");
+    await page.click("#lg-pause");
+    assert.equal(await page.textContent("#lg-pause"), "Pause");
+    await waitText("#lg-st", /^Live: new lines every 2 s$/);
+    assert.deepEqual(await lines(), [...before, "I (40000) web: one", "E (40001) bus: two"]);
+    assert.deepEqual(await page.locator("#lg-lines .ln").evaluateAll((d) => d.slice(2).map((x) => x.className)), ["ln", "ln e"]);
+    await waitPolls(nPolls() + 2);
+    assert.equal((await lines()).length, 4, "the waiting lines come one time");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 describe("web UI", { concurrency: JOBS }, () => {
     before(async () => {
         browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});
