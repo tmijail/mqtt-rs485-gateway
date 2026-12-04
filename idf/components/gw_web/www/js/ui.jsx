@@ -27,12 +27,15 @@ export function noteAttrs(ns, cls) {
     return { class: [cls, ...c].filter(Boolean).join(" "), "aria-invalid": c.includes("err") ? "true" : undefined, "aria-describedby": ns[0].id };
 }
 /** #373: the notes @p ns of a key with the text @p t of a stored value of a wrong type (typeNote() of
- *  store.js): it replaces the text of the type error of a check ("Expected …"), or shows as a warning
- *  before the other notes. @p id: the id of the warning. */
-export function withType(ns, t, id) {
-    if (!t) return ns;
-    const i = ns.findIndex((n) => n.cls === "err" && /^Expected /.test(n.text));
-    return i < 0 ? [{ text: t, cls: "wrn", id }, ...ns] : ns.map((n, k) => (k === i ? { ...n, text: t } : n));
+ *  store.js), or null when the control shows another value. @p t0: the text of the value of the draw,
+ *  while the control shows that value or a value of the right type (null for a typed value of a wrong
+ *  type: the error of the check is then about that value). It replaces the text of the type error of a
+ *  check ("Expected …") until the next check. Else @p t shows as a warning after the notes of the
+ *  check (the first note describes the control). @p id: the id of the warning. */
+export function withType(ns, t, id, t0 = t) {
+    const i = t0 ? ns.findIndex((n) => n.cls === "err" && /^Expected /.test(n.text)) : -1;
+    if (i >= 0) return ns.map((n, k) => (k === i ? { ...n, text: t0 } : n));
+    return t ? [...ns, { text: t, cls: "wrn", id }] : ns;
 }
 /** #353: the control @p children with the notes @p ns (noteAttrs(), @p cls its classes) and the
  *  notes after it; @p p: more props of the control (for example data-perr). */
@@ -64,7 +67,7 @@ export function Control({ path, kind, opts, def, ml, ph, aria, desc, anyType }) 
     const first = useRef(v).current;
     /* #373: a stored value of a wrong type (an input always writes the type of the control);
        @p anyType: no such note (the type of the key is not known) */
-    const ns = withType(notesOf(path).value, !anyType && typeNote(v, kind), `tn-${path}`);
+    const ns = withType(notesOf(path).value, !anyType && typeNote(v, kind), `tn-${path}`, !anyType && typeNote(first, kind));
     const a = { id: `i-${path}`, "data-p": path, "data-k": kind, "aria-label": aria, "aria-describedby": desc };
     let c;
     if (kind === "bool") {

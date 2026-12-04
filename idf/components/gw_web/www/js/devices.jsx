@@ -155,8 +155,8 @@ function DevParam({ i, j, k, q }) {
     /* #373: a stored number or string of a wrong type, while the field shows it (a typed text that is
        not a number stays a text); the bool has its option "(… not valid)"; no note while the type of
        the parameter is not valid (its type is not known) */
-    const first = useRef(v).current;
-    const ns = withType(notesOf(perr).value, known && ty !== "bool" && has && v === first && typeNote(v, ty === "string" ? "str" : "num"), `tn-${perr}`);
+    const typed = useRef(false), kind = known && ty !== "bool" && (ty === "string" ? "str" : "num"), r0 = refOf(P), stored = has && typeNote(r0 && typeof r0 === "object" && !Array.isArray(r0) ? r0[n] : undefined, kind);
+    const ns = withType(notesOf(perr).value, !typed.current && stored, `tn-${perr}`, !typed.current || !typeNote(v, kind) ? stored : null);
     const set = (r) => {
         const o = { ...own };
         if (ty === "bool") { if (r === "") delete o[n]; else if (r !== "raw") o[n] = r === "true"; }
@@ -176,7 +176,7 @@ function DevParam({ i, j, k, q }) {
         const tp = typedOf(perr), t = ty === "string" ? null : tp.value, shown = has ? String(v) : "";
         c = <input {...a} maxLength={ty === "string" ? 63 : undefined} placeholder={df == null ? (ty === "string" ? "" : "0") : String(df)}
             value={t !== null && sameNum(t, v) ? t : shown}
-            onInput={(ev) => batch(() => { if (ty !== "string") tp.value = ev.target.value; set(ev.target.value); })} />;
+            onInput={(ev) => batch(() => { typed.current = true; if (ty !== "string") tp.value = ev.target.value; set(ev.target.value); })} />;
     }
     return <div class="fld"><span class="lbl"><label for={id}>{n}</label></span>{c}<Notes ns={ns} /></div>;
 }

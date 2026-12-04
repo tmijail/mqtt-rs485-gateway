@@ -82,7 +82,11 @@ function lioWrite(s) { batch(() => {
        ("20" as a text, a number that is not valid, "yes" for invert) */
     const di0 = arr(l0, "di"), pu0 = arr(l0, "do_pulse_ms"), hasDeb = (i) => isObj(di0[i]) && "debounce_ms" in di0[i];
     /* #373: a field that the user typed in (@p typed) gives a number, also the text of a stored text again */
-    const nv = (t, stored, empty, typed) => (!typed && t === String(stored) ? stored : num(t) ?? empty);
+    const nv = (t, stored, empty, typed) => {
+        if (!typed && t === String(stored)) return stored;
+        const n = num(t);
+        return n === undefined ? empty : Number.isNaN(n) ? t : n;   /* a typed text that is not a number stays a text */
+    };
     const u = {
         di: s.di.map((d, i) => {
             const x = e.di[i];
@@ -162,11 +166,13 @@ const marks = computed(() => {
 
 /* a control of a table: @p perr the path of its errors (undefined: none), with the notes after it;
    @p tn: the text of a stored value of a wrong type (#373), not at a hidden control */
-function Cell({ perr, children: c, cls, tn }) {
-    return <Noted ns={withType(perr ? notesOf(perr).value : [], cls !== "hidden" && tn, `tn-${perr}`)} cls={cls} data-perr={perr}>{c}</Noted>;
+function Cell({ perr, children: c, cls, tn, tn0 }) {
+    return <Noted ns={withType(perr ? notesOf(perr).value : [], cls !== "hidden" && tn, `tn-${perr}`, tn0)} cls={cls} data-perr={perr}>{c}</Noted>;
 }
 /* #373: the note of the stored value @p b of the field @p k of channel @p i of table @p t, while the user did not change the field */
 const fieldNote = (t, i, k, b) => (st.value[t][i].tk?.[k] ? null : typeNote(b, "int"));
+/* the stored value of the item of the path @p perr in the document of the last draw (refOf) */
+const refAt = (perr) => (perr ? get(refOf("local_io"), perr.replace(/^local_io\./, "")) : undefined);
 function Sel({ t, i, k, perr, aria, cls }) {
     const v = st.value[t][i][k], b = base[t][i][k], bad = !selOk(k, b);
     return <Cell perr={perr} cls={cls}>
@@ -175,12 +181,12 @@ function Sel({ t, i, k, perr, aria, cls }) {
     </Cell>;
 }
 const Txt = ({ t, i, k, perr, aria, cls, b }) => (
-    <Cell perr={perr} cls={cls} tn={fieldNote(t, i, k, b)}><input data-lio={k} aria-label={aria} value={st.value[t][i][k]} onInput={(ev) => setCh(t, i, k, ev.target.value)} /></Cell>
+    <Cell perr={perr} cls={cls} tn={fieldNote(t, i, k, b)} tn0={!(st.value[t][i].tk?.[k] && Number.isNaN(Number(st.value[t][i][k]))) && typeNote(b, "int")}><input data-lio={k} aria-label={aria} value={st.value[t][i][k]} onInput={(ev) => setCh(t, i, k, ev.target.value)} /></Cell>
 );
 /* a checkbox; null: a stored invert of a wrong type (stateOf), neither on nor off (#373) */
 function Chk({ t, i, k, perr, aria }) {
     const v = st.value[t][i][k];
-    return <Cell perr={perr} tn={v === null && typeNote(base[t][i].invert, "bool")}><input type="checkbox" data-lio={k} aria-label={aria} checked={v === true} indeterminate={v === null} onChange={(ev) => setCh(t, i, k, ev.target.checked)} /></Cell>;
+    return <Cell perr={perr} tn={v === null && typeNote(base[t][i].invert, "bool")} tn0={typeNote(base[t][i].invert, "bool")}><input type="checkbox" data-lio={k} aria-label={aria} checked={v === true} indeterminate={v === null} onChange={(ev) => setCh(t, i, k, ev.target.checked)} /></Cell>;
 }
 const Th = ({ l, h, c }) => <th class={c ? "chk" : undefined}><span class="lbl">{l}<Qi k={h} t={l} /></span></th>;
 const Cols = ({ w }) => <colgroup>{w.map((x) => <col style={`width:${x}px`} />)}<col /></colgroup>;
@@ -202,7 +208,7 @@ function Di() {
                             <option value="deb" selected={!fast}>debounced</option><option value="fast" selected={fast}>fast (PCNT)</option>
                         </select>
                     </Cell></td>
-                    <td><span class={fast ? "mut hidden" : "mut"}>—</span><Txt {...p} k="gl" b={base.di[i].glitch} perr={mk[i].gl} aria={`${n} · Glitch filter (ns)`} cls={fast ? "" : "hidden"} /></td>
+                    <td><span class={fast ? "mut hidden" : "mut"}>—</span><Txt {...p} k="gl" b={refAt(mk[i].gl)} perr={mk[i].gl} aria={`${n} · Glitch filter (ns)`} cls={fast ? "" : "hidden"} /></td>
                     <td class="chk"><Chk {...p} k="rh" perr={mk[i].rh} aria={`${n} · Run hours`} /></td><td />
                 </tr>;
             })}

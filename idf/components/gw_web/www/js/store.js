@@ -91,7 +91,9 @@ const TYPES = { bool: ["boolean", "true or false", "Set the checkbox again."], i
 export function typeNote(v, kind) {
     const [want, not, act = "Type the value again."] = TYPES[kind] || [];
     if (v == null || !want || typeof v === want) return null;
-    const what = typeof v === "string" ? `the text ${JSON.stringify(v)}` : typeof v === "number" ? `the number ${v}`
+    /* a password shows no value; a long text shows its start */
+    const txt = (s) => JSON.stringify(s.length > 40 ? `${s.slice(0, 40)}…` : s);
+    const what = typeof v === "string" ? (kind === "pw" ? "a text" : `the text ${txt(v)}`) : typeof v === "number" ? (kind === "pw" ? "a number" : `the number ${v}`)
         : typeof v === "boolean" ? `the value ${v}` : Array.isArray(v) ? "a list" : "an object";
     return `The stored value is ${what}, not ${not}. ${act}`;
 }

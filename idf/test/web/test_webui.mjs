@@ -1803,6 +1803,8 @@ const typeNotes = (ps) => page.evaluate((a) => Object.fromEntries(a.map((p) => {
     const n = document.getElementById(`tn-${p}`);
     return [p, n && [n.className, n.textContent]];
 })), ps);
+/** The notes after the control of @p p: [[class, text]], in their order. */
+const notesAt = (p) => page.$$eval(`[data-p="${p}"] ~ .ferr, [data-p="${p}"] ~ .fwarn`, (ns) => ns.map((n) => [n.className, n.textContent]));
 /** The state of the checkbox @p sel: [checked, indeterminate]. */
 const boxState = (sel) => page.$eval(sel, (e) => [e.checked, e.indeterminate]);
 
@@ -2000,7 +2002,6 @@ test("a device and the web UI with an enabled of a wrong type show neither on no
 test("a note of a wrong type and another note of the same key both show (#373)", async () => {
     await open({ config: fullWith((d) => { d.syslog.host = 5; d.syslog.port = "514"; }) });
     await tab("config");
-    const notesAt = (p) => page.$$eval(`[data-p="${p}"] ~ .ferr, [data-p="${p}"] ~ .fwarn`, (ns) => ns.map((n) => [n.className, n.textContent]));
     // a warning of a check
     await page.route((u) => u.pathname === "/api/config" && u.search === "?dry_run=1", (r) => r.fulfill({
         status: 200, contentType: "application/json",
@@ -2009,7 +2010,8 @@ test("a note of a wrong type and another note of the same key both show (#373)",
     await page.fill('[data-p="mqtt.keepalive_s"]', "31");
     assert.equal(await check(), true);
     await page.locator('[data-p="syslog.host"] ~ .fwarn').nth(1).waitFor();
-    assert.deepEqual(await notesAt("syslog.host"), [["fwarn", STR373(5)], ["fwarn", "A warning"]]);
+    // the note of the check first: it describes the control (aria-describedby)
+    assert.deepEqual(await notesAt("syslog.host"), [["fwarn", "A warning"], ["fwarn", STR373(5)]]);
     await page.unrouteAll({ behavior: "ignoreErrors" });
     // an error of a check that is not the error of the type
     await page.route((u) => u.pathname === "/api/config" && u.search === "?dry_run=1", (r) => r.fulfill({
@@ -2017,9 +2019,47 @@ test("a note of a wrong type and another note of the same key both show (#373)",
     }));
     assert.equal(await check(), false);
     await page.locator('[data-p="syslog.port"] ~ .ferr').waitFor();
-    assert.deepEqual(await notesAt("syslog.port"), [["fwarn", NUM373("514")], ["ferr", "Another error"]]);
+    assert.deepEqual(await notesAt("syslog.port"), [["ferr", "Another error"], ["fwarn", NUM373("514")]]);
     assert.equal(await page.getAttribute('[data-p="syslog.port"]', "aria-invalid"), "true");
+    assert.equal(await page.getAttribute('[data-p="syslog.port"]', "aria-describedby"), await page.$eval('[data-p="syslog.port"] ~ .ferr', (e) => e.id),
+        "a screen reader reads the error first");
     await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+/* #373, the findings of the code review: each assertion with "(fails before the review)" failed on the
+   branch before the fix; the test as a whole fails before #373 (no note). */
+test("the note of a wrong type after a check, for a password and a long text, and for a typed value (#373)", async () => {
+    const long = "x".repeat(60);
+    await open({ config: fullWith((d) => {
+        d.ntp.servers = [5];
+        d.syslog.port = long;
+    }) });
+    // the export masks a stored secret: the JSON tab gives the password a number
+    await editJson((j) => { j.network.wifi.password = 12345678; });
+    await tab("config");
+    const notes = await typeNotes(["syslog.port", "network.wifi.password"]);
+    assert.deepEqual(notes["syslog.port"], ["fwarn", NUM373(`${"x".repeat(40)}…`)], "a long text shows its start");
+    assert.deepEqual(notes["network.wifi.password"], ["fwarn", "The stored value is a number, not a text. Type the value again."], "a password shows no value");
+    // after a check, a valid value keeps the text of the type error until the next check (fails before the review)
+    await validateWith((j) => { j.syslog.port = 514; j.network.wifi.password = "secret12"; });
+    await page.locator('[data-p="ntp.servers.0"] ~ .ferr').waitFor();
+    await page.fill('[data-p="ntp.servers.0"]', "pool.ntp.org");
+    assert.deepEqual(await notesAt("ntp.servers.0"), [["ferr", STR373(5)]], "not \"Expected a string\"");
+});
+
+test("Local I/O keeps a typed text that is not a number; a parameter typed back gets no note of a stored value (#373)", async () => {
+    await open({ config: fullWith((d) => { d.local_io.di[0].debounce_ms = "abc"; d.devices[1].params = { "Rated kW": "x" }; }) });
+    await tab("config");
+    // the stored text typed again stays a text, not NaN (null in JSON) (fails before the review)
+    await page.fill(lio("di", 0, "deb"), "ab");
+    await page.fill(lio("di", 0, "deb"), "abc");
+    const P = "devices.1.params.1";
+    await page.fill(dpar(1, "Rated kW"), "y");
+    await page.fill(dpar(1, "Rated kW"), "x");
+    assert.deepEqual(await typeNotes([P, "local_io.di.0.debounce_ms"]), { [P]: null, "local_io.di.0.debounce_ms": null }, "a typed value is not a stored value (fails before the review)");
+    await tab("json");
+    const j = await rawJson();
+    assert.deepEqual([j.local_io.di[0].debounce_ms, j.devices[1].params], ["abc", { "Rated kW": "x" }]);
 });
 
 /* Issue #328: the cards with fields only (Gateway, Network, Wi-Fi, IPv6, MQTT, Sparkplug,
