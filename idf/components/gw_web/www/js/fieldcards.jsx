@@ -101,7 +101,7 @@ function WifiNets() {
             </div>
             <div class="ncol nth" aria-hidden="true"><span>SSID</span><span>Signal</span><span>Security</span><span /></div>
             {s.nets.map((w, i) => {
-                const on = w.supported && w.ssid === cur;
+                const on = w.ssid === cur;
                 return <button type="button" class={`net ncol${w.supported ? "" : " no"}${on ? " on" : ""}`} data-net={i}
                     aria-pressed={w.supported ? String(on) : undefined} aria-disabled={w.supported ? undefined : "true"}
                     onClick={() => { if (w.supported) pick(w.ssid); }}>

@@ -2076,6 +2076,185 @@ test("a card with fields only keeps a stored value of a wrong type when the form
     assert.equal(await page.$eval('[data-p="mqtt.protocol"]', (s) => s.selectedOptions[0].textContent), "(invalid value)");
 });
 
+/* #328: the tests of the coverage review of the move. They pass on main (9b754c0). */
+test("a network that the gateway does not support keeps the mark of the SSID in the field (#208, #328)", async () => {
+    await open();
+    await tab("config");
+    await wifiRoute({ status: 200, body: { state: "done", networks: NETS } }, 0);
+    await page.click("#w-find");
+    await page.locator("#w-nets button.net").first().waitFor();
+    await page.fill('[data-p="network.wifi.ssid"]', "Plant-Corp");
+    assert.deepEqual((await wifiRows())[2], ["Plant-Corp", "-80 dBm", "WPA2-Enterprise", "Not supported", "net ncol no on", null, "true", 1]);
+});
+
+test("a Wi-Fi scan that does not end stops after 20 s with its message (#208, #328)", async () => {
+    await open(undefined, (p) => p.clock.install());
+    await tab("config");
+    const seen = await wifiRoute({ status: 200, body: { state: "done", networks: NETS } }, 1000);
+    await page.click("#w-find");
+    for (let i = 0; i < 40 && !/No list/.test(await page.textContent("#w-nets")); i++) { await page.clock.runFor(1000); await page.waitForTimeout(20); }
+    await waitText("#w-nets", /^No list of the networks \(202\): the search did not end$/);
+    assert.equal(seen[0], "?new=1");
+    assert.ok(seen.length <= 21, String(seen.length));
+    assert.equal(await page.textContent("#w-find"), "Find networks");
+    assert.equal(await page.isDisabled("#w-find"), false);
+    assert.equal(await page.getAttribute("#w-find", "aria-expanded"), "true");
+});
+
+test("a network from the list changes the summary of the card Wi-Fi and the document (#208, #222, #328)", async () => {
+    await open();
+    await tab("config");
+    await wifiRoute({ status: 200, body: { state: "done", networks: NETS } }, 0);
+    await page.click("#w-find");
+    await page.locator("#w-nets button.net").first().waitFor();
+    await page.click("#w-nets button.net >> nth=0");
+    await waitText("#b-chg", /^1 change, not saved$/);
+    assert.equal((await fieldSums()).wifi, "Backup · Plant-IoT");
+    await tab("json");
+    assert.equal((await rawJson()).network.wifi.ssid, "Plant-IoT");
+});
+
+test("the row of the primary broker follows the Broker and the Port of the card MQTT (#250, #328)", async () => {
+    await open();
+    await tab("config");
+    assert.deepEqual([await page.textContent("#bk-h"), await page.textContent("#bk-p")], ["192.168.1.10", "8883"]);
+    await page.fill('[data-p="mqtt.host"]', " 010.000.000.001 ");
+    await page.focus('[data-p="mqtt.port"]');
+    assert.equal(await page.inputValue('[data-p="mqtt.host"]'), "10.0.0.1");
+    assert.equal(await page.textContent("#bk-h"), "10.0.0.1");
+    await page.fill('[data-p="mqtt.port"]', "1884");
+    assert.equal(await page.textContent("#bk-p"), "1884");
+    assert.equal(await page.getAttribute('[data-p="mqtt.backup_brokers.0.port"]', "placeholder"), "1884");
+    await page.fill('[data-p="mqtt.port"]', "");
+    assert.equal(await page.textContent("#bk-p"), "8883");
+    assert.equal((await fieldSums()).mqtt, "10.0.0.1:8883 · TLS · MQTT 5 · 1 backup broker");
+});
+
+test("the IPv4 form of a Wi-Fi field that gives the stored value adds no change (#226, #328)", async () => {
+    await open();
+    await tab("config");
+    await page.fill('[data-p="network.wifi.dns"]', " 192.168.002.001 ");
+    await page.fill('[data-p="network.wifi.netmask"]', "255.255.255.000");
+    await page.focus('[data-p="network.wifi.ip"]');
+    assert.equal(await page.inputValue('[data-p="network.wifi.dns"]'), "192.168.2.1");
+    assert.equal(await page.inputValue('[data-p="network.wifi.netmask"]'), "255.255.255.0");
+    await noChanges();
+});
+
+test("the topics of the devices and the hint of Update from MQTT follow the group and the Edge Node, also from the JSON tab (#170, #223, #328)", async () => {
+    await open();
+    await tab("config");
+    const t = () => page.textContent('[data-topic="0"]');
+    assert.equal(await t(), "Sparkplug: spBv1.0/Plant1/DDATA/GW01/acme:berlin:Meter1 (18 bytes)UMH: umh.v1.acme.berlin.Meter1._raw.Voltage");
+    await page.fill('[data-p="sparkplug.group_id"]', "G2");
+    await page.fill('[data-p="sparkplug.edge_node_id"]', "");
+    assert.match(await t(), /^Sparkplug: spBv1\.0\/G2\/DDATA\/\/acme:berlin:Meter1 /);
+    await editJson((j) => { j.sparkplug.group_id = "G3"; j.sparkplug.edge_node_id = "E3"; });
+    assert.match(await t(), /^Sparkplug: spBv1\.0\/G3\/DDATA\/E3\//);
+    assert.match(await page.textContent('[data-topic="1"]'), /^Sparkplug: spBv1\.0\/G3\/DDATA\/E3\/acme:berlin:Pump1 \(17 bytes\)UMH: umh\.v1\.acme\.berlin\.Pump1\._raw\.Speed$/);
+    assert.equal(await page.textContent("#h-otamqtt"), "Off by default. Turn it on only when the broker lets only your Sparkplug host publish to spBv1.0/G3/NCMD/E3.");
+});
+
+test("two different web passwords: the error at the second field opens its card and gets the focus (#191, #194, #328)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-close");
+    await page.click('.card.cc[data-cc="web"] > h2.ch > button.coll');
+    await page.fill('[data-p="web.password"]', "new-password-1");
+    await page.fill("#i-pw2", "nope");
+    await page.click('.card.cc[data-cc="web"] > h2.ch > button.coll');
+    await page.click("#b-save");
+    const e = page.locator("#i-pw2 + .ferr");
+    await e.waitFor();
+    assert.equal(await page.textContent("#msg"), "1 error: Web interface · Confirm the password · Go to the field");
+    assert.equal(await e.textContent(), "The two passwords are not the same. Type the new password again in the two fields.");
+    assert.equal(await page.isVisible("#i-pw2"), true);
+    assert.equal(await page.evaluate(() => document.activeElement.id), "i-pw2");
+    assert.equal(await page.getAttribute("#i-pw2", "aria-invalid"), "true");
+    assert.equal(await page.getAttribute("#i-pw2", "aria-describedby"), await e.getAttribute("id"));
+    assert.equal(await page.textContent('.card.cc[data-cc="web"] > h2.ch > .ebadge'), "1 error");
+    await page.fill("#i-pw2", "new-password-1");
+    assert.equal(await check(), true);
+    assert.equal(await page.locator("#f-web .ferr").count(), 0);
+    assert.equal(await page.getAttribute("#i-pw2", "aria-invalid"), null);
+});
+
+test("Discard draws the card Web interface again: no warning, no second password field (#193, #194, #328)", async () => {
+    await open();
+    await tab("config");
+    await page.uncheck('[data-p="web.enabled"]');
+    await page.uncheck('[data-p="web.https"]');
+    await page.fill('[data-p="web.password"]', "new-password-1");
+    await page.fill("#i-pw2", "new-password-1");
+    await page.fill('[data-p="network.wifi.ssid"]', "other");
+    await waitText("#b-chg", /^4 changes, not saved$/);
+    await page.click("#b-disc");
+    await (await dialog("Discard the 4 changes?")).click();
+    await noChanges();
+    assert.equal(await page.locator("#f-web .lwarn").count(), 0);
+    assert.equal(await page.isChecked('[data-p="web.enabled"]'), true);
+    assert.equal(await page.isVisible("#pw2-f"), false);
+    assert.equal(await page.inputValue('[data-p="web.password"]'), "********");
+    assert.equal(await page.inputValue("#i-pw2"), "");
+    assert.equal(await page.inputValue('[data-p="network.wifi.ssid"]'), "plant");
+    await page.fill('[data-p="web.password"]', "new-password-2");
+    assert.equal(await page.isVisible("#pw2-f"), true);
+    assert.equal(await page.inputValue("#i-pw2"), "");
+});
+
+test("an error from the JSON tab at a field of the card Wi-Fi and at Update from MQTT (#191, #328)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-close");
+    await tab("json");
+    let j = await rawJson();
+    j.network.wifi.ip = "300.1.1.1";
+    await page.fill("#raw", JSON.stringify(j, null, 2));
+    await check();
+    await page.locator("#msg").getByText(/^1 error: Wi-Fi · IP: '300\.1\.1\.1' is not a valid IPv4 address · Show in the form$/).waitFor();
+    await page.locator("#msg a").getByText("Show in the form").click();
+    const f = '[data-p="network.wifi.ip"]';
+    await page.locator(`${f} + .ferr`).waitFor();
+    assert.equal(await page.isVisible(f), true);
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.p), "network.wifi.ip");
+    assert.equal(await page.getAttribute(f, "aria-invalid"), "true");
+    assert.equal(await page.textContent('.card.cc[data-cc="wifi"] > h2.ch > .ebadge'), "1 error");
+    await tab("json");
+    j = await rawJson();
+    j.network.wifi.ip = "192.168.2.50";
+    j.ota.mqtt = "yes";
+    await page.fill("#raw", JSON.stringify(j, null, 2));
+    await check();
+    await page.locator("#msg").getByText(/^1 error: Firmware updates · Update from MQTT: Expected true or false · Show in the form$/).waitFor();
+    await page.locator("#msg a").getByText("Show in the form").click();
+    const o = '[data-p="ota.mqtt"]';
+    const e = page.locator(`${o} + .ferr`);
+    await e.waitFor();
+    assert.equal(await page.getAttribute(o, "aria-describedby"), await e.getAttribute("id"));
+    assert.equal(await page.getAttribute(o, "aria-invalid"), "true");
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.p), "ota.mqtt");
+});
+
+test("a new draw of the form after + client keeps the typed values of the cards with fields only (#328)", async () => {
+    await open();
+    await tab("config");
+    await page.fill('[data-p="gateway.name"]', "GW-X");
+    await page.fill('[data-p="mqtt.keepalive_s"]', "045");
+    await page.selectOption('[data-p="sparkplug.naming"]', "umh");
+    await page.uncheck('[data-p="web.https"]');
+    await page.fill('[data-p="web.password"]', "new-password-1");
+    await page.fill("#i-pw2", "new-password-1");
+    await page.click('[data-ladd="mbc"]');
+    assert.equal(await page.inputValue('[data-p="gateway.name"]'), "GW-X");
+    assert.equal(await page.inputValue('[data-p="mqtt.keepalive_s"]'), "45");
+    assert.equal(await page.inputValue('[data-p="sparkplug.naming"]'), "umh");
+    assert.equal(await page.isChecked('[data-p="web.https"]'), false);
+    assert.equal(await page.locator('[id="lw-web.https"]').count(), 1);
+    assert.equal(await page.isVisible("#pw2-f"), true);
+    assert.equal(await page.inputValue("#i-pw2"), "");
+    await waitText("#b-chg", /^6 changes, not saved$/);
+});
+
 describe("web UI", { concurrency: JOBS }, () => {
     before(async () => {
         browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});
