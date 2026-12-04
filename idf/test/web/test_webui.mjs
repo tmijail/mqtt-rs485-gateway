@@ -3494,6 +3494,162 @@ test("the focus after a field load and after a load in the card (#330)", async (
     assert.deepEqual([f1, f2], ["mqtt.tls.ca_file", "pf-load"]);
 });
 
+/* Issue #331: the card Local I/O moves to Preact components. These tests examine the behaviour on
+ * main (d4ed81f): the move must keep it. */
+const LIO_SELS = ["#f-lio", "#lio-fastn", "#lio-di", "#lio-do", "#f-bz"];
+const LIO_DOM = join(ROOT, "idf/test/web/fixtures/lio-card.json");
+/** The control @p k (data-lio) of the channel @p i (from 0) of the table @p t ("di" or "do"). */
+const lio = (t, i, k) => `#lio-${t} tr[data-i="${i}"] [data-lio="${k}"]`;
+const LIO_DOCS = {
+    full: () => undefined,
+    none: () => fullWith((d) => { delete d.local_io; }),
+    odd: () => fullWith((d) => {
+        d.local_io.di[1] = { invert: "yes", debounce_ms: "20" };
+        d.local_io.do_failsafe = ["off", 5, "hold"];
+        d.local_io.do_pulse_ms = [0, "7", 500];
+        d.local_io.rules = [{ di: "1", do: 1 }, { di: 3, do: 1 }, { di: 4, do: 2, mode: "bad" }, { di: 5, do: 9 }];
+        d.local_io.fast_counters = [{ di: 1 }, { di: 2, glitch_ns: 500 }, { di: 3 }, { di: 4 }, { di: 5 }, { di: 3, glitch_ns: 7 }];
+        d.local_io.run_hours = ["DI/1", "DO/8", "DI/9", 4, "DI/1"];
+        d.local_io.buzzer = { alarms: ["mqtt_down", "x", 3] };
+    }),
+};
+for (const [name, doc] of Object.entries(LIO_DOCS)) {
+    test(`the card Local I/O keeps the DOM of main (${name}, #331)`, async () => {
+        await open({ config: doc() });
+        await tab("config");
+        const got = await fieldDom(LIO_SELS, true);
+        await noChanges();
+        await sameDom(LIO_DOM, name, got, LIO_SELS);
+    });
+}
+
+test("each control of Local I/O writes its key of the document (#331)", async () => {
+    await open();
+    await tab("config");
+    await page.check(lio("di", 1, "inv"));
+    await page.fill(lio("di", 1, "deb"), "50");
+    await page.selectOption(lio("di", 3, "cnt"), "fast");
+    await page.fill(lio("di", 3, "gl"), "2000");
+    await page.check(lio("di", 4, "rh"));
+    await page.selectOption(lio("do", 0, "rule"), "0");
+    await page.uncheck(lio("do", 1, "rh"));
+    await page.selectOption(lio("do", 2, "rule"), "5");
+    await page.selectOption(lio("do", 2, "mode"), "toggle");
+    await page.selectOption(lio("do", 3, "safe"), "hold");
+    await page.fill(lio("do", 4, "pulse"), "100");
+    await page.uncheck('[data-lio-al="config_error"]');
+    await page.check('[data-lio-al="device_offline"]');
+    await page.fill('[data-p="local_io.failsafe_s"]', "90");
+    await waitText("#lio-fastn", /^Fast counters: 2 of 4 \(PCNT units\)$/, "attached");
+    // the cells that depend on another cell
+    assert.equal(await page.isVisible(lio("di", 3, "gl")), true, "the glitch filter of a fast counter");
+    assert.equal(await page.isVisible(lio("do", 0, "mode")), false, "no mode without a rule");
+    assert.equal(await page.isVisible(lio("do", 2, "mode")), true, "the mode of a rule");
+    await tab("json");
+    const want = structuredClone(exported().local_io);
+    want.di[1] = { invert: true, debounce_ms: 50 };
+    want.failsafe_s = 90;
+    want.do_failsafe = ["off", "on", "off", "hold"];
+    want.do_pulse_ms = [0, 0, 500, 0, 100];
+    want.fast_counters = [{ di: 3, glitch_ns: 1000 }, { di: 4, glitch_ns: 2000 }];
+    want.run_hours = ["DI/1", "DI/5"];
+    want.rules = [{ di: 5, do: 3, mode: "toggle" }];
+    want.buzzer.alarms = ["mqtt_down", "device_offline"];
+    assert.deepEqual((await rawJson()).local_io, want);
+    // the summary of the card
+    await tab("config");
+    await page.click('.card.cc[data-cc="lio"] > h2.ch > button.coll');
+    await waitText('.card.cc[data-cc="lio"] > h2.ch > .tsum', /^8 DI · 8 DO · 1 rule · 2 fast counters$/, "attached");
+});
+
+test("a change of Local I/O and its undo give no change (#331)", async () => {
+    await open();
+    await tab("config");
+    await page.check(lio("di", 1, "inv"));
+    await page.uncheck(lio("di", 1, "inv"));
+    await page.selectOption(lio("di", 3, "cnt"), "fast");
+    await page.selectOption(lio("di", 3, "cnt"), "deb");
+    await page.selectOption(lio("do", 0, "rule"), "5");
+    await page.selectOption(lio("do", 0, "rule"), "2");
+    await page.selectOption(lio("do", 0, "mode"), "follow");
+    await page.selectOption(lio("do", 0, "mode"), "invert");
+    await page.check(lio("do", 4, "rh"));
+    await page.uncheck(lio("do", 4, "rh"));
+    await page.check('[data-lio-al="device_offline"]');
+    await page.uncheck('[data-lio-al="device_offline"]');
+    await page.fill(lio("do", 2, "pulse"), "1");
+    await page.fill(lio("do", 2, "pulse"), "500");
+    await noChanges();
+    await tab("json");
+    assert.deepEqual(await rawJson(), exported());
+});
+
+test("a second rule of a DO, a second fast counter of a DI and an unknown alarm stay (#331)", async () => {
+    await open();
+    await editJson((j) => {
+        j.local_io.rules = [{ di: 2, do: 1, mode: "invert" }, { di: 3, do: 1 }];
+        j.local_io.fast_counters = [{ di: 3, glitch_ns: 1000 }, { di: 3, glitch_ns: 500 }];
+        j.local_io.buzzer.alarms = ["x", "mqtt_down"];
+    });
+    await page.selectOption(lio("do", 0, "mode"), "toggle");
+    await page.fill(lio("di", 2, "gl"), "800");
+    await page.uncheck('[data-lio-al="mqtt_down"]');
+    await tab("json");
+    let l = (await rawJson()).local_io;
+    assert.deepEqual(l.rules, [{ di: 2, do: 1, mode: "toggle" }, { di: 3, do: 1 }]);
+    assert.deepEqual(l.fast_counters, [{ di: 3, glitch_ns: 800 }, { di: 3, glitch_ns: 500 }]);
+    assert.deepEqual(l.buzzer.alarms, ["x"]);
+    // without its rule, the DO keeps the second one
+    await tab("config");
+    await page.selectOption(lio("do", 0, "rule"), "0");
+    await page.selectOption(lio("di", 2, "cnt"), "deb");
+    await tab("json");
+    l = (await rawJson()).local_io;
+    assert.deepEqual(l.rules, [{ di: 3, do: 1 }]);
+    assert.deepEqual(l.fast_counters, [{ di: 3, glitch_ns: 500 }]);
+});
+
+test("a rule and a fast counter that the form adds get the error path of their item (#191, #331)", async () => {
+    await open();
+    await tab("config");
+    await page.selectOption(lio("do", 2, "rule"), "5");
+    await page.selectOption(lio("di", 5, "cnt"), "fast");
+    await page.check(lio("do", 6, "rh"));
+    await check();
+    assert.equal(await page.getAttribute(lio("do", 2, "rule"), "data-perr"), "local_io.rules.1");
+    assert.equal(await page.getAttribute(lio("do", 2, "mode"), "data-perr"), "local_io.rules.1.mode");
+    assert.equal(await page.getAttribute(lio("di", 5, "cnt"), "data-perr"), "local_io.fast_counters.1");
+    assert.equal(await page.getAttribute(lio("di", 5, "gl"), "data-perr"), "local_io.fast_counters.1.glitch_ns");
+    assert.equal(await page.getAttribute(lio("do", 6, "rh"), "data-perr"), "local_io.run_hours.2");
+    assert.equal(await page.getAttribute(lio("do", 0, "rule"), "data-perr"), "local_io.rules.0");
+});
+
+for (const [what, change, sel] of [
+    ["a debounce out of range", (j) => { j.local_io.di[0].debounce_ms = 99999; }, lio("di", 0, "deb")],
+    ["a pulse out of range", (j) => { j.local_io.do_pulse_ms[2] = 99999999; }, lio("do", 2, "pulse")],
+    ["a mode of a rule that the parser refuses", (j) => { j.local_io.rules[0].mode = "bad"; }, lio("do", 0, "mode")],
+    ["a glitch filter out of range", (j) => { j.local_io.fast_counters[0].glitch_ns = 99999999; }, lio("di", 2, "gl")],
+    ["a fifth fast counter", (j) => { j.local_io.fast_counters = [1, 2, 3, 4, 5].map((di) => ({ di })); }, lio("di", 4, "cnt")],
+    ["a safe state that the parser refuses", (j) => { j.local_io.do_failsafe[1] = "x"; }, lio("do", 1, "safe")],
+]) {
+    test(`${what} shows at its control in Local I/O (#191, #331)`, async () => {
+        await open();
+        await validateWith(change);
+        await page.locator(`${sel} ~ .ferr`).waitFor();
+        assert.equal(await page.getAttribute(sel, "aria-invalid"), "true");
+        assert.match(await page.textContent("#msg"), /^1 error: Local I\/O · /);
+    });
+}
+
+test("a typed text that is not a number in Local I/O shows an error at its field (#191, #331)", async () => {
+    await open();
+    await tab("config");
+    await page.fill(lio("di", 0, "deb"), "abc");
+    await check();
+    await page.locator(`${lio("di", 0, "deb")} ~ .ferr`).waitFor();
+    assert.equal(await page.inputValue(lio("di", 0, "deb")), "abc", "the field keeps the typed text");
+});
+
 describe("web UI", { concurrency: JOBS }, () => {
     before(async () => {
         browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});
