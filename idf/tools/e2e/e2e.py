@@ -9281,7 +9281,7 @@ def run_web(args, work):
     # preview (Sparkplug and UMH) and the device prefix as a list of levels (#172)
     page_text = webui_source()
     ui_items = {"maxlength 39": "ml:39" in page_text, "maxlength 32": "ml={32}" in page_text,
-                "maxlength attribute": 'maxlength="${x.ml}"' in page_text,
+                "maxlength attribute": "maxLength={ml}" in page_text,
                 "primary_host_id help": "UMH cannot be the primary host" in page_text,
                 "type help": "shows no value for a template instance" in page_text,
                 "bytes help": "shows no value for Bytes" in page_text,
