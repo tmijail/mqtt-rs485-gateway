@@ -84,11 +84,11 @@ export default [
     },
     {
         // #333: the modules of the web UI make no HTML text: a Preact component draws a control
-        // (JSX escapes each value), and other code makes its elements with the DOM API. Not yet:
-        // dialog.js (ask() takes an HTML text from its callers, each value through esc() of
-        // fields.js), and firmware.js, maintenance.js and log.js (#334, part 2)
+        // (JSX escapes each value), and other code makes its elements with the DOM API (#334: all
+        // the cards). Not here: dialog.js, because ask() takes an HTML text from its callers, each
+        // value through esc() of fields.js
         files: ["idf/components/gw_web/www/js/*.js", "idf/components/gw_web/www/js/*.jsx"],
-        ignores: ["dialog", "maintenance", "log", "firmware"].map((m) => `idf/components/gw_web/www/js/${m}.js`),
+        ignores: ["idf/components/gw_web/www/js/dialog.js"],
         rules: {
             "no-restricted-properties": ["error", ...["innerHTML", "outerHTML", "insertAdjacentHTML", "setHTMLUnsafe",
                 "createContextualFragment", "write", "writeln"].map((property) => ({

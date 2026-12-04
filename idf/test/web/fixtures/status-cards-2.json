@@ -1,0 +1,269 @@
+{
+ "normal": {
+  "#fw-card": [
+   "h2(\"Firmware\")",
+   "div#fw-sum.sum[aria-label=Firmware summary][role=group](div(div.k(\"Running\") div#fw-run.v(\"0.9.0-test\") div#fw-run-s.s(\"in ota_0\")) div(div.k(\"Last update\") div#fw-last.v(span.dot.idle \"idle\") div#fw-last-s.s) div(div.k(\"Other slot\") div#fw-oth.mut.v(\"empty\") div#fw-oth-s.s(\"ota_1\")) div(div.k(\"Update from MQTT\") div#fw-mq.v(\"On\") div.s(\"Change it in \" a#fw-mq-go[href=#c-ota](\"Configuration › Firmware updates\") \".\")))",
+   "div#fw-pcfg.hidden.prevcfg",
+   "div#fw-panel",
+   "div#fw-ref.hidden.refuse[role=alert]",
+   "div.inst(h3(\"Install a new image\") div#fw-lock.hidden.lockmsg div#fw-inst(div.fld[style=margin-top: 8px;](span#fw-l-src.lbl(\"Source\") div.src[aria-labelledby=fw-l-src][role=radiogroup](button[aria-checked=false][data-src=url][role=radio][type=button](i.rd span(b(\"From a URL\") span.d(\"The gateway downloads the image from an HTTPS server.\"))) button[aria-checked=false][data-src=file][role=radio][type=button](i.rd span(b(\"From a file\") span.d(\"This page uploads the image from this computer.\"))))) div.slot(div#fw-s0.hint0(\"Choose a source. Then give the SHA-256 of the image, if you have it.\") div#fw-s1.fld.hidden(span.lbl(label[for=fw-url](\"Image URL\")) input#fw-url[autocomplete=off][placeholder=https://server/rs485_spb_gateway.bin][spellcheck=false]=\"\") div#fw-s2.fld.hidden(span#fw-l-file.lbl(\"Image file\") div.fileb[aria-labelledby=fw-l-file][role=group](span#fw-fname.mono(\"No file chosen.\") span#fw-fsize.mut button#fw-fpick[type=button](\"Choose a file\") input#fw-file.hidden[accept=.bin,application/octet-stream][type=file]=\"\"))) div.fld[style=margin-top: 10px; max-width: 640px;](span.lbl(label[for=fw-sha](\"SHA-256 (optional)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About SHA-256][data-t=SHA-256 (optional)][data-x=fwsha][type=button](\"?\")) input#fw-sha.mono[aria-describedby=fw-sha-h][autocomplete=off][placeholder=64 hexadecimal characters][spellcheck=false]=\"\" span#fw-sha-h.hint(\"For the download and for the upload.\") span#fw-sha-e.fw-err.hidden) div.act(button#fw-go.pri[disabled=](\"Install\") span#fw-msg.mut[aria-live=polite](\"Choose a source first.\")) div.note(\"The gateway asks for a confirmation, writes the image into the other slot and restarts. The new image runs on trial for 60 s. If the trial fails, this firmware runs again.\")))",
+   "div#fw-zone.hidden.zone(h3(\"Actions with a restart\") div#fw-z-other.hidden.zrow(button#fw-other.danger[disabled=](\"Restart into the other slot\") p#fw-other-p(\"Go back to the other slot in ota_1. The gateway does a pre-flight check, then restarts into the other slot on trial. A reset during the trial goes back to the running image.\")) div#fw-z-prev.hidden.zrow(button#fw-prev.danger(\"Restore the configuration from before the update\") p#fw-prev-p))"
+  ],
+  "div.card:has(> #st-sd)": [
+   "h2(\"microSD card\")",
+   "div#st-sd.mut(\"Card: \" b(\"no card\") br \"Store & forward spill: off · store_forward is off\")",
+   "div.row(button#sd-fmt(\"Format the card\") button#sd-rst.hidden(\"Restart now\"))",
+   "div#sd-msg.mut"
+  ],
+  "div.card:has(> #st-ap)": [
+   "h2(\"Access point\")",
+   "div#st-ap.mut(\"Off. To start it, push the BOOT button of the gateway for 2 to 10 s.\")",
+   "div.row(button#ap-stop.hidden[title=Stop the Wi-Fi access point now. To start it again, push the BOOT button for 2 to 10 s.](\"Close the access point\") span#ap-msg.mut)"
+  ]
+ },
+ "busy": {
+  "#fw-card": [
+   "h2(\"Firmware\")",
+   "div#fw-sum.sum[aria-label=Firmware summary][role=group](div(div.k(\"Running\") div#fw-run.v(\"0.9.0-test\") div#fw-run-s.s(\"in ota_0\")) div(div.k(\"Last update\") div#fw-last.v(span.dot.run \"downloading e2e-v2\") div#fw-last-s.s(\"42 %\")) div(div.k(\"Other slot\") div#fw-oth.mut.v(\"empty\") div#fw-oth-s.s(\"ota_1\")) div(div.k(\"Update from MQTT\") div#fw-mq.v(\"On\") div.s(\"Change it in \" a#fw-mq-go[href=#c-ota](\"Configuration › Firmware updates\") \".\")))",
+   "div#fw-pcfg.hidden.prevcfg",
+   "div#fw-panel(div.panel[role=status](h3(\"Download of e2e-v2: 42 %\") div.prog(i[style=width: 42%;]) div.mut(\"420000 of 1000000 B.\") p.mut(\"At the end, the gateway verifies the image and restarts into it. The MQTT hosts get the NDEATH. You can close this page.\")))",
+   "div#fw-ref.hidden.refuse[role=alert]",
+   "div.inst(h3(\"Install a new image\") div#fw-lock.lockmsg(\"A transfer is in progress. A new update is possible after its end.\") div#fw-inst.locked[inert=](div.fld[style=margin-top: 8px;](span#fw-l-src.lbl(\"Source\") div.src[aria-labelledby=fw-l-src][role=radiogroup](button[aria-checked=false][data-src=url][role=radio][type=button](i.rd span(b(\"From a URL\") span.d(\"The gateway downloads the image from an HTTPS server.\"))) button[aria-checked=false][data-src=file][role=radio][type=button](i.rd span(b(\"From a file\") span.d(\"This page uploads the image from this computer.\"))))) div.slot(div#fw-s0.hint0(\"Choose a source. Then give the SHA-256 of the image, if you have it.\") div#fw-s1.fld.hidden(span.lbl(label[for=fw-url](\"Image URL\")) input#fw-url[autocomplete=off][placeholder=https://server/rs485_spb_gateway.bin][spellcheck=false]=\"\") div#fw-s2.fld.hidden(span#fw-l-file.lbl(\"Image file\") div.fileb[aria-labelledby=fw-l-file][role=group](span#fw-fname.mono(\"No file chosen.\") span#fw-fsize.mut button#fw-fpick[type=button](\"Choose a file\") input#fw-file.hidden[accept=.bin,application/octet-stream][type=file]=\"\"))) div.fld[style=margin-top: 10px; max-width: 640px;](span.lbl(label[for=fw-sha](\"SHA-256 (optional)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About SHA-256][data-t=SHA-256 (optional)][data-x=fwsha][type=button](\"?\")) input#fw-sha.mono[aria-describedby=fw-sha-h][autocomplete=off][placeholder=64 hexadecimal characters][spellcheck=false]=\"\" span#fw-sha-h.hint(\"For the download and for the upload.\") span#fw-sha-e.fw-err.hidden) div.act(button#fw-go.pri[disabled=](\"Install\") span#fw-msg.mut[aria-live=polite](\"Choose a source first.\")) div.note(\"The gateway asks for a confirmation, writes the image into the other slot and restarts. The new image runs on trial for 60 s. If the trial fails, this firmware runs again.\")))",
+   "div#fw-zone.hidden.zone(h3(\"Actions with a restart\") div#fw-z-other.hidden.zrow(button#fw-other.danger[disabled=](\"Restart into the other slot\") p#fw-other-p(\"Go back to the other slot in ota_1. The gateway does a pre-flight check, then restarts into the other slot on trial. A reset during the trial goes back to the running image.\")) div#fw-z-prev.hidden.zrow(button#fw-prev.danger(\"Restore the configuration from before the update\") p#fw-prev-p))"
+  ],
+  "div.card:has(> #st-sd)": [
+   "h2(\"microSD card\")",
+   "div#st-sd.mut(\"Card: \" b(\"mounted\") \" · SD16 · 14.8 GB · FAT32, cluster 32 KB · 14.6 GB free\" br \"Store & forward spill: on · 120 samples on the card (reading the card), 3 overwritten before the send, 1 blocks lost\" br \"Format: formatting… 7 s\")",
+   "div.row(button#sd-fmt[disabled=](\"Format the card\") button#sd-rst.hidden(\"Restart now\"))",
+   "div#sd-msg.mut"
+  ],
+  "div.card:has(> #st-ap)": [
+   "h2(\"Access point\")",
+   "div#st-ap.mut(b(\"GW-GW01\") \" is on. Wi-Fi password: the web password. Clients: 1.\" br \"It stops in 5 min 0 s.\")",
+   "div.row(button#ap-stop[title=Stop the Wi-Fi access point now. To start it again, push the BOOT button for 2 to 10 s.](\"Close the access point\") span#ap-msg.mut)"
+  ]
+ },
+ "recovery": {
+  "#fw-card": [
+   "h2(\"Firmware\")",
+   "div#fw-sum.sum[aria-label=Firmware summary][role=group](div(div.k(\"Running\") div#fw-run.v(\"0.9.0-test\") div#fw-run-s.s(\"in ota_0 · \" span.bad(\"recovery mode\"))) div(div.k(\"Last update\") div#fw-last.v(span.dot.idle \"idle\") div#fw-last-s.s) div(div.k(\"Other slot\") div#fw-oth.v(\"e2e-v2\") div#fw-oth-s.s(\"ota_1 · rejected: restarted during the test (panic)\")) div(div.k(\"Update from MQTT\") div#fw-mq.v(\"On\") div.s(\"Change it in \" a#fw-mq-go[href=#c-ota](\"Configuration › Firmware updates\") \".\")))",
+   "div#fw-pcfg.prevcfg(\"Configuration from before the update: 0.8.0, saved on 2025-11-30 10:53 UTC.\")",
+   "div#fw-panel(div.panel.pb[role=alert](h3.bad(\"Recovery mode: the configuration was rejected\") p(\"devices[0].unit_id: out of range <b>x</b>\") p(\"The gateway does not poll and does not connect to MQTT.\") p.mut(\"Change the configuration in the Configuration tab. Or restore the configuration from before the update (below).\")))",
+   "div#fw-ref.hidden.refuse[role=alert]",
+   "div.inst(h3(\"Install a new image\") div#fw-lock.hidden.lockmsg div#fw-inst(div.fld[style=margin-top: 8px;](span#fw-l-src.lbl(\"Source\") div.src[aria-labelledby=fw-l-src][role=radiogroup](button[aria-checked=false][data-src=url][role=radio][type=button](i.rd span(b(\"From a URL\") span.d(\"The gateway downloads the image from an HTTPS server.\"))) button[aria-checked=false][data-src=file][role=radio][type=button](i.rd span(b(\"From a file\") span.d(\"This page uploads the image from this computer.\"))))) div.slot(div#fw-s0.hint0(\"Choose a source. Then give the SHA-256 of the image, if you have it.\") div#fw-s1.fld.hidden(span.lbl(label[for=fw-url](\"Image URL\")) input#fw-url[autocomplete=off][placeholder=https://server/rs485_spb_gateway.bin][spellcheck=false]=\"\") div#fw-s2.fld.hidden(span#fw-l-file.lbl(\"Image file\") div.fileb[aria-labelledby=fw-l-file][role=group](span#fw-fname.mono(\"No file chosen.\") span#fw-fsize.mut button#fw-fpick[type=button](\"Choose a file\") input#fw-file.hidden[accept=.bin,application/octet-stream][type=file]=\"\"))) div.fld[style=margin-top: 10px; max-width: 640px;](span.lbl(label[for=fw-sha](\"SHA-256 (optional)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About SHA-256][data-t=SHA-256 (optional)][data-x=fwsha][type=button](\"?\")) input#fw-sha.mono[aria-describedby=fw-sha-h][autocomplete=off][placeholder=64 hexadecimal characters][spellcheck=false]=\"\" span#fw-sha-h.hint(\"For the download and for the upload.\") span#fw-sha-e.fw-err.hidden) div.act(button#fw-go.pri[disabled=](\"Install\") span#fw-msg.mut[aria-live=polite](\"Choose a source first.\")) div.note(\"The gateway asks for a confirmation, writes the image into the other slot and restarts. The new image runs on trial for 60 s. If the trial fails, this firmware runs again.\")))",
+   "div#fw-zone.zone(h3(\"Actions with a restart\") div#fw-z-other.zrow(button#fw-other.danger(\"Restart into e2e-v2\") p#fw-other-p(\"Go back to e2e-v2 in ota_1. The gateway does a pre-flight check, then restarts into e2e-v2 on trial. A reset during the trial goes back to the running image.\")) div#fw-z-prev.zrow(button#fw-prev.danger(\"Restore the configuration from before the update\") p#fw-prev-p(\"The configuration of 0.8.0 (saved on 2025-11-30 10:53 UTC) replaces the stored configuration. Then the gateway restarts.\")))"
+  ],
+  "div.card:has(> #st-sd)": [
+   "h2(\"microSD card\")",
+   "div#st-sd.mut(\"Card: \" b(\"no card\") br \"Store & forward spill: off · store_forward is off\")",
+   "div.row(button#sd-fmt(\"Format the card\") button#sd-rst.hidden(\"Restart now\"))",
+   "div#sd-msg.mut"
+  ],
+  "div.card:has(> #st-ap)": [
+   "h2(\"Access point\")",
+   "div#st-ap.mut(\"This build has no access point.\")",
+   "div.row(button#ap-stop.hidden[title=Stop the Wi-Fi access point now. To start it again, push the BOOT button for 2 to 10 s.](\"Close the access point\") span#ap-msg.mut)"
+  ]
+ },
+ "trial": {
+  "#fw-card": [
+   "h2(\"Firmware\")",
+   "div#fw-sum.sum[aria-label=Firmware summary][role=group](div(div.k(\"Running\") div#fw-run.v(\"0.9.0-test\") div#fw-run-s.s(\"in ota_0\")) div(div.k(\"Last update\") div#fw-last.v.warn(span.dot.pz \"testing e2e-v3\") div#fw-last-s.s(\"25 s left\")) div(div.k(\"Other slot\") div#fw-oth.v(\"0.8.0\") div#fw-oth-s.s(\"ota_1 · previous\")) div(div.k(\"Update from MQTT\") div#fw-mq.v(\"On\") div.s(\"Change it in \" a#fw-mq-go[href=#c-ota](\"Configuration › Firmware updates\") \".\")))",
+   "div#fw-pcfg.hidden.prevcfg",
+   "div#fw-panel(div.panel.pw[role=status](h3(\"0.9.0-test runs on trial: 25 s left\") div.prog.warn(i[style=width: 58%;]) p(\"The gateway examines itself. When it is in normal mode for 60 s, it confirms 0.9.0-test. No action is necessary.\") p.mut(\"If a reset occurs during the trial, 0.8.0 runs again. Until the end of the trial, the gateway refuses a new update, a configuration save and the restart into 0.8.0.\")))",
+   "div#fw-ref.hidden.refuse[role=alert]",
+   "div.inst(h3(\"Install a new image\") div#fw-lock.lockmsg(\"Possible after the trial (25 s).\") div#fw-inst.locked[inert=](div.fld[style=margin-top: 8px;](span#fw-l-src.lbl(\"Source\") div.src[aria-labelledby=fw-l-src][role=radiogroup](button[aria-checked=false][data-src=url][role=radio][type=button](i.rd span(b(\"From a URL\") span.d(\"The gateway downloads the image from an HTTPS server.\"))) button[aria-checked=false][data-src=file][role=radio][type=button](i.rd span(b(\"From a file\") span.d(\"This page uploads the image from this computer.\"))))) div.slot(div#fw-s0.hint0(\"Choose a source. Then give the SHA-256 of the image, if you have it.\") div#fw-s1.fld.hidden(span.lbl(label[for=fw-url](\"Image URL\")) input#fw-url[autocomplete=off][placeholder=https://server/rs485_spb_gateway.bin][spellcheck=false]=\"\") div#fw-s2.fld.hidden(span#fw-l-file.lbl(\"Image file\") div.fileb[aria-labelledby=fw-l-file][role=group](span#fw-fname.mono(\"No file chosen.\") span#fw-fsize.mut button#fw-fpick[type=button](\"Choose a file\") input#fw-file.hidden[accept=.bin,application/octet-stream][type=file]=\"\"))) div.fld[style=margin-top: 10px; max-width: 640px;](span.lbl(label[for=fw-sha](\"SHA-256 (optional)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About SHA-256][data-t=SHA-256 (optional)][data-x=fwsha][type=button](\"?\")) input#fw-sha.mono[aria-describedby=fw-sha-h][autocomplete=off][placeholder=64 hexadecimal characters][spellcheck=false]=\"\" span#fw-sha-h.hint(\"For the download and for the upload.\") span#fw-sha-e.fw-err.hidden) div.act(button#fw-go.pri[disabled=](\"Install\") span#fw-msg.mut[aria-live=polite](\"Choose a source first.\")) div.note(\"The gateway asks for a confirmation, writes the image into the other slot and restarts. The new image runs on trial for 60 s. If the trial fails, this firmware runs again.\")))",
+   "div#fw-zone.zone(h3(\"Actions with a restart\") div#fw-z-other.zrow(button#fw-other.danger[disabled=](\"Restart into 0.8.0\") p#fw-other-p(\"Possible after the trial. Then you can go back to 0.8.0 in ota_1.\")) div#fw-z-prev.hidden.zrow(button#fw-prev.danger(\"Restore the configuration from before the update\") p#fw-prev-p))"
+  ],
+  "div.card:has(> #st-sd)": [
+   "h2(\"microSD card\")",
+   "div#st-sd.mut(\"Card: \" b(\"cannot mount\") \" · no FAT\" br \"Store & forward spill: FAILED · the card went away · 40 samples stay on the card\" br \"Format: \" span.bad(\"failed after 3 s: write error\"))",
+   "div.row(button#sd-fmt(\"Format the card\") button#sd-rst.hidden(\"Restart now\"))",
+   "div#sd-msg.mut"
+  ],
+  "div.card:has(> #st-ap)": [
+   "h2(\"Access point\")",
+   "div#st-ap.mut(\"Off (stopped: no client for the idle time). To start it, push the BOOT button of the gateway for 2 to 10 s.\")",
+   "div.row(button#ap-stop.hidden[title=Stop the Wi-Fi access point now. To start it again, push the BOOT button for 2 to 10 s.](\"Close the access point\") span#ap-msg.mut)"
+  ]
+ },
+ "failsha": {
+  "#fw-card": [
+   "h2(\"Firmware\")",
+   "div#fw-sum.sum[aria-label=Firmware summary][role=group](div(div.k(\"Running\") div#fw-run.v(\"0.9.0-test\") div#fw-run-s.s(\"in ota_0\")) div(div.k(\"Last update\") div#fw-last.bad.v(span.bad.dot \"failed\") div#fw-last-s.s(\"The SHA-256 does not agree.\")) div(div.k(\"Other slot\") div#fw-oth.mut.v(\"empty\") div#fw-oth-s.s(\"ota_1\")) div(div.k(\"Update from MQTT\") div#fw-mq.v(\"On\") div.s(\"Change it in \" a#fw-mq-go[href=#c-ota](\"Configuration › Firmware updates\") \".\")))",
+   "div#fw-pcfg.hidden.prevcfg",
+   "div#fw-panel(div.panel.pb[role=alert](h3.bad(\"The update failed: the SHA-256 of the file does not agree\") div.hash(\"Expected: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\") div.hash(\"File:     bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\") p(\"The gateway did not install the image. 0.9.0-test continues to run. Examine the URL (or the file) and the SHA-256. Then try again.\")))",
+   "div#fw-ref.hidden.refuse[role=alert]",
+   "div.inst(h3(\"Install a new image\") div#fw-lock.hidden.lockmsg div#fw-inst(div.fld[style=margin-top: 8px;](span#fw-l-src.lbl(\"Source\") div.src[aria-labelledby=fw-l-src][role=radiogroup](button[aria-checked=false][data-src=url][role=radio][type=button](i.rd span(b(\"From a URL\") span.d(\"The gateway downloads the image from an HTTPS server.\"))) button[aria-checked=false][data-src=file][role=radio][type=button](i.rd span(b(\"From a file\") span.d(\"This page uploads the image from this computer.\"))))) div.slot(div#fw-s0.hint0(\"Choose a source. Then give the SHA-256 of the image, if you have it.\") div#fw-s1.fld.hidden(span.lbl(label[for=fw-url](\"Image URL\")) input#fw-url[autocomplete=off][placeholder=https://server/rs485_spb_gateway.bin][spellcheck=false]=\"\") div#fw-s2.fld.hidden(span#fw-l-file.lbl(\"Image file\") div.fileb[aria-labelledby=fw-l-file][role=group](span#fw-fname.mono(\"No file chosen.\") span#fw-fsize.mut button#fw-fpick[type=button](\"Choose a file\") input#fw-file.hidden[accept=.bin,application/octet-stream][type=file]=\"\"))) div.fld[style=margin-top: 10px; max-width: 640px;](span.lbl(label[for=fw-sha](\"SHA-256 (optional)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About SHA-256][data-t=SHA-256 (optional)][data-x=fwsha][type=button](\"?\")) input#fw-sha.mono[aria-describedby=fw-sha-h][autocomplete=off][placeholder=64 hexadecimal characters][spellcheck=false]=\"\" span#fw-sha-h.hint(\"For the download and for the upload.\") span#fw-sha-e.fw-err.hidden) div.act(button#fw-go.pri[disabled=](\"Install\") span#fw-msg.mut[aria-live=polite](\"Choose a source first.\")) div.note(\"The gateway asks for a confirmation, writes the image into the other slot and restarts. The new image runs on trial for 60 s. If the trial fails, this firmware runs again.\")))",
+   "div#fw-zone.hidden.zone(h3(\"Actions with a restart\") div#fw-z-other.hidden.zrow(button#fw-other.danger[disabled=](\"Restart into the other slot\") p#fw-other-p(\"Go back to the other slot in ota_1. The gateway does a pre-flight check, then restarts into the other slot on trial. A reset during the trial goes back to the running image.\")) div#fw-z-prev.hidden.zrow(button#fw-prev.danger(\"Restore the configuration from before the update\") p#fw-prev-p))"
+  ],
+  "div.card:has(> #st-sd)": [
+   "h2(\"microSD card\")",
+   "div#st-sd.mut(\"Card: \" b(\"formatted\") \" · SD8 · 7600 MB\" br \"Store & forward spill: off · store_forward is off\" br \"Format (simulated): \" span.ok(\"done in 12 s: FAT32, cluster 32 KB, 7600 MB. Restart the gateway to use the card.\"))",
+   "div.row(button#sd-fmt(\"Format the card\") button#sd-rst(\"Restart now\"))",
+   "div#sd-msg.mut"
+  ],
+  "div.card:has(> #st-ap)": [
+   "h2(\"Access point\")",
+   "div#st-ap.mut(b(\"GW-GW01\") \" is on (simulated: the emulator has no radio). \" span.bad(\"It is open (no Wi-Fi password) for the claim window: 1 min 30 s more.\") \" Clients: 0.\" br \"It stays on while a client is connected.\")",
+   "div.row(button#ap-stop[title=Stop the Wi-Fi access point now. To start it again, push the BOOT button for 2 to 10 s.](\"Close the access point\") span#ap-msg.mut)"
+  ]
+ },
+ "rolledback": {
+  "#fw-card": [
+   "h2(\"Firmware\")",
+   "div#fw-sum.sum[aria-label=Firmware summary][role=group](div(div.k(\"Running\") div#fw-run.v(\"0.9.0-test\") div#fw-run-s.s(\"in ota_0\")) div(div.k(\"Last update\") div#fw-last.bad.v(span.bad.dot \"rolled back from e2e-v2\") div#fw-last-s.s(\"Restarted during the test (panic)\")) div(div.k(\"Other slot\") div#fw-oth.v(\"e2e-v2\") div#fw-oth-s.s(\"ota_1 · rejected: restarted during the test (panic)\")) div(div.k(\"Update from MQTT\") div#fw-mq.v(\"On\") div.s(\"Change it in \" a#fw-mq-go[href=#c-ota](\"Configuration › Firmware updates\") \".\")))",
+   "div#fw-pcfg.hidden.prevcfg",
+   "div#fw-panel",
+   "div#fw-ref.hidden.refuse[role=alert]",
+   "div.inst(h3(\"Install a new image\") div#fw-lock.hidden.lockmsg div#fw-inst(div.fld[style=margin-top: 8px;](span#fw-l-src.lbl(\"Source\") div.src[aria-labelledby=fw-l-src][role=radiogroup](button[aria-checked=false][data-src=url][role=radio][type=button](i.rd span(b(\"From a URL\") span.d(\"The gateway downloads the image from an HTTPS server.\"))) button[aria-checked=false][data-src=file][role=radio][type=button](i.rd span(b(\"From a file\") span.d(\"This page uploads the image from this computer.\"))))) div.slot(div#fw-s0.hint0(\"Choose a source. Then give the SHA-256 of the image, if you have it.\") div#fw-s1.fld.hidden(span.lbl(label[for=fw-url](\"Image URL\")) input#fw-url[autocomplete=off][placeholder=https://server/rs485_spb_gateway.bin][spellcheck=false]=\"\") div#fw-s2.fld.hidden(span#fw-l-file.lbl(\"Image file\") div.fileb[aria-labelledby=fw-l-file][role=group](span#fw-fname.mono(\"No file chosen.\") span#fw-fsize.mut button#fw-fpick[type=button](\"Choose a file\") input#fw-file.hidden[accept=.bin,application/octet-stream][type=file]=\"\"))) div.fld[style=margin-top: 10px; max-width: 640px;](span.lbl(label[for=fw-sha](\"SHA-256 (optional)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About SHA-256][data-t=SHA-256 (optional)][data-x=fwsha][type=button](\"?\")) input#fw-sha.mono[aria-describedby=fw-sha-h][autocomplete=off][placeholder=64 hexadecimal characters][spellcheck=false]=\"\" span#fw-sha-h.hint(\"For the download and for the upload.\") span#fw-sha-e.fw-err.hidden) div.act(button#fw-go.pri[disabled=](\"Install\") span#fw-msg.mut[aria-live=polite](\"Choose a source first.\")) div.note(\"The gateway asks for a confirmation, writes the image into the other slot and restarts. The new image runs on trial for 60 s. If the trial fails, this firmware runs again.\")))",
+   "div#fw-zone.zone(h3(\"Actions with a restart\") div#fw-z-other.zrow(button#fw-other.danger(\"Restart into e2e-v2\") p#fw-other-p(\"Go back to e2e-v2 in ota_1. The gateway does a pre-flight check, then restarts into e2e-v2 on trial. A reset during the trial goes back to the running image.\")) div#fw-z-prev.hidden.zrow(button#fw-prev.danger(\"Restore the configuration from before the update\") p#fw-prev-p))"
+  ],
+  "div.card:has(> #st-sd)": [
+   "h2(\"microSD card\")",
+   "div#st-sd.mut(\"Card: \" b(\"no card\") br \"Store & forward spill: off · store_forward is off\")",
+   "div.row(button#sd-fmt(\"Format the card\") button#sd-rst.hidden(\"Restart now\"))",
+   "div#sd-msg.mut"
+  ],
+  "div.card:has(> #st-ap)": [
+   "h2(\"Access point\")",
+   "div#st-ap.mut(\"Off. To start it, push the BOOT button of the gateway for 2 to 10 s.\")",
+   "div.row(button#ap-stop.hidden[title=Stop the Wi-Fi access point now. To start it again, push the BOOT button for 2 to 10 s.](\"Close the access point\") span#ap-msg.mut)"
+  ]
+ },
+ "safe": {
+  "#fw-card": [
+   "h2(\"Firmware\")",
+   "div#fw-sum.sum[aria-label=Firmware summary][role=group](div(div.k(\"Running\") div#fw-run.v(\"0.9.0-test\") div#fw-run-s.s(\"in ota_0 · \" span.bad(\"safe mode: 3 crash resets in a row\"))) div(div.k(\"Last update\") div#fw-last.v(span.dot.idle \"idle\") div#fw-last-s.s) div(div.k(\"Other slot\") div#fw-oth.v(\"0.8.0\") div#fw-oth-s.s(\"ota_1 · invalid: its verification failed\")) div(div.k(\"Update from MQTT\") div#fw-mq.v(\"On\") div.s(\"Change it in \" a#fw-mq-go[href=#c-ota](\"Configuration › Firmware updates\") \".\")))",
+   "div#fw-pcfg.hidden.prevcfg",
+   "div#fw-panel",
+   "div#fw-ref.hidden.refuse[role=alert]",
+   "div.inst(h3(\"Install a new image\") div#fw-lock.hidden.lockmsg div#fw-inst(div.fld[style=margin-top: 8px;](span#fw-l-src.lbl(\"Source\") div.src[aria-labelledby=fw-l-src][role=radiogroup](button[aria-checked=false][data-src=url][role=radio][type=button](i.rd span(b(\"From a URL\") span.d(\"The gateway downloads the image from an HTTPS server.\"))) button[aria-checked=false][data-src=file][role=radio][type=button](i.rd span(b(\"From a file\") span.d(\"This page uploads the image from this computer.\"))))) div.slot(div#fw-s0.hint0(\"Choose a source. Then give the SHA-256 of the image, if you have it.\") div#fw-s1.fld.hidden(span.lbl(label[for=fw-url](\"Image URL\")) input#fw-url[autocomplete=off][placeholder=https://server/rs485_spb_gateway.bin][spellcheck=false]=\"\") div#fw-s2.fld.hidden(span#fw-l-file.lbl(\"Image file\") div.fileb[aria-labelledby=fw-l-file][role=group](span#fw-fname.mono(\"No file chosen.\") span#fw-fsize.mut button#fw-fpick[type=button](\"Choose a file\") input#fw-file.hidden[accept=.bin,application/octet-stream][type=file]=\"\"))) div.fld[style=margin-top: 10px; max-width: 640px;](span.lbl(label[for=fw-sha](\"SHA-256 (optional)\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About SHA-256][data-t=SHA-256 (optional)][data-x=fwsha][type=button](\"?\")) input#fw-sha.mono[aria-describedby=fw-sha-h][autocomplete=off][placeholder=64 hexadecimal characters][spellcheck=false]=\"\" span#fw-sha-h.hint(\"For the download and for the upload.\") span#fw-sha-e.fw-err.hidden) div.act(button#fw-go.pri[disabled=](\"Install\") span#fw-msg.mut[aria-live=polite](\"Choose a source first.\")) div.note(\"The gateway asks for a confirmation, writes the image into the other slot and restarts. The new image runs on trial for 60 s. If the trial fails, this firmware runs again.\")))",
+   "div#fw-zone.zone(h3(\"Actions with a restart\") div#fw-z-other.zrow(button#fw-other.danger[disabled=](\"Restart into 0.8.0\") p#fw-other-p(\"0.8.0 in ota_1 cannot start: its verification failed.\")) div#fw-z-prev.hidden.zrow(button#fw-prev.danger(\"Restore the configuration from before the update\") p#fw-prev-p))"
+  ],
+  "div.card:has(> #st-sd)": [
+   "h2(\"microSD card\")",
+   "div#st-sd.mut(\"Card: \" b(\"no card\") br \"Store & forward spill: off · store_forward is off\")",
+   "div.row(button#sd-fmt(\"Format the card\") button#sd-rst.hidden(\"Restart now\"))",
+   "div#sd-msg.mut"
+  ],
+  "div.card:has(> #st-ap)": [
+   "h2(\"Access point\")",
+   "div#st-ap.mut(\"Off. To start it, push the BOOT button of the gateway for 2 to 10 s.\")",
+   "div.row(button#ap-stop.hidden[title=Stop the Wi-Fi access point now. To start it again, push the BOOT button for 2 to 10 s.](\"Close the access point\") span#ap-msg.mut)"
+  ]
+ },
+ "refusal": {
+  "#fw-ref": [
+   "h3(\"The pre-flight check refused gw<b>.bin (e2e-v9)\")",
+   "ul(li(\"<img src=x onerror=\\\"window.__xss=1\\\"> reason\") li(\"NVS format 3 (this firmware reads 2)\"))",
+   "p(\"You can install the image in recovery mode. In recovery mode the gateway does not poll and does not connect to MQTT: only the network and this page operate. Then change or restore the configuration.\")",
+   "p.warn(b(\"Caution:\") \" Do not install this image unless you accept the loss of the secrets. The image cannot read the NVS of this firmware, and it can erase it.\")",
+   "div.row(button#fw-rgo.danger(\"Install into recovery mode\") button#fw-rno(\"Cancel\"))"
+  ]
+ },
+ "log": {
+  "live": {
+   "#lg-st": [
+    "span.ldot",
+    "\"Live: new lines every 2 s\""
+   ],
+   "#lg-info": [
+    "\"· 2 lines in the buffer (16 KB)\""
+   ],
+   "#lg-chg": [
+    "span.mut(\"Changed levels (not saved):\")",
+    "span.pill(\"edge: debug \" button[aria-label=Reset edge to info][data-lr=edge](\"Reset\"))",
+    "span.pill(\"poll: warn \" button[aria-label=Reset poll to info][data-lr=poll](\"Reset\"))",
+    "button[data-lr=](\"Reset all\")"
+   ],
+   "#lg-tag": [
+    "option=\"*\":selected(\"* (all the tags)\")",
+    "option=\"ap\"(\"ap\")",
+    "option=\"bus\"(\"bus\")",
+    "option=\"edge\"(\"edge\")",
+    "option=\"mb\"(\"mb\")",
+    "option=\"poll\"(\"poll\")",
+    "option=\"web\"(\"web\")"
+   ],
+   "#lg-lvl": [
+    "option=\"none\"(\"none\")",
+    "option=\"error\"(\"error\")",
+    "option=\"warn\"(\"warn\")",
+    "option=\"info\"(\"info\")",
+    "option=\"debug\":selected(\"debug\")",
+    "option=\"verbose\"(\"verbose\")"
+   ],
+   "#lg-lines": [
+    "div.ln(\"I (35210) web: identify requested through the REST API\")",
+    "div.ln.w(\"W (35300) poll: Meter1: timeout\")"
+   ],
+   "chg": "row"
+  },
+  "paused": {
+   "#lg-st": [
+    "span.ldot.pz",
+    "\"Paused: 2 new lines wait\""
+   ],
+   "#lg-info": [
+    "\"· the view does not change\""
+   ],
+   "#lg-chg": [],
+   "#lg-tag": [
+    "option=\"*\":selected(\"* (all the tags)\")",
+    "option=\"ap\"(\"ap\")",
+    "option=\"bus\"(\"bus\")",
+    "option=\"edge\"(\"edge\")",
+    "option=\"mb\"(\"mb\")",
+    "option=\"poll\"(\"poll\")",
+    "option=\"web\"(\"web\")"
+   ],
+   "#lg-lvl": [
+    "option=\"none\"(\"none\")",
+    "option=\"error\"(\"error\")",
+    "option=\"warn\"(\"warn\")",
+    "option=\"info\"(\"info\")",
+    "option=\"debug\":selected(\"debug\")",
+    "option=\"verbose\"(\"verbose\")"
+   ],
+   "#lg-lines": [
+    "div.ln(\"I (35210) web: identify requested through the REST API\")",
+    "div.ln.w(\"W (35300) poll: Meter1: timeout\")"
+   ],
+   "chg": "row hidden"
+  },
+  "failed": {
+   "#lg-st": [
+    "span.bad(\"No log lines (503): busy\")"
+   ],
+   "#lg-info": [
+    "\"· the view does not change\""
+   ],
+   "#lg-chg": [],
+   "#lg-tag": [
+    "option=\"*\":selected(\"* (all the tags)\")",
+    "option=\"ap\"(\"ap\")",
+    "option=\"bus\"(\"bus\")",
+    "option=\"edge\"(\"edge\")",
+    "option=\"mb\"(\"mb\")",
+    "option=\"poll\"(\"poll\")",
+    "option=\"web\"(\"web\")"
+   ],
+   "#lg-lvl": [
+    "option=\"none\"(\"none\")",
+    "option=\"error\"(\"error\")",
+    "option=\"warn\"(\"warn\")",
+    "option=\"info\"(\"info\")",
+    "option=\"debug\":selected(\"debug\")",
+    "option=\"verbose\"(\"verbose\")"
+   ],
+   "#lg-lines": [
+    "div.ln(\"I (35210) web: identify requested through the REST API\")",
+    "div.ln.w(\"W (35300) poll: Meter1: timeout\")",
+    "div.ln(\"I (40000) web: one\")",
+    "div.e.ln(\"E (40001) bus: two\")"
+   ],
+   "chg": "row hidden"
+  }
+ }
+}

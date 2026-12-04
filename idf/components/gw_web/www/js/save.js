@@ -9,7 +9,7 @@ import { renderForms, show, sync } from "./form.js";
 import { lioMarks } from "./localio.jsx";
 import { st0 } from "./status.jsx";
 import { addNote, clearNotes, get, newPw, owned, textNow } from "./store.js";
-import { who } from "./maintenance.js";
+import { who } from "./maintenance.jsx";
 import { resetPrefix } from "./lists.jsx";
 
 /* #194: a new web password needs the same value in a second field (a typing error locks the

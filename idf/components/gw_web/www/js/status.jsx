@@ -9,12 +9,14 @@ import { plur } from "./cards.js";
 import { rec290, upd191 } from "./save.js";
 import { lines, mount, Qi } from "./ui.jsx";
 import { xSync } from "./help.js";
-import { fwRender, fwUp, setFwCfgErr, setFwMode, setFwW } from "./firmware.js";
-import { ap, idShow, sd } from "./maintenance.js";
-import { lgChg } from "./log.js";
+import { fwUp, setFwW } from "./firmware.jsx";
+import { idShow } from "./maintenance.jsx";
+import { lgChg } from "./log.jsx";
 
 /* the last answer of GET /api/status, and the message of the last change of a DO ({text, bad}) */
-const stat = signal(null), doMsg = signal(null);
+/** The last answer of GET /api/status: the cards of the Status tab read it (#334). */
+export const stat = signal(null);
+const doMsg = signal(null);
 /* a card that draws only after the first answer: its component gets the answer @p s */
 const live = (C) => () => stat.value && <C s={stat.value} />;
 const Yes = ({ b, t, f }) => <span class={b ? "ok" : "bad"}>{b ? t : f}</span>;
@@ -39,7 +41,7 @@ function Hname() {
     return n && <>{n}{l && <> <span class="mut" style="font-weight:400">{`\u00b7 ${l}`}</span></>}</>;
 }
 const mins = (s) => `${Math.max(1, Math.ceil(s / 60))} min`;
-export let st0 = null, sm0 = {};
+export let st0 = null;
 export const grp = (v) => String(v).replace(/\B(?=(\d{3})+(?!\d))/g, "\u202f");
 
 function Dev({ s }) {
@@ -129,7 +131,7 @@ function Io2({ s }) {
    in progress can be from before the action. #334: the promise ends after the poll of the action */
 let pollBusy=false,pollAgain=false,pollEnd=Promise.resolve();
 export function poll(again){
- if(fwUp)return Promise.resolve();   /* #215: during an upload the gateway does not answer the other requests */
+ if(fwUp.peek())return Promise.resolve();   /* #215: during an upload the gateway does not answer the other requests */
  if(pollBusy){pollAgain=pollAgain||again===true;return pollEnd}
  pollBusy=true;
  pollEnd=(async()=>{try{await poll1()}finally{pollBusy=false}if(pollAgain){pollAgain=false;await poll()}})();
@@ -137,20 +139,15 @@ export function poll(again){
 }
 async function poll1(){
  const r=await api("GET","/api/status");if(r.status!==200||!r.json)return;
- const s=r.json,ban=$("#banner");const rec0=rec290();st0=s;const sm=sm0=s.safe_mode||{};if(rec0!==rec290())upd191();
+ const s=r.json,ban=$("#banner");const rec0=rec290();st0=s;const sm=s.safe_mode||{};if(rec0!==rec290())upd191();
  stat.value=s;xSync();
  const tm=s.time||{rtc:{}},bat=tm.rtc&&tm.rtc.lost?" The RTC lost the time while the power was off. Examine the RTC battery: use a rechargeable 3 V cell (for example ML1220). Do not use a CR1220.":"";
  if(s.mode!=="normal"){ban.classList.remove("hidden");ban.textContent=(s.mode==="fault"?`Hardware fault: ${s.fault}. The gateway does not start: no polling and no MQTT. Only the network, this page and the console operate.`:s.mode==="commissioning"?"Commissioning: there is no configuration. Load a configuration and save it to start the gateway.":sm.active?`Safe mode ${sm.cause==="request"?"on request":"after repeated crashes"}: no polling and no MQTT. It ends in ${mins(sm.left_s)}, or with a restart.`:`Configuration rejected (${s.config.source}): ${s.config.error}. No polling and no MQTT. Correct the configuration and save it.`)+bat}
  else{const w=tm.waiting?"Waiting for a valid clock. The gateway does not connect to the MQTT broker and sends no NBIRTH until the clock is valid. Make sure that the gateway can reach the SNTP server, or push \"Set the time from the browser\" (card \"Local I/O\").":"";ban.classList.toggle("hidden",!(w||bat));ban.textContent=(w+bat).trim()}
  if(s.identify_left_s>0&&!$("#ident").disabled)idShow(s.identify_left_s);
- $("#rr-safe").disabled=!!sm.active||s.mode==="fault";$("#rr-note").classList.toggle("hidden",!sm.active);
- $("#rr-restart").title=sm.active?"Ends safe mode. The gateway starts in normal mode.":"The gateway disconnects from MQTT, stops the polling and starts again.";
  lgChg(s.log_levels);
  const cd=s.core_dump||{};$("#st-cd").classList.toggle("hidden",!cd.present);$("#cd-txt").textContent=cd.present?`Core dump in flash: ${cd.size} B (${cd.state}). It can contain secrets: keep the file safe, and erase the dump after the download.`:"";
- sd(s);
- ap(s.ap);
- setFwMode(s.mode);setFwCfgErr((s.config||{}).error||"");
- const f=await api("GET","/api/firmware");if(f.status!==200||!f.json||fwUp)return;setFwW(f.json);fwRender();
+ const f=await api("GET","/api/firmware");if(f.status!==200||!f.json||fwUp.peek())return;setFwW(f.json);
 }
 
 /* the wiring of the elements of this part: main.js calls it once, in the order of the page */

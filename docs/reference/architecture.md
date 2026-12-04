@@ -128,9 +128,9 @@ The web UI page is one HTML file with ES modules, in [`idf/components/gw_web/www
 | `form.js` | The Configuration form (`renderForms`), the agreement of the form and the JSON tab, and the tabs |
 | `save.js` | The web password (#194), the errors and warnings at their fields (#191, #290), **Save and restart**, **Discard** and the load of the configuration |
 | `status.jsx` | The Status tab and the poll of `GET /api/status`. The header, **Gateway**, **Network and MQTT**, **Modbus devices** and **Local I/O** are Preact components (#334) |
-| `firmware.js` | The card **Firmware** (#215) |
-| `maintenance.js` | The microSD card, the access point, **Identify** and the card **Restart and reset** |
-| `log.js` | The card **Log** (#199, #200) |
+| `firmware.jsx` | The card **Firmware** (#215), with the box of a refusal of the pre-flight check (#192) |
+| `maintenance.jsx` | The microSD card, the access point, **Identify** and the card **Restart and reset** |
+| `log.jsx` | The card **Log** (#199, #200) |
 | `actions.js` | The buttons and the listeners of the Configuration tab: the bar, Export and Import, the devices, the types and the tags |
 | `ip4.js` | The IPv4 normalization of the fields (#226) |
 | `files.jsx` | The file fields of **MQTT** and **Firmware updates** (`FileField`) and the card **Certificates** with its dialogs (#205, #221, #330). It also has the signals of the PEM files and of the HTTPS certificate |
@@ -140,11 +140,13 @@ The rules of the modules:
 
 - `core.js` imports nothing. The other modules change `cfg` and `tab` only with `setCfg()` and `setTab()`, because a module cannot assign an imported binding.
 - A module puts its listeners in its `init()`. `main.js` calls the `init()` functions in the sequence of the page before #311. Thus two listeners of the same event on the same element run in the same sequence as before.
-- ESLint refuses a statement at the top level of a module other than `main.js`, and an import in `core.js` (`idf/tools/lint/eslint.config.mjs`). It also refuses `innerHTML`, `outerHTML` and `insertAdjacentHTML` in the modules of the Configuration tab, and `dangerouslySetInnerHTML` in a component (#333). The other rules have no automatic check.
+- ESLint refuses a statement at the top level of a module other than `main.js`, and an import in `core.js` (`idf/tools/lint/eslint.config.mjs`). It also refuses `innerHTML`, `outerHTML`, `insertAdjacentHTML` and the other HTML sinks in each module except `dialog.js`, and `dangerouslySetInnerHTML` in a component (#333, #334). The other rules have no automatic check.
 - At evaluation time, a top-level value of a module reads only `core.js`. The other values come from functions at run time. In a cycle of imports, a value of another module can be not yet set.
 - The bundle has no global names. A browser test examines the page through the DOM, not through a variable of the script.
-- The Configuration tab has no HTML text (#333). Each card is a Preact component in a `.jsx` module (#312), and JSX escapes each value. `cardHead()` of `ui.jsx` draws the header of a card. The count of the bar uses the DOM API.
-- Each value in an HTML text goes through `esc()` of `fields.js`. The tabs **Status** and **Maintenance** and the content of a dialog (`ask()` of `dialog.js`) still use HTML text.
+- The page has no HTML text, except the content of a dialog (#333, #334). Each card is a Preact component in a `.jsx` module (#312), and JSX escapes each value. `cardHead()` of `ui.jsx` draws the header of a card. The count of the bar and the log lines use the DOM API.
+- `ask()` of `dialog.js` takes the content of a dialog as an HTML text. Each value in that text goes through `esc()` of `fields.js`.
+- The cards **Firmware**, **microSD card**, **Access point**, **Restart and reset** and **Log** also follow signals (#334). The microSD card, the access point and Restart and reset read `stat` of `status.jsx`. The answer of `GET /api/firmware`, the upload and the box of a refusal of the pre-flight check are signals of `firmware.jsx`. The state of the view and the changed levels are signals of `log.jsx`.
+- Each card mounts its components one time. An effect sets the static elements of `index.html` (a class, a text, the disabled state of a button) when a signal changes.
 - A component reads the signals of the store (`store.js`): the value of a key, the notes of a key and the open explainer. It draws again only when one of its signals changes.
 - A control writes its key into `cfg` at each input, with `rule()` of `store.js`. Thus the form has nothing to read: `readForms()` goes in #333. The reference of the rules is the document of the last draw of the form (`renderForms()`), not the current `cfg`. Thus a typed and then cleared field gives the value of that document again. A field that clears a key also removes each empty parent object that the reference does not have.
 - Preact draws at once, thus a module that reads the DOM after a change finds the result.
