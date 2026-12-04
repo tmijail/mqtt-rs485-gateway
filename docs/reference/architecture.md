@@ -106,7 +106,7 @@ The web UI page is one HTML file with ES modules, in [`idf/components/gw_web/www
 
 | Module (`www/js/`) | Function |
 |---|---|
-| `core.js` | The shared state (`cfg`, `tab`, `pfx`), the value lists of `gw_config.c` and the REST client `api()` |
+| `core.js` | The shared state (`cfg`, `tab`), the value lists of `gw_config.c` and the REST client `api()` |
 | `fields.js` | `esc()`, the path access `get()` and `set()`, the options of a `<select>` and `field()` |
 | `help.js` | The (?) button of a module and the behaviour of the one explainer (#190): hover, focus, click, Esc, the phone sheet and the position |
 | `helptext.js` | The texts of the explainers (`HELP`). It imports nothing |
@@ -116,12 +116,12 @@ The web UI page is one HTML file with ES modules, in [`idf/components/gw_web/www
 | `umh.js` | The UMH topics of the metrics (#170) |
 | `localio.js` | The card **Local I/O** |
 | `types.js` | The card **Device types** (#213) and the template parameters (#276) |
-| `network.js` | The lists of the cards MQTT and Modbus TCP (the backup brokers, the allowed clients), the TLS files, the confirmation before the web interface goes off, and store & forward |
+| `network.js` | The TLS files and the confirmation before the web interface goes off |
 | `store.js` | The store of the Preact components (#312), with `@preact/signals`. It has a signal for each key that a component shows, the notes of the last check (#191, #290) and the open explainer (#190). `rule()` holds the rules of the form for each kind of control; `readForms()` uses it too. It also has the path access `get()` and `set()` |
 | `ui.jsx` | The Preact components `Control` and `Field` (the `field()` of `fields.js`), `Qi` (the (?) button) and `Explainer` (the one popup of the explainers) |
-| `time.jsx` | The card **Time** (`ntp.servers`) as a Preact component |
+| `lists.jsx` | The lists and groups as Preact components (#329). The card **Time** and the allowed clients of **Modbus TCP** use one list of strings. The module also has the backup brokers of **MQTT**, the device prefix of **Sparkplug** and store & forward |
 | `syslog.jsx` | The card **Remote syslog** as Preact components |
-| `fieldcards.jsx` | The cards with fields only as Preact components (#328). These are **Gateway**, **Network (Ethernet)**, **Wi-Fi** with the list of the near networks (#208), **IPv6**, **Sparkplug** and **Firmware updates**. **Web interface**, **RS485** and the fields of **MQTT** and **Modbus TCP** are also there. The lists and the file fields of these cards stay in `network.js` |
+| `fieldcards.jsx` | The cards with fields only as Preact components (#328). These are **Gateway**, **Network (Ethernet)**, **Wi-Fi** with the list of the near networks (#208), **IPv6**, **Sparkplug** and **Firmware updates**. **Web interface**, **RS485** and the fields of **MQTT** and **Modbus TCP** are also there. The lists of these cards are in `lists.jsx`, and the file fields stay in `network.js` |
 | `form.js` | The Configuration form (`renderForms`, `readForms`), the agreement of the form and the JSON tab, and the tabs |
 | `save.js` | The web password (#194), the errors and warnings at their fields (#191, #290), **Save and restart**, **Discard** and the load of the configuration |
 | `status.js` | The Status tab and the poll of `GET /api/status` |
@@ -135,7 +135,7 @@ The web UI page is one HTML file with ES modules, in [`idf/components/gw_web/www
 
 The rules of the modules:
 
-- `core.js` imports nothing. The other modules change `cfg`, `tab` and `pfx` only with `setCfg()`, `setTab()` and `setPfx()`, because a module cannot assign an imported binding.
+- `core.js` imports nothing. The other modules change `cfg` and `tab` only with `setCfg()` and `setTab()`, because a module cannot assign an imported binding.
 - A module puts its listeners in its `init()`. `main.js` calls the `init()` functions in the sequence of the page before #311. Thus two listeners of the same event on the same element run in the same sequence as before.
 - ESLint refuses a statement at the top level of a module other than `main.js`, and an import in `core.js` (`idf/tools/lint/eslint.config.mjs`). The other rules have no automatic check.
 - At evaluation time, a top-level value of a module reads only `core.js`. The other values come from functions at run time. In a cycle of imports, a value of another module can be not yet set.
@@ -149,12 +149,16 @@ The rules of the modules:
 - The mount of a component has the attribute `data-c`. `readForms()` does not read its controls, and `note191()` and `clear191()` put its notes into the store. `ip4Blur()` normalizes its controls as the other controls: it sets the value and sends an input event. The controls keep `data-p` and `data-perr`, thus the summaries and the selectors of the tests find them.
 - `help.js` keeps the state of the open explainer in one object, in a signal of the store, and it is the only writer of that signal. The component `Explainer` draws it. `help.js` also sets the state of each (?) button, also of a `Qi`.
 - `store.js` imports no module of `www/js/` other than `core.js`, which imports nothing (an ESLint rule). Thus no cycle of imports goes through a component.
-- x and + of the card Time go to the list handler of `actions.js` (`data-ladd`, `data-ldel` and `LISTS` of `network.js`), as for the other lists.
+- x and + of the card Time, of the allowed clients and of the backup brokers go to the list handler of `actions.js`. The handler uses `data-ladd`, `data-ldel` and `LISTS` of `lists.jsx`. It reads the form, changes the list and draws the form again.
+- The device prefix and store & forward write their key at each change (`write()` of `store.js`). The topics of the devices (`umh.js`) read the key. A level keeps its typed text until the levels draw again. + level and x change the key only when the levels with text change.
+- The row of the primary broker reads `mqtt.tls.enabled`, a control of the old code, after each draw of it and at each input in it (`bkLive()`). It also shows the typed text of an int field (`typedOf()` of `store.js`), as `val()` of `umh.js`.
+- Store & forward compares its controls with the document of the last draw of the form (`refOf()` of `store.js`). When the controls agree with it, the key gets its stored value again. Thus the form alone gives no change.
 - `renderForms()` removes the notes of the components, as it removes the error marks of the other cards.
 - A part of a card that is not a field reads the signals too (#328). The hint of **Update from MQTT** follows `sparkplug.group_id` and `sparkplug.edge_node_id`. The warnings of `web.enabled` and `web.https` show while their value is off. The second field of a new web password shows while `web.password` has a new value.
 - The state of the Wi-Fi scan (#208) is a signal of `fieldcards.jsx`. Thus the list stays when the form draws again. A click on a network puts its SSID into the field and sends an input event, as a typed value.
 - The second field of the web password has no `data-p`. `note191()` puts its note into the store under its id, `i-pw2`.
 - A card with a component and a part of the old code has two containers with `display:contents` in its grid. An example is `#f-otam` and `#f-otaca` of **Firmware updates**. Thus `innerHTML` of the old part does not remove the component.
+- A static container with `data-perr` keeps the error of its key, for example `#f-bk`, `#f-pfx` and `#f-sf`. The component is in a container with `display:contents` in it (`#f-bkm`, `#f-pfxm`, `#f-sfm`). Thus the error stays a note of the old code after the static container.
 - A component does not convert a stored value of a wrong type when the form only shows it (decision of the product owner, 2026-12-03). For example, `"port": "514"` stays a text, and the bar shows no change. The validation marks the value at its field. The old cards convert such a value in `readForms()` until they move. This difference is temporary: it goes away when the last card moves.
 
 ## Tasks, queues and ownership

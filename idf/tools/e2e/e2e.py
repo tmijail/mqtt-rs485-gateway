@@ -9643,7 +9643,7 @@ def check_web_controls_221(doc, page_text):
     the errors of store_forward at the paths that the controls name (data-perr, #191), and accepts
     the forms that the page writes (true or false with the default spill keys, else an object)."""
     ui = {"diagnostics_s field": 'path="sparkplug.diagnostics_s" label="Diagnostics period (s)"' in page_text,
-          "store & forward section": 'id="f-sf"' in page_text and "readSf();" in page_text
+          "store & forward section": 'id="f-sf"' in page_text and "sfSet(" in page_text
           and "Keep the changes without a session" in page_text
           and "Spill to the microSD card" in page_text and "Space on the card (KB)" in page_text,
           "store_forward paths": all(f'data-perr="sparkplug.store_forward{p}"' in page_text

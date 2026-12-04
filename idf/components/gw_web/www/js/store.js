@@ -51,13 +51,22 @@ export const PWMASK = "********";
  *  null. The second field of the password (fieldcards.jsx) shows while it is not null. */
 export function newPw(v) { const s = v == null ? "" : String(v); return s !== "" && s !== PWMASK ? s : null; }
 
-const keys = new Map(), notes = new Map();
+const keys = new Map(), notes = new Map(), typed = new Map();
 let nnote = 0;
 const sig = (m, p, init) => { let s = m.get(p); if (!s) m.set(p, (s = signal(init()))); return s; };
 /* a list or an object goes into its signal as a copy: a change in place then also changes the signal */
 const shown = (v) => (Array.isArray(v) ? v.slice() : v && typeof v === "object" ? { ...v } : v);
 /** The signal of the value of the key @p path in the document. */
 export const keyOf = (p) => sig(keys, p, () => shown(get(cfg, p)));
+/** The signal of the text that the user typed in the int field of @p path since the last draw of
+ *  the form, or null (Control sets it; the text of another field is the value of the document). */
+export const typedOf = (p) => sig(typed, p, () => null);
+/** The text of the key @p path as its field shows it: the typed text of an int field ("18x" or
+ *  "0514"), else the value of the document ("" without the key). */
+export function textOf(p) {
+    const t = typedOf(p).value, v = keyOf(p).value;
+    return t !== null ? t : v == null ? "" : String(v);
+}
 /** The signal of the notes of @p path: [{text, cls ("err" or "wrn"), id}], the last one first. */
 export const notesOf = (p) => sig(notes, p, () => []);
 /** The signal of the open explainer: {b (the button), pin, sheet, left, top} or null (help.js). */
@@ -66,7 +75,8 @@ export const xpl = signal(null);
 /* the reference of the rules of input(): the document of the last draw of the form. A copy of a
    top-level key is made at the first input in it after the draw, before the input changes it */
 const refs = new Map();
-function ref(path) {
+/** The value of @p path in the document of the last draw of the form (the reference of input()). */
+export function refOf(path) {
     const top = path.split(".")[0];
     if (!refs.has(top)) refs.set(top, structuredClone(cfg[top]));
     return get({ [top]: refs.get(top) }, path);
@@ -83,12 +93,13 @@ function refresh(path, sub) {
         }
     }));
 }
-/** renderForms(): a new reference for the rules, the signals from cfg, and no note stays. */
+/** renderForms(): a new reference for the rules, the signals from cfg, no note and no typed text stay. */
 export function drawn() {
     refs.clear();
     batch(() => {
         keys.forEach((s, p) => { s.value = shown(get(cfg, p)); });
         notes.forEach((s) => { if (s.value.length) s.value = []; });
+        typed.forEach((s) => { s.value = null; });
     });
 }
 
@@ -102,7 +113,7 @@ function drop(path) {
         if (!o || typeof o !== "object") break;
         const v = o[ks[n - 1]];
         const empty = n === ks.length || (v && typeof v === "object" && (Array.isArray(v) ? v.every((x) => x === undefined) : !Object.keys(v).length));
-        if (!empty || (n < ks.length && ref(ks.slice(0, n).join(".")) !== undefined)) break;
+        if (!empty || (n < ks.length && refOf(ks.slice(0, n).join(".")) !== undefined)) break;
         delete o[ks[n - 1]];
     }
     refresh(path, true);
@@ -114,11 +125,15 @@ function put(path, v) { set(cfg, path, v); refresh(path, typeof v === "object");
  * "keep" gives the value of that document again (also no key).
  */
 export function input(path, kind, raw, def) {
-    const r = ref(path), [op, v] = rule(kind, raw, r, def);
+    const r = refOf(path), [op, v] = rule(kind, raw, r, def);
     if (op === "put") put(path, v);
     else if (op === "drop" || r === undefined) drop(path);
     else put(path, structuredClone(r));
 }
+
+/** A component writes the value @p v into the key @p path (undefined: no key, as drop()). The
+ *  reference of the key is taken first, as at an input. */
+export function write(path, v) { refOf(path); if (v === undefined) drop(path); else put(path, v); }
 
 /** True for an element in a part of the page that a component draws (its mount has data-c). */
 export const owned = (el) => !!(el && el.closest && el.closest("[data-c]"));

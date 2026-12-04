@@ -1,14 +1,15 @@
 // Issue #311: the actions of the Configuration tab: the tabs, the bar, Export and Import, the
-// device prefix levels, + device, + type, the tag operations, the device type of a device
+// list handler (+ and x of the lists of lists.jsx), + device, + type, the tag operations, the device type of a device
 // (#213), the parameters (#276) and the listeners of the cards (#201 #208 #216 #221).
-import { $, cfg, msg, pfx, setCfg, setTab } from "./core.js";
+import { $, cfg, msg, setCfg, setTab } from "./core.js";
 import { esc, get, set } from "./fields.js";
 import { ask } from "./dialog.js";
 import { ccApply, dtApply, plur, typeOpen, typeSave } from "./cards.js";
 import { updTopics } from "./umh.js";
 import { dtNameErr, dtNames, parText, PMAX } from "./types.js";
-import { bkLive, LISTS, sfUpd, tlsInfo } from "./network.js";
-import { readForms, readPrefix, renderForms, renderPrefix, show, unset } from "./form.js";
+import { tlsInfo } from "./network.js";
+import { bkLive, LISTS } from "./lists.jsx";
+import { readForms, renderForms, show, unset } from "./form.js";
 import { discard290, imp290, save290, upd191 } from "./save.js";
 
 /* q5 of the decisions of #310: the first free <base><n> from 1, without a difference of case */
@@ -34,9 +35,6 @@ $("#b-disc").onclick=discard290;$("#b-save").onclick=save290;
 $("#b-export").onclick=()=>{location.href="/api/config?download=1"};
 $("#b-import").onchange=async e=>{const f=e.target.files[0];if(!f)return;const t=await f.text();let d;try{d=JSON.parse(t)}catch(x){imp290("The file is not JSON: "+x.message);return}
  if(!d||typeof d!=="object"||Array.isArray(d)){imp290("The file is not a configuration document: it must be a JSON object. Nothing was imported.");return}setCfg(d);setTab("");show("json");msg("Imported into the editor: examine it, then click Save and restart.");upd191()};
-$("#f-pfx").onclick=e=>{const t=e.target.dataset;if(!(t.addLvl||t.delLvl))return;readForms();
- if(t.addLvl)pfx.push("");else pfx.splice(+t.delLvl,1);
- renderPrefix();readPrefix();const ins=document.querySelectorAll("[data-lvl]");if(t.addLvl&&ins.length)ins[ins.length-1].focus()};
 /* #289: the lowest unit that no device and not the local unit of Modbus TCP use, and a free name */
 $("#add-dev").onclick=()=>{readForms();const ds=cfg.devices=cfg.devices||[],us=ds.map(d=>+d.unit_id).concat(+(cfg.modbus_tcp||{}).local_unit_id||0);let u=1;while(us.includes(u))u++;
  ds.push({name:free191("Dev",ds.map(d=>d.name)),unit_id:u,tags:[{name:"Tag1",area:"holding",address:0,type:"uint16"}]});renderForms()};
@@ -94,11 +92,10 @@ $("#f-dt").addEventListener("change",e=>{const s=e.target.dataset||{};if(parBusy
    else if(q.type==="bool"){if(d==="true"||d==="false")q.default=d==="true";else if(typeof d!=="boolean")delete q.default}
    else{const x=typeof d==="boolean"||String(d).trim()===""?NaN:Number(d);if(Number.isFinite(x))q.default=x;else delete q.default}}}
  const a=document.activeElement&&document.activeElement.id;parBusy=true;try{renderForms()}finally{parBusy=false}const f=a&&document.getElementById(a);if(f)f.focus()});
-$("#tab-config").addEventListener("input",e=>{if(e.target.dataset.lvl!==undefined)pfx[+e.target.dataset.lvl]=e.target.value.trim().replace(/:/g,"");updTopics();
- const id=e.target.id;if(id==="sf-kb")sfUpd();if(id==="i-mqtt.host"||id==="i-mqtt.port"||id==="i-mqtt.tls.enabled")bkLive()});
+$("#tab-config").addEventListener("input",e=>{updTopics();
+ if(e.target.id==="i-mqtt.tls.enabled")bkLive()});
 /* #201 #208 #216 #221 */
-$("#tab-config").addEventListener("change",e=>{const id=e.target.id||"";if(id.startsWith("i-mqtt.tls.")||id==="i-ota.ca_file")tlsInfo();
- if(id==="sf-en"&&!e.target.checked)$("#sf-sd").checked=false;if(id.startsWith("sf-"))sfUpd()});
+$("#tab-config").addEventListener("change",e=>{const id=e.target.id||"";if(id.startsWith("i-mqtt.tls.")||id==="i-ota.ca_file")tlsInfo();});
 $("#tab-config").addEventListener("click",e=>{
  const t=e.target.closest&&e.target.closest("[data-ladd],[data-ldel]");if(!t)return;readForms();
  const add=t.dataset.ladd!==undefined,[k,i]=(add?t.dataset.ladd:t.dataset.ldel).split("."),L=LISTS[k];let a=get(cfg,L.p);

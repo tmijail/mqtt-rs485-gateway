@@ -1,6 +1,6 @@
 // Issue #311: the new web password (#194), the errors and warnings at their fields (#191
 // #290), Save and restart, Discard, the bar of the changes and the load of the configuration.
-import { $, api, cfg, msg, pfx, setCfg, setPfx, setTab, tab } from "./core.js";
+import { $, api, cfg, msg, setCfg, setTab, tab } from "./core.js";
 import { ask } from "./dialog.js";
 import { ccBadge, ccReveal, ccSum, plur } from "./cards.js";
 import { revealField } from "./tags.js";
@@ -10,6 +10,7 @@ import { readForms, renderForms, show, sync } from "./form.js";
 import { st0 } from "./status.js";
 import { addNote, clearNotes, get, newPw, owned } from "./store.js";
 import { who } from "./maintenance.js";
+import { resetPrefix } from "./lists.jsx";
 
 /* #194: a new web password needs the same value in a second field (a typing error locks the
    operator out: the recovery needs the USB console or a factory reset), and a save that removes
@@ -79,7 +80,7 @@ function link191(t,fn){const a=document.createElement("a");a.href="#";a.textCont
    the focus; in the JSON tab without the field, the error and its line in the bar */
 function err290(r,j){const m=$("#msg"),form=tab==="config";
  /* q10 of the decisions of #310: from the JSON tab, the form is made from the sent document first */
- if(!form&&j.path){setPfx(null);renderForms()}
+ if(!form&&j.path){resetPrefix();renderForms()}
  /* q3, q4: at its own field without the path; else at the control of its list item or in the
     header of its card, with the path */
  const txt=own=>own?bare191(j.error,j.path):String(j.error||""),[e,own]=j.path?at191(j.path):[null,false];
@@ -139,7 +140,7 @@ function ndiff191(a,b){if(a===b)return 0;
 function doc191(){
  if(tab==="json"){try{return JSON.parse($("#raw").value)}catch(e){return undefined}}
  if(tab!=="config"||!cfg)return cfg;
- const keep=cfg,kp=pfx;setCfg(JSON.parse(JSON.stringify(keep)));try{readForms();return cfg}finally{setCfg(keep);setPfx(kp)}
+ const keep=cfg;setCfg(JSON.parse(JSON.stringify(keep)));try{readForms();return cfg}finally{setCfg(keep)}
 }
 export function upd191(){
  const bar=$("#bar");if(tab==="status"){bar.classList.add("hidden");return}

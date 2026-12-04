@@ -1,5 +1,5 @@
 // Issue #311: the UMH topics of the metrics (#170).
-import { cfg, pfx } from "./core.js";
+import { cfg } from "./core.js";
 import { esc, get } from "./fields.js";
 import { dtNames } from "./types.js";
 
@@ -13,7 +13,7 @@ function umhTag(name){let i=name.lastIndexOf(":");if(i<0)i=name.lastIndexOf("/")
  const vp=i<0?"":umhSan(name.slice(0,i).replace(/[:/]/g,".")),tn=umhSan(name.slice(i+1).replace(/[:/]/g,"_"));return (vp?vp+".":"")+tn}
 export function val(p){const e=document.querySelector(`[data-p="${p}"]`);return e?e.value:(get(cfg,p)||"")}
 export function updTopics(){
- const g=val("sparkplug.group_id"),n=val("sparkplug.edge_node_id"),px=(pfx||[]).filter(x=>x!=="").join(":");
+ const g=val("sparkplug.group_id"),n=val("sparkplug.edge_node_id"),p=get(cfg,"sparkplug.device_prefix"),px=typeof p==="string"?p:"";
  document.querySelectorAll("[data-topic]").forEach(e=>{const i=+e.dataset.topic,name=val(`devices.${i}.name`),id=px?`${px}:${name}`:name;
   const ty=val(`devices.${i}.type`),j=ty?dtNames().indexOf(ty):-1,t=val(j>=0?`device_types.${j}.tags.0.name`:`devices.${i}.tags.0.name`)||"<tag>";
   const loc=umhLevels(id).map(l=>l[0]==="_"?`<span class="bad" title="UMH Core reads a level that starts with _ as the data contract">${esc(l)}</span>`:esc(l)).join(".");

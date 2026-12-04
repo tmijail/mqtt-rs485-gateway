@@ -6,12 +6,10 @@
 // Update from MQTT, the second field of a new web password) read the signals of store.js.
 import { signal } from "@preact/signals";
 import { $, api, NAMING, PAR, PROTO, ROLE, WEBOFF } from "./core.js";
-import { keyOf, newPw, notesOf } from "./store.js";
+import { keyOf, newPw, notesOf, textOf } from "./store.js";
 import { Control, Field, mount, Notes, noteAttrs, Qi } from "./ui.jsx";
 import { narrow } from "./help.js";
 
-/* the text of a key as a field shows it (the val() of umh.js) */
-const text = (p) => { const v = keyOf(p).value; return v == null ? "" : String(v); };
 
 const Gateway = () => <>
     <Field path="gateway.name" label="Name" kind="str" ml={63} help="gname" ph="Pump panel 2" />
@@ -92,7 +90,7 @@ function WifiNets() {
     if (s.busy) body = <div class="nhd" aria-live="polite"><span>The gateway looks for Wi-Fi networks. This takes approximately 3 s.</span></div>;
     else if (s.err) body = <div class="nhd" aria-live="polite"><span class="bad">{s.err}</span></div>;
     else if (s.nets) {
-        const cur = text("network.wifi.ssid");
+        const cur = textOf("network.wifi.ssid");
         body = <>
             <div class="nhd">
                 <b>{s.nets.length} network{s.nets.length === 1 ? "" : "s"} near the gateway</b>
@@ -146,7 +144,7 @@ const Spb = () => <>
 
 /* #223: ota.mqtt, the only control of the card (an update from the Status tab is always possible);
    its hint names the NCMD topic of this Edge Node. Only the hint reads the two keys */
-const OtaHint = () => `Off by default. Turn it on only when the broker lets only your Sparkplug host publish to spBv1.0/${text("sparkplug.group_id")}/NCMD/${text("sparkplug.edge_node_id")}.`;
+const OtaHint = () => `Off by default. Turn it on only when the broker lets only your Sparkplug host publish to spBv1.0/${textOf("sparkplug.group_id")}/NCMD/${textOf("sparkplug.edge_node_id")}.`;
 const Ota = () => <Field path="ota.mqtt" label="Update from MQTT" kind="bool" def={false} help="otamqtt" hid="h-otamqtt" hint={<OtaHint />} />;
 
 /* #221: the warnings of web.enabled and web.https at their fields while they are off (#193) */
