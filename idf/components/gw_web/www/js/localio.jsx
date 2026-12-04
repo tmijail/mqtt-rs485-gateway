@@ -161,9 +161,9 @@ const marks = computed(() => {
 });
 
 /* a control of a table: @p perr the path of its errors (undefined: none), with the notes after it;
-   @p tn: the text of a stored value of a wrong type (#373) */
+   @p tn: the text of a stored value of a wrong type (#373), not at a hidden control */
 function Cell({ perr, children: c, cls, tn }) {
-    return <Noted ns={withType(perr ? notesOf(perr).value : [], tn, `tn-${perr}`)} cls={cls} data-perr={perr}>{c}</Noted>;
+    return <Noted ns={withType(perr ? notesOf(perr).value : [], cls !== "hidden" && tn, `tn-${perr}`)} cls={cls} data-perr={perr}>{c}</Noted>;
 }
 /* #373: the note of the stored value @p b of the field @p k of channel @p i of table @p t, while the user did not change the field */
 const fieldNote = (t, i, k, b) => (st.value[t][i].tk?.[k] ? null : typeNote(b, "int"));
@@ -202,7 +202,7 @@ function Di() {
                             <option value="deb" selected={!fast}>debounced</option><option value="fast" selected={fast}>fast (PCNT)</option>
                         </select>
                     </Cell></td>
-                    <td><span class={fast ? "mut hidden" : "mut"}>—</span><Txt {...p} k="gl" b={fast ? base.di[i].glitch : undefined} perr={mk[i].gl} aria={`${n} · Glitch filter (ns)`} cls={fast ? "" : "hidden"} /></td>
+                    <td><span class={fast ? "mut hidden" : "mut"}>—</span><Txt {...p} k="gl" b={base.di[i].glitch} perr={mk[i].gl} aria={`${n} · Glitch filter (ns)`} cls={fast ? "" : "hidden"} /></td>
                     <td class="chk"><Chk {...p} k="rh" perr={mk[i].rh} aria={`${n} · Run hours`} /></td><td />
                 </tr>;
             })}

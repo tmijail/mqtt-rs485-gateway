@@ -1795,38 +1795,42 @@ test("a moved card keeps a stored value of a wrong type when the form only shows
     assert.equal(await page.textContent('[data-p="ntp.servers.0"] + .ferr'), "The stored value is the number 5, not a text. Type the value again.");
 });
 
+const NUM373 = (v) => `The stored value is the text "${v}", not a number. Type the value again.`;
+const STR373 = (v) => `The stored value is the number ${v}, not a text. Type the value again.`;
+const BOOL373 = (v) => `The stored value is ${typeof v === "string" ? `the text "${v}"` : `the number ${v}`}, not true or false. Set the checkbox again.`;
+/** The note of a wrong type of each path of @p ps: [class, text], or null without a note. */
+const typeNotes = (ps) => page.evaluate((a) => Object.fromEntries(a.map((p) => {
+    const n = document.getElementById(`tn-${p}`);
+    return [p, n && [n.className, n.textContent]];
+})), ps);
+/** The state of the checkbox @p sel: [checked, indeterminate]. */
+const boxState = (sel) => page.$eval(sel, (e) => [e.checked, e.indeterminate]);
+
 /* #373: a stored value of a wrong type shows a note at its field already at the draw: the stored type
    and the action. A checkbox shows neither on nor off (indeterminate). After a check, the note is the
    text of the error of the field. A1: the form converts nothing. This test fails before #373. */
 test("a stored value of a wrong type tells its type and the action at its field; a checkbox shows neither (#373)", async () => {
-    const doc = JSON.parse(readFileSync(FULL_CONFIG, "utf8"));
-    doc.syslog.port = "514";
-    doc.syslog.host = 5;
-    doc.ntp.servers = [5];
-    doc.network.dhcp = "no";
-    doc.web.https = "false";
-    doc.mqtt.backup_brokers[0].port = "1884";
-    doc.local_io.di[0].debounce_ms = "30";
-    doc.local_io.di[1].invert = "no";
-    doc.devices[0].enabled = "no";
-    doc.devices[0].unit_id = "1";
-    doc.devices[1].params = { Model: 5, "Rated kW": "7" };
-    await open({ config: JSON.stringify(doc) });
+    await open({ config: fullWith((d) => {
+        Object.assign(d.syslog, { port: "514", host: 5 });
+        d.ntp.servers = [5];
+        d.network.dhcp = "no";
+        d.web.https = "false";
+        d.mqtt.backup_brokers[0].port = "1884";
+        d.local_io.di[0].debounce_ms = "30";
+        d.local_io.di[1].invert = "no";
+        Object.assign(d.devices[0], { enabled: "no", unit_id: "1" });
+        d.devices[1].params = { Model: 5, "Rated kW": "7" };
+    }) });
     await tab("config");
-    const NUM = (v) => `The stored value is the text "${v}", not a number. Type the value again.`, BOOL = (v) => `The stored value is the text "${v}", not true or false. Set the checkbox again.`;
-    const STR = (v) => `The stored value is the number ${v}, not a text. Type the value again.`;
+    const NUM = NUM373, BOOL = BOOL373, STR = STR373;
     const want = {
         "syslog.port": NUM("514"), "syslog.host": STR(5), "ntp.servers.0": STR(5),
         "network.dhcp": BOOL("no"), "web.https": BOOL("false"), "mqtt.backup_brokers.0.port": NUM("1884"),
         "local_io.di.0.debounce_ms": NUM("30"), "local_io.di.1.invert": BOOL("no"), "devices.0.enabled": BOOL("no"), "devices.0.unit_id": NUM("1"),
         "devices.1.params.0": STR(5), "devices.1.params.1": NUM("7"),
     };
-    const notes = () => page.evaluate((ps) => Object.fromEntries(ps.map((p) => {
-        const n = document.getElementById(`tn-${p}`);
-        return [p, n && [n.className, n.textContent]];
-    })), Object.keys(want));
-    assert.deepEqual(await notes(), Object.fromEntries(Object.entries(want).map(([p, t]) => [p, ["fwarn", t]])), "every wrong value shows its note at the draw, as a warning");
-    const box = (sel) => page.$eval(sel, (e) => [e.checked, e.indeterminate, e.getAttribute("aria-describedby")]);
+    assert.deepEqual(await typeNotes(Object.keys(want)), Object.fromEntries(Object.entries(want).map(([p, t]) => [p, ["fwarn", t]])), "every wrong value shows its note at the draw, as a warning");
+    const box = async (sel) => [...await boxState(sel), await page.getAttribute(sel, "aria-describedby")];
     assert.deepEqual(await box('[data-p="network.dhcp"]'), [false, true, "tn-network.dhcp"]);
     assert.deepEqual(await box('[data-p="devices.0.enabled"]'), [false, true, "tn-devices.0.enabled"]);
     assert.deepEqual(await box(lio("di", 1, "inv")), [false, true, "tn-local_io.di.1.invert"]);
@@ -1844,7 +1848,7 @@ test("a stored value of a wrong type tells its type and the action at its field;
     // a typed value and a click on the checkbox remove the note, and write the value
     await page.fill('[data-p="syslog.port"]', "514");
     await page.click('[data-p="network.dhcp"]');
-    assert.deepEqual((await box('[data-p="network.dhcp"]')).slice(0, 2), [true, false], "a click sets the checkbox on");
+    assert.deepEqual(await boxState('[data-p="network.dhcp"]'), [true, false], "a click sets the checkbox on");
     assert.equal(await page.locator("#tn-syslog\\.port, #tn-network\\.dhcp").count(), 0);
     // Local I/O: the stored text typed again is a number, and its note goes
     await page.fill(lio("di", 0, "deb"), "30");
@@ -1858,14 +1862,6 @@ test("a stored value of a wrong type tells its type and the action at its field;
 /* #373, the tests of the coverage review: the parts of the note of a wrong type that the test above
    does not examine. Each test fails before #373 (no note), except the test of the typed text of a
    device parameter (see its comment). */
-const NUM373 = (v) => `The stored value is the text "${v}", not a number. Type the value again.`;
-const STR373 = (v) => `The stored value is the number ${v}, not a text. Type the value again.`;
-const BOOL373 = (v) => `The stored value is ${typeof v === "string" ? `the text "${v}"` : `the number ${v}`}, not true or false. Set the checkbox again.`;
-/** The note of a wrong type of each path of @p ps: [class, text], or null without a note. */
-const typeNotes = (ps) => page.evaluate((a) => Object.fromEntries(a.map((p) => {
-    const n = document.getElementById(`tn-${p}`);
-    return [p, n && [n.className, n.textContent]];
-})), ps);
 
 test("the glitch filter and the pulse of Local I/O tell a stored text; typed again, it is a number (#373)", async () => {
     await open({ config: fullWith((d) => {
@@ -1886,12 +1882,13 @@ test("the glitch filter and the pulse of Local I/O tell a stored text; typed aga
     const err = page.locator(".ferr");
     await err.first().waitFor({ state: "attached" });
     assert.equal(await err.count(), 1, "the validation gives one error");
-    assert.equal(await page.textContent(`${lio("di", 0, "deb")} + .ferr`), NUM373("30"), "the error tells the stored type and the action");
+    const debErr = `${lio("di", 0, "deb")} + .ferr`;
+    assert.equal(await page.textContent(debErr), NUM373("30"), "the error tells the stored type and the action");
     // the stored text typed again is a number; the note goes, the other values of the channel and of the list stay
     await page.fill(lio("di", 2, "gl"), "500");
     await page.fill(lio("do", 1, "pulse"), "7");
     assert.deepEqual(await typeNotes([GL, PU]), { [GL]: null, [PU]: null });
-    assert.equal(await page.textContent(`${lio("di", 0, "deb")} + .ferr`), NUM373("30"), "the error of the debounce stays");
+    assert.equal(await page.textContent(debErr), NUM373("30"), "the error of the debounce stays");
     await tab("json");
     const l = (await rawJson()).local_io;
     assert.deepEqual([l.fast_counters, l.do_pulse_ms, l.di[0]], [[{ di: 3, glitch_ns: 500 }], [0, 7, 500], { invert: true, debounce_ms: "30" }]);
@@ -1940,7 +1937,7 @@ test("the default of a parameter tells a stored value of a wrong type, but not w
         "no note for the default of the type \"text\": the type of the key is not known");
     // the same for the value of a device (fails before the code review of #373: a false note)
     assert.deepEqual(await typeNotes(["devices.1.params.0"]), { "devices.1.params.0": null }, "no note for a value of the type \"text\"");
-    assert.deepEqual(await page.$eval(pp(0, 2, "default"), (e) => [e.checked, e.indeterminate]), [false, true]);
+    assert.deepEqual(await boxState(pp(0, 2, "default")), [false, true]);
     await noChanges();
     await tab("json");
     assert.deepEqual((await rawJson()).device_types[0].params.map((q) => q.default), [5, "7.5", "yes"], "A1: the defaults stay");
@@ -1959,7 +1956,7 @@ test("a tag field of a wrong type tells it, in the row and in the details row, a
         [T("address")]: ["fwarn", NUM373("0")], [T("offset")]: ["fwarn", NUM373("0")], [T("writable", 1)]: ["fwarn", BOOL373("yes")],
         [TT]: ["fwarn", NUM373("0")], [T("address", 1)]: null,
     });
-    assert.deepEqual(await page.$eval(tg("devices.0", 1, "writable"), (e) => [e.checked, e.indeterminate]), [false, true]);
+    assert.deepEqual(await boxState(tg("devices.0", 1, "writable")), [false, true]);
     assert.equal(await page.getAttribute(tg("devices.0", 1, "write_min"), "placeholder"), "no limit", "the text \"yes\" is not \"not writable\"");
     await noChanges();
     await page.fill(tg("devices.0", 0, "address"), "0");
@@ -1988,10 +1985,8 @@ test("a device and the web UI with an enabled of a wrong type show neither on no
     await tab("config");
     assert.deepEqual(await typeNotes(["devices.0.enabled", "web.enabled"]),
         { "devices.0.enabled": ["fwarn", BOOL373(0)], "web.enabled": ["fwarn", BOOL373(0)] });
-    const state = () => page.evaluate(() => {
-        const r = document.querySelector('#f-dev > [data-dev="0"]');
-        return [r.classList.contains("dis"), document.getElementById("off-0").classList.contains("hidden"), /disabled/.test(r.querySelector(".dhd .tsum").textContent)];
-    });
+    const state = async () => [await page.locator('#f-dev > [data-dev="0"].dis').count() === 1, !await page.isVisible("#off-0"),
+        /disabled/.test(await page.textContent('#f-dev > [data-dev="0"] .dhd .tsum'))];
     assert.deepEqual(await state(), [false, true, false], "the number 0 is not \"disabled\"");
     assert.equal(await page.locator('[id="lw-web.enabled"]').count(), 0, "the number 0 is not \"web UI off\"");
     await noChanges();
@@ -2013,7 +2008,7 @@ test("a note of a wrong type and another note of the same key both show (#373)",
     }));
     await page.fill('[data-p="mqtt.keepalive_s"]', "31");
     assert.equal(await check(), true);
-    await page.locator(`[data-p="syslog.host"] ~ .fwarn:not([id^="tn-"])`).waitFor();
+    await page.locator('[data-p="syslog.host"] ~ .fwarn').nth(1).waitFor();
     assert.deepEqual(await notesAt("syslog.host"), [["fwarn", STR373(5)], ["fwarn", "A warning"]]);
     await page.unrouteAll({ behavior: "ignoreErrors" });
     // an error of a check that is not the error of the type
@@ -4121,7 +4116,7 @@ test("a value that the parser refuses stays when another control of its channel 
     assert.deepEqual([l.do_failsafe[1], l.do_pulse_ms[1]], [5, 8]);
     await tab("config");
     // #373: the checkbox of the text "yes" shows neither (indeterminate): a click sets it on, a second click off
-    assert.deepEqual(await page.$eval(lio("di", 1, "inv"), (e) => [e.checked, e.indeterminate]), [false, true]);
+    assert.deepEqual(await boxState(lio("di", 1, "inv")), [false, true]);
     await page.check(lio("di", 1, "inv"));
     await page.uncheck(lio("di", 1, "inv"));
     await tab("json");

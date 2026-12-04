@@ -14,6 +14,9 @@ export function dtNamesDrawn(){return names(refOf("device_types"))}
    (device_types[].params, a maximum of 8); a device of the type can give a value for each of them
    (devices[].params, an object with the names as keys): devices.jsx draws the fields of a device. */
 export const PTYPES=["string","int64","float64","bool"],PMAX=8;
+/* the type of a parameter @p t for its controls, and false when the parser refuses @p t (a value of
+   the parameter then gets no note of a wrong type, #373: its type is not known) */
+export const ptype=(t)=>(PTYPES.includes(t)?[t,true]:["string",false]);
 export function parText(v){return typeof v==="boolean"?(v?"Yes":"No"):String(v)}
 /* the error of the name of a new type (the rules of gw_config.c), or null */
 export function dtNameErr(v,ns){if(v==="")return "Give a name for the type.";if(new TextEncoder().encode(v).length>39)return "The name has more than 39 bytes.";

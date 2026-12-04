@@ -14,7 +14,7 @@ import { devClosed, devSave, jn, plur } from "./cards.js";
 import { keyOf, notesOf, refOf, shownOf, sig, textOf, typedOf, typeNote, write } from "./store.js";
 import { Field, mount, Notes, noteAttrs, Qi, RowHead, rowApply, rowOf, sameNum, withType } from "./ui.jsx";
 import { TagTable, tblUpd } from "./tags.jsx";
-import { dtNamesDrawn, parText, PTYPES } from "./types.js";
+import { dtNamesDrawn, parText, ptype } from "./types.js";
 
 /* the rows read the document of the draw of the form (refOf of store.js): a list of devices and the
    type of a device change only with renderForms() (the field Device type writes nothing: the
@@ -150,12 +150,12 @@ function DevParams({ i, j, ps }) {
    validation shows the error at the field. The placeholder follows the default of the parameter in
    the type (#362) */
 function DevParam({ i, j, k, q }) {
-    const n = q.name == null ? "" : String(q.name), ty = PTYPES.includes(q.type) ? q.type : "string", P = `devices.${i}.params`, perr = `${P}.${k}`, id = `i-${perr}`;
+    const n = q.name == null ? "" : String(q.name), [ty, known] = ptype(q.type), P = `devices.${i}.params`, perr = `${P}.${k}`, id = `i-${perr}`;
     const df = keyOf(`device_types.${j}.params.${k}.default`).value, o0 = keyOf(P).value, own = o0 && typeof o0 === "object" && !Array.isArray(o0) ? o0 : {}, has = Object.prototype.hasOwnProperty.call(own, n), v = own[n];
     /* #373: a stored number or string of a wrong type, while the field shows it (a typed text that is
        not a number stays a text); the bool has its option "(… not valid)"; no note while the type of
        the parameter is not valid (its type is not known) */
-    const first = useRef(v).current, known = PTYPES.includes(q.type);
+    const first = useRef(v).current;
     const ns = withType(notesOf(perr).value, known && ty !== "bool" && has && v === first && typeNote(v, ty === "string" ? "str" : "num"), `tn-${perr}`);
     const set = (r) => {
         const o = { ...own };
