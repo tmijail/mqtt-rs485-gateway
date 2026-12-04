@@ -9,6 +9,8 @@
 //   no-irregular-whitespace  a template literal can hold U+202F (the digit groups of a number)
 //   no-useless-assignment    off: it reports a defensive initial value (let j={}) that a try
 //                            always replaces; such a dead store is not an error
+// Two rules of the structure of the web UI are not rules of errors: the rules of the modules (#311)
+// and no HTML text in the modules of the web UI (#333, an injection of a value into the page).
 // Run it from the root of the repository (see CLAUDE.md, section Commands): with --config, the
 // paths in "files" are relative to the current directory.
 import js from "@eslint/js";
@@ -88,7 +90,8 @@ export default [
         files: ["idf/components/gw_web/www/js/*.js", "idf/components/gw_web/www/js/*.jsx"],
         ignores: ["dialog", "status", "maintenance", "log", "firmware"].map((m) => `idf/components/gw_web/www/js/${m}.js`),
         rules: {
-            "no-restricted-properties": ["error", ...["innerHTML", "outerHTML", "insertAdjacentHTML"].map((property) => ({
+            "no-restricted-properties": ["error", ...["innerHTML", "outerHTML", "insertAdjacentHTML", "setHTMLUnsafe",
+                "createContextualFragment", "write", "writeln"].map((property) => ({
                 property, message: "the web UI makes no HTML text (#333): use a component or the DOM API",
             }))],
         },

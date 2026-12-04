@@ -111,7 +111,7 @@ The web UI page is one HTML file with ES modules, in [`idf/components/gw_web/www
 | `help.js` | The behaviour of the one explainer (#190): hover, focus, click, Esc, the phone sheet and the position |
 | `helptext.js` | The texts of the explainers (`HELP`). It imports nothing |
 | `dialog.js` | The one `<dialog>` of the confirmations (#192, #193) |
-| `cards.js` | The cards of the Configuration tab that open and close (#222), with the header of each card, the error count of a card and the summaries |
+| `cards.js` | The cards of the Configuration tab that open and close (#222), the error count of a card and the summaries |
 | `tags.js` | The listeners of the device and type cards, and `revealField()`: it opens the details row of a tag or the panel **More device settings** of a field with an error (#191) |
 | `tags.jsx` | The tag table of a device and of a device type as a Preact component (#189, #332): the details row, the fields that apply to the type of the tag, the placeholders of **Write min** and **Write max**, the bits of **Bit width**, and the shade of a table that scrolls |
 | `localio.jsx` | The card **Local I/O** as Preact components (#331): the digital inputs, the digital outputs with their local rules, and the buzzer. At each change, it writes the keys of the tables from the document of the last draw of the form and the controls |
@@ -143,7 +143,7 @@ The rules of the modules:
 - ESLint refuses a statement at the top level of a module other than `main.js`, and an import in `core.js` (`idf/tools/lint/eslint.config.mjs`). It also refuses `innerHTML`, `outerHTML` and `insertAdjacentHTML` in the modules of the Configuration tab, and `dangerouslySetInnerHTML` in a component (#333). The other rules have no automatic check.
 - At evaluation time, a top-level value of a module reads only `core.js`. The other values come from functions at run time. In a cycle of imports, a value of another module can be not yet set.
 - The bundle has no global names. A browser test examines the page through the DOM, not through a variable of the script.
-- The Configuration tab has no HTML text (#333). Each card is a Preact component in a `.jsx` module (#312), and JSX escapes each value. Other code of the tab makes its elements with the DOM API, for example the header of a card (`cards.js`) and the count of the bar.
+- The Configuration tab has no HTML text (#333). Each card is a Preact component in a `.jsx` module (#312), and JSX escapes each value. `cardHead()` of `ui.jsx` draws the header of a card. The count of the bar uses the DOM API.
 - Each value in an HTML text goes through `esc()` of `fields.js`. The tabs **Status** and **Maintenance** and the content of a dialog (`ask()` of `dialog.js`) still use HTML text.
 - A component reads the signals of the store (`store.js`): the value of a key, the notes of a key and the open explainer. It draws again only when one of its signals changes.
 - A control writes its key into `cfg` at each input, with `rule()` of `store.js`. Thus the form has nothing to read: `readForms()` goes in #333. The reference of the rules is the document of the last draw of the form (`renderForms()`), not the current `cfg`. Thus a typed and then cleared field gives the value of that document again. A field that clears a key also removes each empty parent object that the reference does not have.
@@ -151,12 +151,12 @@ The rules of the modules:
 - Each `renderForms()` mounts the components again. Thus a typed text or the option "(invalid value)" lasts until the next draw of the form.
 - `mount()` of `ui.jsx` adds its element to the mounts of `store.js` (`addMount()`). `note191()` and `clear191()` put the notes of an element in a mount into the store (`owned()`), and the component shows them.
 - `ip4Blur()` sets the value of a control and sends an input event. The control then writes its key. The controls keep `data-p` and `data-perr`, thus the selectors of the tests find them.
-- The summaries of the cards (`ccSum()` of `cards.js`) read the signals of the store: `textOf()` and `shownOf()`.
+- The summaries of the cards (`ccSum()` of `cards.js`) read `cfg` with `get()`, and the typed text of a number with `textNow()` of `store.js`. They make no signal, thus `ccSum()` must not be in a component or a computed signal.
 - `help.js` keeps the state of the open explainer in one object, in a signal of the store, and it is the only writer of that signal. The component `Explainer` draws it. `help.js` also sets the state of each (?) button, also of a `Qi`.
 - `store.js` imports no module of `www/js/` other than `core.js`, which imports nothing (an ESLint rule). Thus no cycle of imports goes through a component.
-- x and + of the card Time, of the allowed clients and of the backup brokers go to the list handler of `actions.js`. The handler uses `data-ladd`, `data-ldel` and `LISTS` of `lists.jsx`. It reads the form, changes the list and draws the form again.
+- x and + of the card Time, of the allowed clients and of the backup brokers go to the list handler of `actions.js`. The handler uses `data-ladd`, `data-ldel` and `LISTS` of `lists.jsx`. It changes the list and draws the form again.
 - The device prefix and store & forward write their key at each change (`write()` of `store.js`). The topics of the devices (`devices.jsx`) read the key. A level keeps its typed text until the levels draw again. + level and x change the key only when the levels with text change.
-- The row of the primary broker shows the typed text of an int field (`typedOf()` of `store.js`), as the summaries do (`textOf()`).
+- The row of the primary broker shows the typed text of an int field (`typedOf()` of `store.js`), as the summaries do (`textNow()`).
 - Store & forward compares its controls with the document of the last draw of the form (`refOf()` of `store.js`). When the controls agree with it, the key gets its stored value again. Thus the form alone gives no change.
 - `renderForms()` removes the notes of the components.
 - A part of a card that is not a field reads the signals too (#328). The hint of **Update from MQTT** follows `sparkplug.group_id` and `sparkplug.edge_node_id`. The warnings of `web.enabled` and `web.https` show while their value is off. The second field of a new web password shows while `web.password` has a new value.
