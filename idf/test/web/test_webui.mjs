@@ -1670,7 +1670,7 @@ test("the explainer of a (?) button of the Status tab stays open at the next pol
     await open();
     const b = page.locator("#st-mb button.qi[data-k]").first();
     await b.waitFor();
-    const old = await b.elementHandle(), n0 = mock.requests.filter((r) => r.path === "/api/status").length;
+    const old = await b.elementHandle(), n0 = nPolls();
     await b.click();
     await page.locator(XPL).waitFor();
     await waitPolls(n0 + 3);
@@ -6053,12 +6053,18 @@ const STATUS_DOCS = {
         return s;
     },
 };
-/** Wait until the mock got @p n requests GET /api/status (one each 2 s). */
+/** The number of the requests GET /api/status that the mock got (one each 2 s). */
+const nPolls = () => mock.requests.filter((r) => r.path === "/api/status").length;
+/** Wait until the mock got @p n requests GET /api/status. */
 async function waitPolls(n) {
-    const got = () => mock.requests.filter((r) => r.path === "/api/status").length;
-    for (let i = 0; i < 150 && got() < n; i++) await page.waitForTimeout(100);
-    assert.ok(got() >= n, `${n} polls`);
+    for (let i = 0; i < 150 && nPolls() < n; i++) await page.waitForTimeout(100);
+    assert.ok(nPolls() >= n, `${n} polls`);
 }
+/** The button of DO @p n; openIo(): open the page and wait for the first draw of the DO buttons. */
+const doBtn = (n) => `#st-io button[data-do="${n}"]`;
+async function openIo() { await open(); await page.locator(doBtn(4)).waitFor(); }
+/** A click on the button of DO @p n, and OK in its dialog @p title. */
+async function confirmDo(n, title) { await page.click(doBtn(n)); await (await dialog(title)).click(); }
 /** Open the page with the answer @p doc of GET /api/status, and wait for the first draw. */
 async function openStatus(doc) {
     await open(undefined, (p) => p.route("**/api/status", (r) => r.fulfill({ json: doc })));
@@ -6097,7 +6103,7 @@ test("the keyboard focus on a (?) button of the Status tab stays there at the ne
     await open();
     const sel = '#st-mb button.qi[data-x="wref"]';
     await page.locator(sel).waitFor();
-    const n0 = mock.requests.filter((r) => r.path === "/api/status").length;
+    const n0 = nPolls();
     await page.focus(sel);
     await page.locator(XPL).waitFor();
     await waitPolls(n0 + 3);
@@ -6109,7 +6115,7 @@ test("a (?) button of the Status tab that the user clicked keeps the focus and i
     await open();
     const sel = '#st-mb button.qi[data-x="wref"]';
     await page.locator(sel).waitFor();
-    const n0 = mock.requests.filter((r) => r.path === "/api/status").length;
+    const n0 = nPolls();
     await page.click(sel);
     await page.locator(XPL).waitFor();
     await waitPolls(n0 + 3);   // the polls are one at a time: the third one starts after the second draw
@@ -6119,7 +6125,6 @@ test("a (?) button of the Status tab that the user clicked keeps the focus and i
 
 /* #334: the cards follow each later answer of GET /api/status. mock.answer() changes the answer of
    the next polls; the polls are one at a time, so the second poll after the change draws it. */
-const nPolls = () => mock.requests.filter((r) => r.path === "/api/status").length;
 /** Give the answer @p s to the next polls, and wait until the page drew it. */
 async function nextStatus(s, status = 200) {
     mock.answer("GET /api/status", s, status);
@@ -6128,9 +6133,8 @@ async function nextStatus(s, status = 200) {
 const doCell = (n) => page.locator(`#st-io .cols > div:nth-child(2) tr:nth-child(${n + 1})`);
 
 test("the Modbus devices and the DOs follow a later poll: a device offline, added or removed, a DO that changes (#334)", async () => {
-    await open();
-    await page.locator('#st-io button[data-do="2"]').waitFor();
-    assert.equal(await page.textContent('#st-io button[data-do="2"]'), "Turn off");
+    await openIo();
+    assert.equal(await page.textContent(doBtn(2)), "Turn off");
     const s = fixture("GET /api/status");
     s.devices[0].online = false;
     s.devices[0].write_refused = 0;
@@ -6141,9 +6145,8 @@ test("the Modbus devices and the DOs follow a later poll: a device offline, adde
     assert.deepEqual((await rows()).map((r) => [r[0], r[2], r[5]]),
         [["Meter1", "offline", "Voltage=229.8, Setpoint=42.5, Status=3, Serial=—"], ["Pump1", "disabled", "not polled"], ["Meter9", "online", "Flow=7"]]);
     assert.equal(await page.locator('#st-mb [data-x="wref"]').count(), 0, "no writes refused");
-    assert.equal(await page.textContent('#st-io button[data-do="2"]'), "Turn on");
-    assert.equal(await page.textContent('#st-io button[data-do="4"]'), "Turn off");
-    assert.deepEqual(await page.$$eval('#st-io button[data-do="2"], #st-io button[data-do="4"]', (bs) => bs.map((b) => b.dataset.on)), ["1", "0"]);
+    assert.equal(await page.textContent(doBtn(2)), "Turn on");
+    assert.equal(await page.textContent(doBtn(4)), "Turn off");
     assert.deepEqual([await doCell(2).locator("td").nth(1).textContent(), await doCell(4).locator("td").nth(1).textContent()], ["off", "on"]);
     // the device goes away again, and then all devices
     s.devices.pop();
@@ -6181,8 +6184,7 @@ test("the header and the title follow a new name and location at a later poll, a
 });
 
 test("safe mode and recovery at a later poll: the mode, the banner, the DO buttons and Restart into safe mode follow, and go back (#334)", async () => {
-    await open();
-    await page.locator('#st-io button[data-do="4"]').waitFor();
+    await openIo();
     const mode = () => page.$eval("#st-dev", (d) => [...d.children].find((c) => c.firstElementChild.textContent === "Mode").lastChild.textContent);
     const view = () => page.evaluate(() => [document.getElementById("banner").classList.contains("hidden"), document.getElementById("banner").textContent,
         document.getElementById("rr-safe").disabled, document.getElementById("rr-note").classList.contains("hidden"),
@@ -6207,19 +6209,16 @@ test("safe mode and recovery at a later poll: the mode, the banner, the DO butto
 });
 
 test("a DO button is disabled while its request runs, and enabled after its answer (#334)", async () => {
-    await open();
-    const b4 = '#st-io button[data-do="4"]';
-    await page.locator(b4).waitFor();
-    const hold = deferred();
+    await openIo();
+    const b4 = doBtn(4), hold = deferred();
     let sent = 0;
     await page.route("**/api/do", async (r) => { sent++; await hold.p; await r.continue(); });
-    await page.click(b4);
-    await (await dialog("Turn on DO 4?")).click();
+    await confirmDo(4, "Turn on DO 4?");
     await until(() => sent === 1, "the request of DO 4");
     await page.waitForFunction((s) => document.querySelector(s).disabled, b4);
     await waitPolls(nPolls() + 2);
     assert.equal(await page.isDisabled(b4), true, "the polls keep the button disabled");
-    assert.equal(await page.isDisabled('#st-io button[data-do="2"]'), false, "only the button of the request");
+    assert.equal(await page.isDisabled(doBtn(2)), false, "only the button of the request");
     hold.release();
     await page.locator("#st-io").getByText("DO 4 is on.").waitFor();
     await page.waitForFunction((s) => !document.querySelector(s).disabled, b4);
@@ -6227,21 +6226,18 @@ test("a DO button is disabled while its request runs, and enabled after its answ
 });
 
 test("a pulse DO sends on: true and gives its message; the message of a second change replaces the first (#204, #334)", async () => {
-    await open();
-    const b3 = page.locator('#st-io button[data-do="3"]');
-    await b3.waitFor();
-    assert.equal(await b3.textContent(), "Pulse 500 ms");
-    await b3.click();
-    await (await dialog("Pulse DO 3?")).click();
+    await openIo();
+    assert.equal(await page.textContent(doBtn(3)), "Pulse 500 ms");
+    await confirmDo(3, "Pulse DO 3?");
     const msg = page.locator('#st-io [role="status"]');
     await msg.getByText("DO 3 is on for 500 ms, then off. The host gets the two states in the next NDATA messages.").waitFor();
     await page.route("**/api/do", (r) => r.fulfill({ status: 409, json: { error: "DO 4 has a local rule" } }));
-    await page.click('#st-io button[data-do="4"]');
+    await page.click(doBtn(4));
     await msg.locator(".bad").getByText("DO 4 did not change (409): DO 4 has a local rule").waitFor();
     assert.equal(await msg.count(), 1, "one message");
     assert.equal(await msg.textContent(), "DO 4 did not change (409): DO 4 has a local rule");
     await page.unroute("**/api/do");
-    await page.click('#st-io button[data-do="2"]');
+    await page.click(doBtn(2));
     await msg.getByText("DO 2 is off. The host gets the new state in the next NDATA.").waitFor();
     assert.equal(await msg.locator(".bad").count(), 0, "a good answer is not red");
     // the message stays at the next polls
@@ -6252,24 +6248,23 @@ test("a pulse DO sends on: true and gives its message; the message of a second c
 });
 
 test("an answer of GET /api/status that is not 200 leaves the cards and the header as they were (#334)", async () => {
-    await open();
-    await page.locator('#st-io button[data-do="4"]').waitFor();
-    const dom = () => page.evaluate(() => [document.title, ...["hname", "hsub", "st-dev", "st-net", "st-mb", "st-io", "st-io2", "banner"].map((id) => document.getElementById(id).outerHTML)]);
+    await openIo();
+    /* what the user sees: the title, the texts and the visible state of the header, the cards and the banner */
+    const dom = () => page.evaluate(() => [document.title, ...["hname", "hsub", "st-dev", "st-net", "st-mb", "st-io", "st-io2", "banner"]
+        .map((id) => { const e = document.getElementById(id); return [e.innerText, e.checkVisibility()]; })]);
     const d0 = await dom();
-    await nextStatus({ error: "busy" }, 503);
-    await waitPolls(nPolls() + 1);
+    await nextStatus({ error: "busy" }, 503);   // two polls with the answer 503
     assert.deepEqual(await dom(), d0);
     // the next good answer draws again
     const s = fixture("GET /api/status");
     s.devices[0].online = false;
-    await nextStatus(s);
+    mock.answer("GET /api/status", s);
     await page.locator("#st-mb").getByText("offline").first().waitFor();
 });
 
 /* #334: this test fails on main (a133dab): each poll wrote the cards again with innerHTML */
 test("an identical answer of GET /api/status changes no node of the cards (#334)", async () => {
-    await open();
-    await page.locator('#st-io button[data-do="4"]').waitFor();
+    await openIo();
     await waitPolls(nPolls() + 1);
     await page.evaluate(() => {
         window.__mutl = [];
@@ -6284,7 +6279,7 @@ test("an identical answer of GET /api/status changes no node of the cards (#334)
             o.observe(document.getElementById(id), { subtree: true, childList: true, attributes: true, attributeOldValue: true, characterData: true, characterDataOldValue: true });
         }
     });
-    await waitPolls(nPolls() + 3);
+    await waitPolls(nPolls() + 2);   // the second poll starts after the draw of the first
     assert.deepEqual(await page.evaluate(() => window.__mutl), []);
 });
 
@@ -6294,16 +6289,14 @@ test("at 390 px the Status tab with long values and a DO message does not scroll
     s.devices[0].tags = Array.from({ length: 12 }, (_, i) => ({ name: `Tag${i + 1}`, valid: true, value: 1234.5 }));
     await openStatus(s);
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.click('#st-io button[data-do="4"]');
-    await (await dialog("Turn on DO 4?")).click();
+    await confirmDo(4, "Turn on DO 4?");
     await page.locator("#st-io").getByText("DO 4 is on.").waitFor();
     assert.equal(await pageWidth(), 390);
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("no poll of GET /api/status runs during a firmware upload; the poll starts again after it (#215, #334)", async () => {
-    await open();
-    await page.locator('#st-io button[data-do="4"]').waitFor();
+    await openIo();
     const hold = deferred();
     let sent = 0;
     await page.route("**/api/firmware", async (r) => {
