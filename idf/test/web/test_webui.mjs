@@ -4183,6 +4183,276 @@ test("at a phone width the tag table scrolls in its box, with the note and the s
     await page.waitForFunction(() => document.querySelector("#dbody-0 .tnote").classList.contains("hidden"));
 });
 
+// the review of #332: behaviour of the moved code that the tests above do not examine
+test("a num field of a tag keeps the typed text and writes its number, also after + tag (#332)", async () => {
+    await open();
+    await tab("config");
+    const b = "devices.0", s = tg(b, 0, "scale"), d = tg(b, 0, "deadband"), a = tg(b, 1, "address");
+    await page.fill(s, "");
+    // each key gives a text that is not the stored number: "-", "-1", "-1.", "-1.5", "-1.50"
+    await page.locator(s).pressSequentially("-1.50");
+    assert.equal(await page.inputValue(s), "-1.50", "the typed text stays while the user types");
+    await page.click(more(b, 0));
+    await page.fill(d, "1e3");
+    await page.fill(a, "0011");
+    assert.deepEqual([await page.inputValue(d), await page.inputValue(a)], ["1e3", "0011"]);
+    await tab("json");
+    let t = (await rawJson()).devices[0].tags;
+    assert.deepEqual([t[0].scale, t[0].deadband, t[1].address], [-1.5, 1000, 11]);
+    // + tag draws the table again from the document: the fields show the stored numbers
+    await tab("config");
+    await page.click('[data-add-tag="devices.0"]');
+    assert.deepEqual([await page.inputValue(s), await page.inputValue(d), await page.inputValue(a)], ["-1.5", "1000", "11"]);
+    await tab("json");
+    t = (await rawJson()).devices[0].tags;
+    assert.deepEqual([t[0].scale, t[0].deadband, t[1].address, t.length], [-1.5, 1000, 11, 5]);
+});
+
+test("tag edits count in the bar of changes and go in the body of Save and restart (#332)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-open");
+    await page.fill(tg("devices.0", 0, "name"), "Volts");
+    await page.click(more("device_types.0", 2));
+    await page.fill(tg("device_types.0", 2, "write_max"), "80");
+    await page.fill(tg("device_types.0", 1, "address"), "5");
+    await waitText("#b-chg", /^3 changes, not saved$/);
+    await save();
+    await page.locator("#msg").getByText("Saved. The gateway restarts").waitFor();
+    const want = exported(), got = saved();
+    want.devices[0].tags[0].name = "Volts";
+    Object.assign(want.device_types[0].tags[2], { write_max: 80 });
+    want.device_types[0].tags[1].address = 5;
+    assert.deepEqual(got.devices[0].tags, want.devices[0].tags);
+    assert.deepEqual(got.device_types[0].tags, want.device_types[0].tags);
+});
+
+test("Discard and the JSON tab draw the tag tables again; an open details row stays open (#332)", async () => {
+    await open();
+    await tab("config");
+    const b = "devices.0", m = more(b, 0), det = "#det-devices-0-0";
+    await page.click(m);
+    await page.fill(tg(b, 0, "name"), "Volts");
+    await page.fill(tg(b, 0, "deadband"), "");
+    await waitText(m, /^▾ More \(4\)$/, "attached");
+    await waitText("#b-chg", /^2 changes, not saved$/);
+    await discard();
+    await waitText(m, /^▾ More \(5\)$/, "attached");
+    assert.equal(await page.inputValue(tg(b, 0, "name")), "Voltage");
+    assert.equal(await page.inputValue(tg(b, 0, "deadband")), "0.1");
+    assert.equal(await page.isVisible(det), true, "open after Discard");
+    await noChanges();
+    // a new tag and a new name from the JSON tab
+    await editJson((j) => { j.devices[0].tags[0].name = "Amps"; j.devices[0].tags.push({ name: "New", area: "coil", address: 3, type: "bool" }); });
+    assert.equal(await page.inputValue(tg(b, 0, "name")), "Amps");
+    assert.equal(await page.inputValue(tg(b, 4, "name")), "New");
+    assert.equal(await page.inputValue(tg(b, 4, "area")), "coil");
+    assert.equal(await page.locator('[data-del-tag^="devices.0|"]').count(), 5);
+    assert.equal(await page.isVisible(det), true, "open after a change in the JSON tab");
+    assert.equal(await page.isVisible("#det-devices-0-4"), false, "the row of the new tag is closed");
+});
+
+test("the summaries of the device rows, the device types and the Devices card count the tags (#332)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-open");
+    const dsum = (i) => page.textContent(`#f-dev>[data-dev="${i}"] .dhd .tsum`);
+    const tsum = () => page.textContent('#f-dt>[data-dt="0"] .dhd .tsum');
+    const csum = '.card.cc[data-cc="dev"] > h2.ch > .tsum';
+    assert.equal(await dsum(0), "unit 1 · 4 tags");
+    assert.equal(await dsum(1), "unit 2 · type PumpType · 4 tags · disabled");
+    assert.equal(await tsum(), "4 tags · used by Pump1");
+    assert.equal(await page.textContent(csum), "2 devices · 8 tags");
+    await page.click('[data-add-tag="devices.0"]');
+    await page.click('[data-add-tag="devices.0"]');
+    await page.click('[data-del-tag="device_types.0|3"]');
+    // a closed device row keeps its summary
+    await page.click('button.coll[data-dcc="0"]');
+    assert.equal(await page.isVisible("#dbody-0"), false);
+    await waitText(`#f-dev>[data-dev="0"] .dhd .tsum`, /^unit 1 · 6 tags$/, "attached");
+    assert.equal(await dsum(1), "unit 2 · type PumpType · 3 tags · disabled");
+    assert.equal(await tsum(), "3 tags · used by Pump1");
+    await waitText(csum, /^2 devices · 9 tags$/, "attached");
+});
+
+test("Make a type from these tags and the device type select copy the tags; the new tables work (#213, #332)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-open");
+    await page.click('[data-mk-type="0"]');
+    await dialog("Make a device type from the tags of Meter1");
+    await page.fill("#dlg-n", "MeterType");
+    await page.click("#dlg-ok");
+    await page.locator('[data-p="device_types.1.tags.0.name"]').waitFor({ state: "attached" });
+    await tab("json");
+    let j = await rawJson();
+    const tags = exported().devices[0].tags;
+    assert.deepEqual(j.device_types[1], { name: "MeterType", tags });
+    assert.equal(j.devices[0].type, "MeterType");
+    assert.equal("tags" in j.devices[0], false);
+    await tab("config");
+    assert.equal(await page.locator("#dbody-0 table.tags").count(), 0, "the device has no tag table");
+    assert.equal(await page.locator('[data-del-tag^="device_types.1|"]').count(), 4);
+    assert.equal(await page.inputValue(tg("device_types.1", 0, "word_order")), "CDAB");
+    await page.fill(tg("device_types.1", 0, "units"), "kV");
+    // (none) after a type gives the device a copy of the tags of the type
+    await page.selectOption('[data-dtype="0"]', "");
+    await page.locator(tg("devices.0", 3, "name")).waitFor();
+    assert.equal(await page.inputValue(tg("devices.0", 0, "units")), "kV");
+    await page.fill(tg("devices.0", 1, "name"), "SP");
+    await tab("json");
+    j = await rawJson();
+    const want = structuredClone(tags);
+    want[0].units = "kV";
+    assert.deepEqual(j.device_types[1].tags, want);
+    want[1].name = "SP";
+    assert.deepEqual(j.devices[0].tags, want);
+    assert.equal("type" in j.devices[0], false);
+});
+
+test("the UMH topic follows the typed name of the first tag of a device and of its type (#170, #332)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-open");
+    await page.fill(tg("devices.0", 0, "name"), "Phase:L1");
+    assert.match(await page.textContent('[data-topic="0"]'), /UMH: umh\.v1\.acme\.berlin\.Meter1\._raw\.Phase\.L1$/);
+    await page.fill(tg("devices.0", 0, "name"), "");
+    assert.match(await page.textContent('[data-topic="0"]'), /\._raw\._tag_$/);
+    await page.fill(tg("device_types.0", 0, "name"), "Rpm");
+    assert.match(await page.textContent('[data-topic="1"]'), /UMH: umh\.v1\.acme\.berlin\.Pump1\._raw\.Rpm$/);
+});
+
+test("an error in a details field of a closed device card opens the card, the row and the details row (#191, #332)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-close");
+    await validateWith((j) => { j.devices[0].tags[0].deadband = -1; });
+    const f = tg("devices.0", 0, "deadband");
+    await page.locator(`${f} + .ferr`).waitFor();
+    assert.equal(await page.isVisible(f), true, "the card, the device row and the details row open");
+    assert.equal(await page.getAttribute(more("devices.0", 0), "aria-expanded"), "true");
+    assert.equal(await page.textContent(more("devices.0", 0)), "▾ More (5)");
+});
+
+test("at a phone width an error note on the tag list keeps the shade, and an open details row stays in the box (#191, #332)", async () => {
+    await open();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await tab("config");
+    // more than 64 tags: an error of the list
+    await validateWith((j) => {
+        j.devices[0].tags = [...Array(65)].map((_, k) => ({ name: `T${k}`, area: "holding", address: k, type: "uint16" }));
+    });
+    const tw = "#dbody-0 .tw";
+    await page.locator(`${tw} + .ferr`).waitFor();
+    assert.deepEqual(await page.$eval(tw, (e) => [e.classList.contains("err"), e.classList.contains("scr")]), [true, true], "the note and the shade");
+    assert.equal(await page.isVisible("#dbody-0 .tnote"), true);
+    // the details row: its grid stays in the box when the box scrolls to the side
+    await page.click(more("devices.0", 0));
+    await page.$eval(`${tw} .tbox`, (b) => { b.scrollLeft = b.scrollWidth; });
+    await page.waitForFunction((s) => !document.querySelector(s).classList.contains("scr"), tw);
+    const [g, x] = await page.$eval(`${tw} .tbox`, (b) => [b.querySelector("#det-devices-0-0 .dgrid").getBoundingClientRect(), b.getBoundingClientRect()].map((r) => [r.left, r.right]));
+    assert.ok(g[0] >= x[0] && g[1] <= x[1], `the details grid ${g} is in the box ${x}`);
+    assert.ok(await pageWidth() <= 390, "the page does not scroll to the side");
+    assert.deepEqual(await page.$eval(tw, (e) => [e.classList.contains("err"), e.classList.contains("scr")]), [true, false]);
+});
+
+test("a document with 16 devices and 256 tags draws all the tags, and a tag field works (REL-2, #332)", async () => {
+    const config = fullWith((d) => {
+        d.devices = [...Array(16)].map((_, i) => ({ name: `D${i}`, unit_id: i + 1,
+            tags: [...Array(16)].map((_, k) => ({ name: `T${k}`, area: "holding", address: k, type: "uint16" })) }));
+    });
+    await open({ config });
+    await tab("config");
+    assert.equal(await page.locator("[data-del-tag^='devices.']").count(), 256);
+    assert.equal(await page.locator("#f-dev table.tags").count(), 16);
+    await page.fill(tg("devices.15", 15, "name"), "Last");
+    await page.click(more("devices.15", 15));
+    await page.fill(tg("devices.15", 15, "deadband"), "2");
+    await waitText("#b-chg", /^2 changes, not saved$/);
+    await tab("json");
+    assert.deepEqual((await rawJson()).devices[15].tags[15], { name: "Last", area: "holding", address: 15, type: "uint16", deadband: 2 });
+    await tab("config");
+    assert.equal(await check(), true, "the result is valid");
+});
+
+test("Enter and Space on More open and close the details row (#189, #332)", async () => {
+    await open();
+    await tab("config");
+    const m = more("devices.0", 1), det = "#det-devices-0-1";
+    await page.focus(m);
+    await page.keyboard.press("Enter");
+    assert.equal(await page.isVisible(det), true);
+    assert.equal(await page.getAttribute(m, "aria-expanded"), "true");
+    await page.keyboard.press("Space");
+    assert.equal(await page.isVisible(det), false);
+    assert.equal(await page.getAttribute(m, "aria-expanded"), "false");
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.more), "devices.0|1", "More keeps the focus");
+});
+
+test("Remove device and Remove type close the open details rows (#332)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-open");
+    await page.click("#add-dt");
+    await page.click(more("devices.0", 0));
+    await page.click(more("device_types.1", 0));
+    await page.click('[data-del-dt="1"]');
+    assert.equal(await page.isVisible("#det-devices-0-0"), false, "Remove type closes the rows");
+    assert.equal(await page.getAttribute(more("devices.0", 0), "aria-expanded"), "false");
+    await page.click(more("devices.0", 0));
+    await page.click(more("device_types.0", 1));
+    await page.click('[data-del-dev="1"]');
+    assert.equal(await page.isVisible("#det-devices-0-0"), false, "Remove device closes the rows");
+    assert.equal(await page.isVisible("#det-device_types-0-1"), false);
+});
+
+test("after several draws each card has one tag table, and its fields work (#332)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-open");
+    for (let n = 0; n < 3; n++) await page.click('[data-add-tag="devices.0"]');
+    await page.click('[data-add-tag="device_types.0"]');
+    await page.click('[data-del-tag="devices.0|0"]');
+    assert.equal(await page.locator("#dbody-0 table.tags").count(), 1);
+    assert.equal(await page.locator("#tbody-0 table.tags").count(), 1);
+    assert.equal(await page.locator("#f-dev table.tags").count(), 1, "a device with a type has no table");
+    assert.equal(await page.locator('[id="i-devices.0.tags.5.name"]').count(), 1, "one control for each key");
+    assert.deepEqual(await page.$$eval('[data-p^="devices.0.tags."][data-p$=".name"]', (is) => is.map((i) => i.value)),
+        ["Setpoint", "Status", "Serial", "Tag1", "Tag2", "Tag3"]);
+    await page.fill(tg("devices.0", 5, "name"), "Z");
+    await page.click(more("devices.0", 5));
+    await page.fill(tg("devices.0", 5, "write_min"), "3");
+    await waitText(more("devices.0", 5), /^▾ More \(2\)$/, "attached");
+    await page.fill(tg("device_types.0", 4, "units"), "A");
+    await tab("json");
+    const j = await rawJson();
+    assert.deepEqual(j.devices[0].tags[5], { name: "Z", area: "holding", address: 0, type: "uint16", write_min: 3 });
+    assert.deepEqual(j.device_types[0].tags[4], { name: "Tag1", area: "holding", address: 0, type: "uint16", units: "A" });
+});
+
+/** The number of live table elements of the page after a garbage collection, with the DevTools
+ *  protocol: a table that only a detached tree holds also counts. */
+async function liveTables() {
+    const cdp = await page.context().newCDPSession(current("page"));
+    await cdp.send("HeapProfiler.collectGarbage");
+    const { result: proto } = await cdp.send("Runtime.evaluate", { expression: "HTMLTableElement.prototype" });
+    const { objects } = await cdp.send("Runtime.queryObjects", { prototypeObjectId: proto.objectId });
+    const { result } = await cdp.send("Runtime.callFunctionOn", { objectId: objects.objectId, functionDeclaration: "function () { return this.length; }", returnByValue: true });
+    await cdp.detach();
+    return result.value;
+}
+// renderForms() replaces the cards with innerHTML: unmountIn() must unmount the old tag tables
+// first, else the signals of the store keep the old trees (and their tables) alive
+test("a new draw of the forms frees the old tag tables (#332)", async () => {
+    await open();
+    await tab("config");
+    await page.click('[data-add-tag="devices.0"]');
+    const n0 = await liveTables();
+    for (let n = 0; n < 5; n++) await page.click('[data-add-tag="devices.0"]');
+    const n1 = await liveTables();
+    assert.ok(n1 <= n0, `live tables: ${n0} before, ${n1} after 5 draws`);
+});
+
 describe("web UI", { concurrency: JOBS }, () => {
     before(async () => {
         browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});
