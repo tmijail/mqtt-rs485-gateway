@@ -5,7 +5,7 @@
 import { Fragment, render } from "preact";
 import { batch } from "@preact/signals";
 import { useRef } from "preact/hooks";
-import { input, INV, keyOf, notesOf, owned, typedOf, xpl } from "./store.js";
+import { input, INV, keyOf, notesOf, owned, shownOf, typedOf, xpl } from "./store.js";
 import { inv191 } from "./fields.js";
 import { HELP } from "./helptext.js";
 
@@ -18,6 +18,10 @@ export function mount(el, vnode) {
     render(<Fragment key={++mounts}>{vnode}</Fragment>, el);
 }
 
+/** Unmount the components in @p root before an innerHTML of the old code replaces it (the tag
+ *  tables of the device and type cards): else their signals keep the old trees alive. */
+export function unmountIn(root) { root.querySelectorAll("[data-c]").forEach((el) => render(null, el)); }
+
 /* #191: the notes of a key after its control, the last one first (as note191 of save.js) */
 export const Notes = ({ ns }) => ns.map((n) => <span key={n.id} class={n.cls === "err" ? "ferr" : "fwarn"} id={n.id}>{n.text}</span>);
 /* the attributes of an element with notes (as note191 of save.js) */
@@ -27,12 +31,12 @@ export function noteAttrs(ns, cls) {
     return { class: [cls, ...c].filter(Boolean).join(" "), "aria-invalid": c.includes("err") ? "true" : undefined, "aria-describedby": ns[0].id };
 }
 
-/* the same number: the typed text of an int control stays while it gives the value of the document */
+/* the same number: the typed text of an int or num control stays while it gives the value of the document */
 const sameNum = (t, v) => (t.trim() === "" ? v == null : Number(t) === v || (Number.isNaN(Number(t)) && Number.isNaN(v)));
 
 /**
  * The control of the key @p path, with the rules of the form (rule() of store.js): kind "str",
- * "pw", "int", "bool" or "sel". @p def: the default of the parser (a bool, or the default option
+ * "pw", "int", "num", "bool" or "sel". An int or num field keeps its typed text (typedOf). @p def: the default of the parser (a bool, or the default option
  * of a sel). @p opts: the options of a sel. @p ml: the byte limit, @p ph: the placeholder,
  * @p aria: the accessible name of a control without a label, @p desc: the id of its description
  * (a note replaces it). The IPv4 normalization (#226) is ip4Blur() of ip4.js: it sets the value
@@ -45,23 +49,24 @@ export function Control({ path, kind, opts, def, ml, ph, aria, desc }) {
     const a = { id: `i-${path}`, "data-p": path, "data-k": kind, "aria-label": aria, "aria-describedby": desc, ...noteAttrs(ns) };
     let c;
     if (kind === "bool") {
-        c = <input type="checkbox" {...a} data-def={def ? 1 : 0} checked={v == null ? !!def : !!v}
+        c = <input type="checkbox" {...a} data-def={def ? 1 : 0} checked={shownOf(path, kind, opts, def)}
             onChange={(ev) => input(path, kind, ev.target.checked, def)} />;
     } else if (kind === "sel") {
         /* q8 of #310: a value that the parser refuses shows as "(invalid value)" until the form
            draws again; a selection of it gives that value back */
         const inv = first != null && !opts.includes(first), bad = v != null && !opts.includes(v), s = v ?? def;
         c = <select {...a} data-def={def} onChange={(ev) => input(path, kind, inv191(ev.target) ? INV : ev.target.value, def)}>
-            {inv && <option value={String(first)} data-inv selected={bad}>(invalid value)</option>}
+            {inv && <option value={String(first)} data-inv="" selected={bad}>(invalid value)</option>}
             {opts.map((x) => <option value={x} selected={!bad && x === s}>{def != null && x === def ? `${x} (default)` : x}</option>)}
         </select>;
     } else {
-        /* the typed text of an int (typedOf of store.js) stays while it gives the value of the document */
-        const t = kind === "int" ? typedOf(path).value : null, typed = t !== null && sameNum(t, v);
+        /* the typed text of an int or a num (typedOf of store.js) stays while it gives the value of
+           the document: "0514", or "1." while the user types a decimal */
+        const num = kind === "int" || kind === "num", t = num ? typedOf(path).value : null, typed = t !== null && sameNum(t, v);
         c = <input {...a} type={kind === "pw" ? "password" : undefined} autocomplete={kind === "pw" ? "new-password" : undefined}
             maxLength={ml} placeholder={ph} value={typed ? t : v == null ? "" : String(v)}
             onInput={(ev) => batch(() => {
-                if (kind === "int") typedOf(path).value = ev.target.value;
+                if (num) typedOf(path).value = ev.target.value;
                 input(path, kind, ev.target.value, def);
             })} />;
     }
@@ -71,10 +76,10 @@ export function Control({ path, kind, opts, def, ml, ph, aria, desc }) {
 /**
  * The field() of fields.js: the label, the (?) button of @p help, the control, the @p hint (@p hid:
  * its id, the description of the control) and the @p children (a warning at the field). @p wide:
- * the field takes the full width of the grid.
+ * the field takes the full width of the grid; @p cls: more classes of the field.
  */
-export const Field = ({ label, help, hint, hid, wide, children, ...p }) => (
-    <div class="fld" style={wide ? "grid-column:1/-1" : undefined}>
+export const Field = ({ label, help, hint, hid, wide, cls, children, ...p }) => (
+    <div class={cls ? `fld ${cls}` : "fld"} style={wide ? "grid-column:1/-1" : undefined}>
         <span class="lbl"><label for={`i-${p.path}`}>{label}</label>{help && <Qi k={help} t={label} />}</span>
         <Control {...p} desc={hid} />
         {hint && <span class="hint" id={hid}>{hint}</span>}

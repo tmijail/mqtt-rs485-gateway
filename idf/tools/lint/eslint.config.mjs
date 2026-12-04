@@ -87,7 +87,7 @@ export default [
         },
     },
     {
-        // core.js imports nothing: tags.js reads its lists at evaluation time
+        // core.js imports nothing: tags.jsx reads its lists at evaluation time
         files: ["idf/components/gw_web/www/js/core.js"],
         rules: {
             "no-restricted-syntax": ["error", ...MODULE_RULES, {

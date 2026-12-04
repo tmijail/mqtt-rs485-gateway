@@ -3,7 +3,7 @@
 import { $, cfg } from "./core.js";
 import { esc, get } from "./fields.js";
 import { qi } from "./help.js";
-import { tblUpd } from "./tags.js";
+import { tblUpd } from "./tags.jsx";
 import { val } from "./umh.js";
 import { devTagN, dtUsersNow } from "./types.js";
 import { cap1 } from "./firmware.js";
@@ -31,19 +31,19 @@ export function ccApply(c,open,save){const h=c.querySelector(":scope>h2.ch"),b=c
  else h.innerHTML=ccHead(c.dataset.cc,b.id,c.dataset.t,open,"data-cc");
  c.classList.toggle("open",open);b.classList.toggle("hidden",!open);
  if(save){ccSt[c.dataset.cc]=open;lsSet(CCKEY,ccSt)}
- if(open&&typeof tblUpd==="function")tblUpd();ccSum()}
+ if(open)tblUpd();ccSum()}
 /* a device row: closed when its name is in devClosed */
 function devApply(i,open,save){const c=document.querySelector(`#f-dev>[data-dev="${i}"]`);if(!c)return;const b=c.querySelector(".coll"),d=$(`#dbody-${i}`),n=val(`devices.${i}.name`);
  d.classList.toggle("hidden",!open);b.setAttribute("aria-expanded",open);b.querySelector(".car").textContent=open?"▾":"▸";
  if(save){devClosed[open?"delete":"add"](n);lsSet(DEVKEY,Object.fromEntries([...devClosed].map(x=>[x,1])))}
- if(open&&typeof tblUpd==="function")tblUpd()}
+ if(open)tblUpd()}
 /* #213: a device type row: open when its name is in typeOpen (closed by default) */
 export const TYPEKEY="gw.cfg.types",typeOpen=new Set(Object.keys(lsGet(TYPEKEY,{})));
 export const typeSave=()=>lsSet(TYPEKEY,Object.fromEntries([...typeOpen].map(x=>[x,1])));
 export function dtApply(j,open,save){const c=document.querySelector(`#f-dt>[data-dt="${j}"]`);if(!c)return;const b=c.querySelector(".coll"),d=$(`#tbody-${j}`),n=val(`device_types.${j}.name`);
  d.classList.toggle("hidden",!open);b.setAttribute("aria-expanded",open);b.querySelector(".car").textContent=open?"▾":"▸";
  if(save){typeOpen[open?"add":"delete"](n);typeSave()}
- if(open&&typeof tblUpd==="function")tblUpd()}
+ if(open)tblUpd()}
 function ccAll(open){document.querySelectorAll("#tab-config .card.cc").forEach(c=>ccApply(c,open,true));
  document.querySelectorAll("#f-dev>[data-dev]").forEach(c=>devApply(c.dataset.dev,open,true));
  document.querySelectorAll("#f-dt>[data-dt]").forEach(c=>dtApply(c.dataset.dt,open,true))}

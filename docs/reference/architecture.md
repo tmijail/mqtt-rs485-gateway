@@ -112,7 +112,8 @@ The web UI page is one HTML file with ES modules, in [`idf/components/gw_web/www
 | `helptext.js` | The texts of the explainers (`HELP`). It imports nothing |
 | `dialog.js` | The one `<dialog>` of the confirmations (#192, #193) |
 | `cards.js` | The cards of the Configuration tab that open and close (#222), the error count of a card and the summaries |
-| `tags.js` | The tag tables (#189) and the panel **More device settings** (#197) |
+| `tags.js` | The panel **More device settings** (#197), the container of a tag table in the device and type cards (`tagBox()`), and the listeners of these cards |
+| `tags.jsx` | The tag table of a device and of a device type as a Preact component (#189, #332): the details row, the fields that apply to the type of the tag, the placeholders of **Write min** and **Write max**, the bits of **Bit width**, and the shade of a table that scrolls |
 | `umh.js` | The UMH topics of the metrics (#170) |
 | `localio.jsx` | The card **Local I/O** as Preact components (#331): the digital inputs, the digital outputs with their local rules, and the buzzer. At each change, it writes the keys of the tables from the document of the last draw of the form and the controls |
 | `types.js` | The card **Device types** (#213) and the template parameters (#276) |
@@ -161,6 +162,9 @@ The rules of the modules:
 - The dialogs of the card **Certificates** use `ask()` of `dialog.js`. A component draws their content in a container in `#dlg-b`, and the container goes when the dialog closes. With `go`, the OK button runs the load, and the dialog stays open after an error.
 - The tables of **Local I/O** keep the state of their controls in a signal of `localio.jsx`: the text of a field, the value of a select and the state of a checkbox. At each change, the card writes the keys of the tables again. It starts from the document of the last draw of the form (`refOf()` of `store.js`), and changes a key only where a control differs from that document. Thus the form alone gives no change.
 - The path of the error of a rule, of a fast counter and of a run hours item follows the lists of the document at the last draw or read of the form (`lioMarks()`, which `readForms()` calls). Thus the error of an item shows at the control of its channel, also for an item that the form added. A note of a check stays at its control until the next check or draw.
+- The device and type cards still draw with `innerHTML` (#332). Each tag table is a component in a container with `display:contents` (`tagBox()`), and `renderForms()` mounts the tables with `mountTags()`. Before the cards draw again, `renderForms()` unmounts the tables (`unmountIn()` of `ui.jsx`): else the signals keep the old trees alive. + tag, x and the removal of a device or a type go to `tagOps()` of `actions.js`.
+- Each details row of a tag has its own signal. Thus **More** draws only its row, also with 256 tags.
+- A `num` field keeps its typed text as an `int` field (`typedOf()` of `store.js`), for example `1.` while the user types a decimal.
 - A static container with `data-perr` keeps the error of its key, for example `#f-bk`, `#f-pfx` and `#f-sf`. The component is in a container with `display:contents` in it (`#f-bkm`, `#f-pfxm`, `#f-sfm`). Thus the error stays a note of the old code after the static container.
 - A component does not convert a stored value of a wrong type when the form only shows it (decision of the product owner, 2026-12-03). For example, `"port": "514"` stays a text, and the bar shows no change. The validation marks the value at its field. The old cards convert such a value in `readForms()` until they move. This difference is temporary: it goes away when the last card moves.
 

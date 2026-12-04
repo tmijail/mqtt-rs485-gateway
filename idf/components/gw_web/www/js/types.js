@@ -3,7 +3,7 @@ import { $, cfg } from "./core.js";
 import { esc, field, invOpt } from "./fields.js";
 import { qi } from "./help.js";
 import { ccApply, ccHead, ccSt, plur, typeOpen } from "./cards.js";
-import { tagTable } from "./tags.js";
+import { tagBox } from "./tags.js";
 import { val } from "./umh.js";
 
 /* #213: the card Device types. A type has a name and a tag list; a device with a type (the field
@@ -24,7 +24,7 @@ export function renderTypes(){
    return `<div class="card" data-dt="${j}" id="dt-${j}"><div class="dhd">${ccHead(j,`tbody-${j}`,n||`Type ${j+1}`,open,"data-tcc")}</div><div class="dbody${open?"":" hidden"}" id="tbody-${j}"><div class="grid">${field(`device_types.${j}.name`,"Name","str",0,0,{ml:39,help:"tname"})}</div>
  <div class="used">${u.length?`Used by ${plur(u.length,"device")}: ${u.map(esc).join(", ")}`:"Used by no device"}</div>
  ${parTable(t,j)}
- ${tagTable(t,`device_types.${j}`)}
+ ${tagBox(`device_types.${j}`)}
  <div class="row" style="margin-top:10px"><button data-add-tag="device_types.${j}">+ tag</button><button data-del-dt="${j}"${u.length?` disabled aria-describedby="dtu-${j}"`:""}>Remove type</button>${u.length?`<span class="mut" id="dtu-${j}">Used by ${plur(u.length,"device")}. Give them another type first.</span>`:""}</div></div></div>`}).join("");
  const c=$("#dt-card");if(!ts.length&&ccSt.dtypes===undefined&&c&&!c.classList.contains("open"))ccApply(c,true)}
 export function dtSel(i,d){const ns=dtNames(),v=d.type==null?"":String(d.type),o=[["","(none: own tags)"],...ns.map(n=>[n,n])];
