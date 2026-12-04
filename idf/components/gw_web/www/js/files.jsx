@@ -209,12 +209,11 @@ function Files() {
 }
 
 /* ---- the dialogs of the card Certificates (#193: a sheet on a phone) ---- */
-/* the dialog of a load: @p Body gets ctl, and sets ctl.go (does the load, gives true to close the
-   dialog); ctl.ready() sets the OK button, only while this dialog is open (ask() of dialog.jsx, #343) */
+/* the dialog of a load: @p Body gets ctl, the handle of the dialog (ask() of dialog.jsx), and sets
+   ctl.go (does the load, gives true to close the dialog); ctl.ready(), ctl.title() and ctl.action()
+   change the dialog only while it is open (#343, #346) */
 function certDlg(title, action, fact, Body) {
-    const ctl = { go: async () => false, ready: (on) => o.ready(on) },
-        o = { title, action, locked: true, go: () => ctl.go(), fact, body: <Body ctl={ctl} /> };
-    return ask(o);
+    return ask({ title, action, locked: true, fact, body: (h) => { h.go = async () => false; return <Body ctl={h} />; } });
 }
 /* a file picker of a dialog: the button, the name and the size of the chosen file; @p onFile gets
    {name, size, text} (the text of a file up to 64 KB) */
@@ -265,7 +264,7 @@ function pfDialog(f) {
         function check() {
             const { ff, kk, n, kn } = st, my = ++st.seq;
             st.req = null; ctl.ready(false); setEx(null);
-            $("#dlg-t").textContent = title(!!(f && kk)); $("#dlg-ok").textContent = act(!!(f && kk));
+            ctl.title(title(!!(f && kk))); ctl.action(act(!!(f && kk)));
             if (!ff) return;
             const bad = badFile([ff, kk].filter((x) => x), max, `The maximum is ${max} bytes.`);
             if (bad) { setEx(bad); return; }

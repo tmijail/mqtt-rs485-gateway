@@ -456,6 +456,25 @@ async function dialog(title) {
     assert.equal(await page.textContent("#dlg-t"), title);
     return page.locator("#dlg-ok");
 }
+/** Let the page run its queued tasks (a late event, the answer of a request that arrived): for a
+ *  check that nothing happens, after the evidence that the cause is there. */
+const settle = () => page.evaluate(() => new Promise((r) => setTimeout(() => requestAnimationFrame(() => setTimeout(r)))));
+/** Enter in the word field of the open dialog: with @p bad nothing happens; with @p good the dialog
+ *  sends POST @p path one time, and does not open again (the key does not reach the button that
+ *  gets the focus after the close; this part fails before #387). */
+async function enterWordOnce(bad, good, path) {
+    await page.fill("#dlg-i", bad);
+    await page.press("#dlg-i", "Enter");
+    await settle();
+    assert.equal(await page.locator("#dlg[open]").count(), 1, "Enter with another text keeps the dialog");
+    assert.deepEqual(writes(), []);
+    await page.fill("#dlg-i", good);
+    await page.press("#dlg-i", "Enter");
+    await waitRequest("POST", path);
+    await settle();
+    assert.equal(await page.locator("#dlg[open]").count(), 0, "the dialog does not open again after Enter");
+    assert.deepEqual(writes(), [`POST ${path}`]);
+}
 
 /** The confirmation of Save and restart (#290), after the dry run. */
 async function saveDialog() {
@@ -6988,19 +7007,7 @@ test("the word FORMAT: any case and spaces around it; OK and Enter do nothing wi
         await page.fill("#dlg-i", v);
         assert.equal(await ok.isDisabled(), off, JSON.stringify(v));
     }
-    await page.fill("#dlg-i", "FORMATS");
-    await page.press("#dlg-i", "Enter");
-    await page.waitForTimeout(200);
-    assert.equal(await page.locator("#dlg[open]").count(), 1, "Enter with another text keeps the dialog");
-    assert.deepEqual(writes(), []);
-    await page.fill("#dlg-i", " format ");
-    await page.press("#dlg-i", "Enter");
-    await waitRequest("POST", "/api/card/format?confirm=1");
-    /* the Enter key does not also reach #sd-fmt, which has the focus again after the close: the
-       dialog does not open again. This part fails before #387 (no preventDefault in the keydown of #dlg-i) */
-    await page.waitForTimeout(300);
-    assert.equal(await page.locator("#dlg[open]").count(), 0, "the dialog does not open again after Enter");
-    assert.deepEqual(writes(), ["POST /api/card/format?confirm=1"]);
+    await enterWordOnce("FORMATS", " format ", "/api/card/format?confirm=1");
 });
 
 test("a dialog after another starts with an empty word field and the state of its own options (#387)", async () => {
@@ -7168,7 +7175,7 @@ test("a chain of three dialogs (Save and restart, the web password, the web inte
         await dialog("Remove the web password?");
         assert.equal(await page.textContent("#dlg .fact"), "web.password: empty");
         assert.doesNotMatch(await body(), /The gateway saves the configuration\./, "nothing of the first dialog");
-        assert.deepEqual([await page.textContent("#dlg-ok"), await page.isDisabled("#dlg-ok"), await page.getAttribute("#dlg-ok", "class")], ["Remove the password", false, "dgo"]);
+        assert.deepEqual((await dlgMeta()).ok, ["Remove the password", "dgo", false]);
         if (stopAt === 2) return;
         await page.click("#dlg-ok");
         await dialog("Turn off the web interface?");
@@ -7179,7 +7186,7 @@ test("a chain of three dialogs (Save and restart, the web password, the web inte
     // Cancel at the third dialog: no save, and the late close event of the dialogs before does not
     // close it while it is open
     await chain(3);
-    await page.waitForTimeout(200);
+    await settle();
     assert.equal(await page.locator("#dlg[open]").count(), 1, "the third dialog stays open");
     await page.click("#dlg-no");
     await page.locator("#msg").getByText(/^Not saved\./).waitFor();
@@ -7203,18 +7210,7 @@ test("Enter in the word field of the factory reset confirms one time; the dialog
     await openX();
     await page.click("#rr-reset");
     await dialog("Do a factory reset of the gateway?");
-    await page.fill("#dlg-i", "eras");
-    await page.press("#dlg-i", "Enter");
-    await page.waitForTimeout(200);
-    assert.equal(await page.locator("#dlg[open]").count(), 1, "Enter with another text keeps the dialog");
-    await page.fill("#dlg-i", " Erase ");
-    await page.press("#dlg-i", "Enter");
-    await waitRequest("POST", "/api/factory-reset?confirm=1");
-    /* the Enter key does not also reach #rr-reset, which has the focus again after the close. This
-       part fails before #387 (no preventDefault in the keydown of #dlg-i): the dialog opens again */
-    await page.waitForTimeout(300);
-    assert.equal(await page.locator("#dlg[open]").count(), 0, "the dialog does not open again after Enter");
-    assert.deepEqual(writes(), ["POST /api/factory-reset?confirm=1"]);
+    await enterWordOnce("eras", " Erase ", "/api/factory-reset?confirm=1");
 });
 
 test("a dialog with an empty fact has no p.fact: the dialogs of the HTTPS certificate when the gateway has no certificate (#330, #387)", async () => {
@@ -7256,8 +7252,10 @@ test("a late dry run of a closed load dialog does not enable OK of the next dial
     await page.click("#wc-load");
     await dialog("Load the HTTPS certificate of the plant");
     assert.equal(await page.isDisabled("#dlg-ok"), true, "OK starts disabled");
+    const late = page.waitForResponse((x) => x.url().includes("dry_run=1"));
     hold.release();
-    await page.waitForTimeout(500);
+    await late;
+    await settle();
     assert.equal(await page.isDisabled("#dlg-ok"), true, "OK of the new dialog stays disabled after the late dry run of the closed dialog");
     assert.deepEqual([await page.textContent("#pn-c"), await page.textContent("#pn-k"), await page.textContent("#wc-ex")], ["No file", "No file", ""]);
     await page.click("#dlg-no");
@@ -7288,10 +7286,40 @@ test("a late final load of a closed load dialog does not close the next dialog (
     await dialog("Make a new self-signed certificate?");
     hold.release();
     await waitText("#pf-msg", /^a\.pem loaded\./);
-    await page.waitForTimeout(300);
+    await settle();
     assert.equal(await page.locator("#dlg[open]").count(), 1, "the new dialog stays open after the late final load of the closed dialog");
     assert.match(await page.textContent("#dlg-b"), /The gateway makes a new key \(EC P-256\)/, "the new dialog keeps its body");
     assert.equal(await page.textContent("#dlg-t"), "Make a new self-signed certificate?");
+    await page.click("#dlg-no");
+});
+
+/* #346: a new pick during the final load: the load fails, and OK stays disabled until the new file
+   is examined. This test fails before #387: a false result of go() enabled OK at once. */
+test("a failed load during a new pick leaves OK disabled until the new file is examined (#346, #387)", async () => {
+    await openFiles();
+    const put = deferred(), dry2 = deferred();
+    let dry = 0;
+    const seen = await filesRoute(() => FILES0(), async (q) => {
+        if (q.get("dry_run") === "1") { if (++dry === 2) await dry2.p; return { status: 200, body: { files: [newCa] } }; }
+        await put.p;
+        return { status: 500, body: { error: "flash full" } };
+    });
+    await page.click("#pf-load");
+    await dialog("Load a file");
+    await pick("f", "a.pem");
+    await waitText("#pf-ex", /^The gateway examined the file\./);
+    await page.click("#dlg-ok");
+    await until(() => seen.includes("PUT /api/files?name=a.pem"), "no final load");
+    await pick("f", "b.pem");
+    await until(() => dry === 2, "no dry run of the new file");
+    const failed = page.waitForResponse((x) => x.request().method() === "PUT" && !x.url().includes("dry_run"));
+    put.release();
+    await failed;
+    await settle();
+    assert.equal(await page.isDisabled("#dlg-ok"), true, "OK stays disabled: the new file is not examined");
+    dry2.release();
+    await waitText("#pf-ex", /^The gateway examined the file\./);
+    assert.equal(await page.isDisabled("#dlg-ok"), false, "OK after the examination of the new file");
     await page.click("#dlg-no");
 });
 
