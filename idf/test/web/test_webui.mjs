@@ -3112,6 +3112,411 @@ test("the file fields keep a stored file name that is not in the gateway, and a 
     assert.deepEqual([j.mqtt.tls.ca_file, j.mqtt.tls.cert_file], ["gone.pem", 5]);
 });
 
+/* #330: more behaviour of the file fields and the card Certificates that the move keeps. Two tests
+ * fail on main: an error at a file select stays after a field load, and the focus stays after a load. */
+const CSUM = '.card.cc[data-cc="certs"] > h2.ch > .tsum', OSUM = '.card.cc[data-cc="ota"] > h2.ch > .tsum';
+const KEYPEM = "-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----\n";
+/** A route of PUT /api/files for a field load that the test holds until it calls release(). */
+async function heldPut(files, ans) {
+    const d = deferred(), seen = [];
+    await page.route("**/api/files**", async (r) => {
+        const u = new URL(r.request().url()), m = r.request().method();
+        seen.push(`${m} ${u.pathname}${u.search}`);
+        if (m === "GET") return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(files()) });
+        await d.p;
+        const a = ans(u.searchParams);
+        return r.fulfill({ status: a.status, contentType: "application/json", body: JSON.stringify(a.body) });
+    });
+    return { release: d.release, seen };
+}
+/** Wait until the text of @p sel matches @p re, also when the element is hidden. */
+const waitTextAny = (sel, re) => page.waitForFunction(([s, r]) => new RegExp(r).test(document.querySelector(s)?.textContent ?? ""), [sel, re.source], { timeout: 5000 });
+const withNew = (n) => ({ ...FILES0(), files: [...FILES0().files, { ...newCa, name: n }], count: 4 });
+test("the summary of the card Certificates follows a load, a removal, a new and a discarded certificate (#330)", async () => {
+    await openFiles();
+    assert.equal(await page.textContent(CSUM), "HTTPS self-signed · 3 PEM files · first expiry 2030-01-01");
+    let files = FILES0();
+    await filesRoute(() => files, (q) => {
+        const fl = [{ ...newCa, name: q.get("name"), certs: [{ subject: "CN=New CA", not_after: "2028-05-05", ca: true }] }];
+        if (q.get("dry_run") !== "1") files = { ...files, files: [...files.files, ...fl], count: 4 };
+        return { status: q.get("dry_run") === "1" ? 200 : 201, body: { files: fl } };
+    });
+    await page.click("#pf-load");
+    await dialog("Load a file");
+    await pick("f", "n.pem");
+    await waitText("#pf-ex", /^The gateway examined the file\./);
+    await page.click("#dlg-ok");
+    await waitText("#pf-msg", /loaded\./);
+    await waitTextAny(CSUM, /^HTTPS self-signed · 4 PEM files · first expiry 2028-05-05$/);
+    files = FILES0();
+    await page.click('#pf .pf-t [data-pfrm="n.pem"]');
+    await (await dialog("Remove n.pem?")).click();
+    await waitText("#pf-msg", /removed\./);
+    await waitTextAny(CSUM, /^HTTPS self-signed · 3 PEM files · first expiry 2030-01-01$/);
+    let w = WCERT0();
+    await certRoute({ "POST /api/web/certificate/new": { status: 201, body: {} }, "DELETE /api/web/certificate/pending": { status: 200, body: {} } }, () => w);
+    w = { ...w, pending: { subject: "CN=gw01", issuer: "CN=gw01", self_signed: true, not_after: "2099-12-31" } };
+    await page.click("#wc-new");
+    await (await dialog("Make a new self-signed certificate?")).click();
+    await waitTextAny(CSUM, /^HTTPS self-signed \(new one waits for the restart\) · 3 PEM files/);
+    w = { ...w, pending: null };
+    await page.click("#wc-dis");
+    await waitTextAny(CSUM, /^HTTPS self-signed · 3 PEM files/);
+});
+
+test("the summary of the card Certificates after Load a file… of a file field (#330)", async () => {
+    await openFiles();
+    let files = FILES0();
+    await filesRoute(() => files, (q) => { files = withNew(q.get("name")); return { status: 201, body: { file: { ...newCa, name: q.get("name") } } }; });
+    await choose('[data-load="ota.ca_file"]', "new-ca.pem");
+    await waitText("#ota-msg", /shows it/);
+    await page.waitForTimeout(300);
+    // the summaries of the closed cards: the files and the CA of the download
+    assert.deepEqual([await page.textContent(CSUM), await page.textContent(OSUM)],
+        ["HTTPS self-signed · 4 PEM files · first expiry 2030-01-01", "Update from MQTT: on · CA new-ca.pem"]);
+});
+
+test("a field load that ends in the JSON tab writes the key into the JSON text and keeps the other edits (#330)", async () => {
+    await openFiles();
+    let files = FILES0();
+    const h = await heldPut(() => files, (q) => { files = withNew(q.get("name")); return { status: 201, body: { file: { ...newCa, name: q.get("name") } } }; });
+    await choose('[data-load="mqtt.tls.ca_file"]', "new-ca.pem");
+    await waitText("#tls-msg", /^Loading new-ca\.pem…$/);
+    await tab("json");
+    const j = await rawJson();
+    j.gateway.name = "GWX";
+    await page.fill("#raw", JSON.stringify(j, null, 2));
+    h.release();
+    await page.waitForFunction(() => { try { return JSON.parse(document.getElementById("raw").value).mqtt.tls.ca_file === "new-ca.pem"; } catch { return false; } });
+    const k = await rawJson();
+    assert.deepEqual([k.mqtt.tls.ca_file, k.gateway.name], ["new-ca.pem", "GWX"]);
+    assert.equal(await page.textContent("#tls-msg"), "new-ca.pem is in the gateway. The field CA file shows it. Select Save and restart to use it.");
+    await waitText("#b-chg", /^2 changes, not saved$/);
+    await tab("config");
+    assert.equal(await page.inputValue(CA), "new-ca.pem");
+    assert.equal(await page.inputValue('[data-p="gateway.name"]'), "GWX");
+    assert.equal(await page.textContent('[id="fi-mqtt.tls.ca_file"]'), "CN=New CA · until 2035-01-01");
+});
+
+test("a field load that ends while the JSON text is not valid: the file is in the gateway, the text stays (#330)", async () => {
+    await openFiles();
+    let files = FILES0();
+    const h = await heldPut(() => files, (q) => { files = withNew(q.get("name")); return { status: 201, body: { file: { ...newCa, name: q.get("name") } } }; });
+    await choose('[data-load="mqtt.tls.ca_file"]', "new-ca.pem");
+    await waitText("#tls-msg", /^Loading/);
+    await tab("json");
+    await page.fill("#raw", "{ not json");
+    h.release();
+    await waitTextAny("#tls-msg", /^new-ca\.pem is in the gateway\. The JSON is not valid: write "new-ca\.pem" into mqtt\.tls\.ca_file yourself\.$/);
+    assert.equal(await page.getAttribute("#tls-msg", "class"), "warn");
+    assert.equal(await page.inputValue("#raw"), "{ not json");
+});
+
+test("a field load that ends in the Status tab sets the key; the form shows it and the bar counts it (#330)", async () => {
+    await openFiles();
+    let files = FILES0();
+    const h = await heldPut(() => files, (q) => { files = withNew(q.get("name")); return { status: 201, body: { file: { ...newCa, name: q.get("name") } } }; });
+    await choose('[data-load="ota.ca_file"]', "new-ca.pem");
+    await waitText("#ota-msg", /^Loading/);
+    await tab("status");
+    h.release();
+    await until(() => h.seen.some((x) => x.startsWith("PUT")), "the PUT");
+    await page.waitForTimeout(300);
+    await tab("config");
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-p="ota.ca_file"] option')].some((o) => o.value === "new-ca.pem"));
+    assert.equal(await page.inputValue(OCA), "new-ca.pem");
+    await waitText("#b-chg", /^1 change, not saved$/);
+    await tab("json");
+    assert.equal((await rawJson()).ota.ca_file, "new-ca.pem");
+});
+
+test("a field load: the error of the gateway and no answer (#330)", async () => {
+    await openFiles();
+    await filesRoute(() => FILES0(), () => ({ status: 500, body: { error: "the file system is full" } }));
+    await choose('[data-load="mqtt.tls.cert_file"]', "c.pem");
+    await waitText("#tls-msg", /^c\.pem is not loaded \(500\): the file system is full$/);
+    assert.equal(await page.getAttribute("#tls-msg", "class"), "bad");
+    await page.unroute("**/api/files**");
+    await page.route("**/api/files**", (r) => (r.request().method() === "PUT" ? r.abort() : r.continue()));
+    await choose('[data-load="mqtt.tls.cert_file"]', "d.pem");
+    await waitText("#tls-msg", /^d\.pem is not loaded \(0\): no answer from the gateway \(/);
+    assert.equal(await page.inputValue('[data-p="mqtt.tls.cert_file"]'), "gw01.crt");
+    await noChanges();
+});
+
+test("Cancel and Esc of the load dialogs send no load; the next dialog starts empty (#330)", async () => {
+    await openFiles();
+    const seen = await filesRoute(() => FILES0(), (q) => ({ status: q.get("dry_run") === "1" ? 200 : 201, body: { files: [{ ...newCa, name: q.get("name") }] } }));
+    await page.click("#pf-load");
+    await dialog("Load a file");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "dlg-no", "the focus is on Cancel");
+    await pick("f", "a.pem");
+    await waitText("#pf-ex", /^The gateway examined the file\./);
+    await page.keyboard.press("Escape");
+    await page.locator("#dlg[open]").waitFor({ state: "detached" });
+    assert.equal(await page.evaluate(() => document.activeElement.id), "pf-load", "the focus goes back to the button");
+    await page.click("#pf-load");
+    await dialog("Load a file");
+    assert.deepEqual([await page.inputValue("#pf-n"), await page.textContent("#pn-f"), await page.textContent("#pf-ex"), await page.isDisabled("#dlg-ok"), await page.getAttribute("#pf-kf", "class")],
+        ["", "No file", "", true, "dfld hidden"]);
+    await page.click("#dlg-no");
+    // Replace: Cancel
+    await page.click('#pf .pf-t [data-pfrep="gw01.crt"]');
+    await dialog("Replace gw01.crt");
+    await pick("k", "k.key", KEYPEM);
+    await pick("f", "n.crt");
+    await waitText("#dlg-t", /^Replace gw01\.crt and gw01\.key$/);
+    await page.click("#dlg-no");
+    await page.click('#pf .pf-t [data-pfrep="gw01.crt"]');
+    await dialog("Replace gw01.crt");
+    assert.deepEqual([await page.textContent("#dlg-ok"), await page.textContent("#pn-k"), await page.textContent("#pn-f")], ["Replace the file", "No file: keep gw01.key", "No file"]);
+    await page.keyboard.press("Escape");
+    assert.deepEqual(seen.filter((x) => x.startsWith("PUT") && !x.includes("dry_run")), [], "no load");
+    // the HTTPS certificate: Esc, then a clean dialog
+    const cs = await certRoute({ "PUT /api/web/certificate?dry_run=1": { status: 200, body: { certificate: { subject: "CN=x", issuer: "CN=y", chain: 1, not_after: "2030-01-01", sans: "DNS:gw01.local", hostname_in_sans: true } } } }, () => WCERT0());
+    await page.click("#wc-load");
+    await dialog("Load the HTTPS certificate of the plant");
+    await pick("c", "c.crt");
+    await pick("k", "c.key", KEYPEM);
+    await waitText("#wc-ex", /^The gateway examined the files\./);
+    await page.keyboard.press("Escape");
+    await page.locator("#dlg[open]").waitFor({ state: "detached" });
+    await page.click("#wc-load");
+    await dialog("Load the HTTPS certificate of the plant");
+    assert.deepEqual([await page.textContent("#pn-c"), await page.textContent("#pn-k"), await page.textContent("#wc-ex"), await page.isDisabled("#dlg-ok")], ["No file", "No file", "", true]);
+    await page.click("#dlg-no");
+    assert.deepEqual(cs.filter((x) => x === "PUT /api/web/certificate"), []);
+});
+
+test("a dialog after a load dialog shows only its own content (#330)", async () => {
+    const files = { ...FILES0(), files: [...FILES0().files, { ...newCa, name: "spare.pem" }], count: 4 };
+    await openFiles({ files });
+    await filesRoute(() => files, () => ({ status: 200, body: { files: [newCa] } }));
+    await page.click("#pf-load");
+    await dialog("Load a file");
+    await pick("f", "a.pem");
+    await waitText("#pf-ex", /^The gateway examined the file\./);
+    await page.click("#dlg-no");
+    await page.click('#pf .pf-t [data-pfrm="spare.pem"]');
+    await dialog("Remove spare.pem?");
+    assert.equal(await page.textContent("#dlg-b"), "CA certificate · CN=New CA · until 2035-01-01 · not usedThe gateway deletes the file from its flash. You cannot get it back from the gateway.");
+    assert.deepEqual([await page.textContent("#dlg-ok"), await page.getAttribute("#dlg-ok", "class"), await page.isDisabled("#dlg-ok")], ["Remove the file", "dgo", false]);
+    await page.click("#dlg-no");
+    // a confirmation of the page (Restart of the Status tab) after a load dialog
+    await page.click("#wc-load");
+    await dialog("Load the HTTPS certificate of the plant");
+    await page.click("#dlg-no");
+    await page.click("#wc-new");
+    await dialog("Make a new self-signed certificate?");
+    assert.equal(await page.locator("#dlg-b [data-pick], #dlg-b #wc-ex, #dlg-b .cl").count(), 0);
+    assert.equal(await page.isDisabled("#dlg-ok"), false);
+    await page.click("#dlg-no");
+    await tab("status");
+    await page.click("#rr-restart");
+    await dialog("Restart the gateway?");
+    assert.equal(await page.textContent("#dlg-b"), "The gateway disconnects from MQTT, stops the polling and starts again. This page shows the state again after the restart.");
+    await page.click("#dlg-no");
+});
+
+test("an error of a file select from the validation shows at the select with its attributes; a field load (#330)", async () => {
+    await openFiles();
+    await page.selectOption('[data-p="mqtt.tls.cert_file"]', "");
+    assert.equal(await check(), false);
+    const s = '[data-p="mqtt.tls.cert_file"]';
+    await page.locator(`${s} + .ferr`).waitFor();
+    const a = await page.$eval(s, (e) => [e.getAttribute("aria-invalid"), e.classList.contains("err"), document.getElementById(e.getAttribute("aria-describedby"))?.textContent]);
+    assert.deepEqual(a, ["true", true, "Set cert_file and key_file together (mutual TLS)"]);
+    assert.match(await page.textContent("#msg"), /^1 error: MQTT · Client certificate/);
+    assert.equal(await page.textContent('.card.cc[data-cc="mqtt"] > h2.ch > .ebadge'), "1 error");
+});
+
+test("an error of a file key sent from the JSON tab shows at its select (#330)", async () => {
+    await openFiles();
+    await validateWith((d) => { delete d.mqtt.tls.key_file; });
+    const s = '[data-p="mqtt.tls.key_file"]';
+    await page.locator(`${s} + .ferr`).waitFor();
+    assert.deepEqual(await page.$eval(s, (e) => [e.value, e.getAttribute("aria-invalid"), e.nextElementSibling.textContent]), ["", "true", "Set cert_file and key_file together (mutual TLS)"]);
+    assert.match(await page.textContent("#msg"), /^1 error: MQTT · Client key/);
+});
+
+test("an error at a file select after the field load of another file field (#330)", async () => {
+    await openFiles();
+    let files = FILES0();
+    await filesRoute(() => files, (q) => { files = withNew(q.get("name")); return { status: 201, body: { file: { ...newCa, name: q.get("name") }, files: [{ ...newCa, name: q.get("name") }] } }; });
+    await page.selectOption('[data-p="mqtt.tls.cert_file"]', "");
+    assert.equal(await check(), false);
+    await page.locator('[data-p="mqtt.tls.cert_file"] + .ferr').waitFor();
+    await choose('[data-load="mqtt.tls.ca_file"]', "new-ca.pem");
+    await waitText("#tls-msg", /shows it/);
+    // the error stays at its select until the next check, as at the other fields (main drew #f-tls
+    // again and removed it; the badge of the card then showed "" or a stale "1 error", by timing)
+    assert.equal(await page.locator("#f-tls .ferr").count(), 1);
+    assert.equal(await page.textContent('.card.cc[data-cc="mqtt"] > h2.ch > .ebadge'), "1 error");
+});
+
+test("the empty option of ota.ca_file: TLS on after the CA, and the CA after TLS on (#330)", async () => {
+    await openFiles({ config: fullWith((d) => { d.mqtt.tls.enabled = false; delete d.mqtt.tls.ca_file; delete d.mqtt.tls.cert_file; delete d.mqtt.tls.key_file; }) });
+    assert.equal((await opts(OCA))[0][1], "(empty: the public root CAs)");
+    await page.selectOption(CA, "ca.pem");
+    assert.equal((await opts(OCA))[0][1], "(empty: the public root CAs)");
+    await page.check('[data-p="mqtt.tls.enabled"]');
+    assert.equal((await opts(OCA))[0][1], "(empty: the MQTT CA file, ca.pem)");
+    await page.selectOption(CA, "gw01.crt");
+    assert.equal((await opts(OCA))[0][1], "(empty: the MQTT CA file, gw01.crt)");
+    await editJson((j) => { j.mqtt.tls.enabled = false; });
+    assert.equal((await opts(OCA))[0][1], "(empty: the public root CAs)");
+    await page.click("#b-disc");
+    await page.locator("#dlg[open]").waitFor();
+    await page.click("#dlg-ok");
+    await noChanges();
+    assert.equal((await opts(OCA))[0][1], "(empty: the public root CAs)");
+    assert.equal(await page.inputValue(CA), "");
+});
+
+test("Load a certificate…: the key does not agree, too large, not PEM, and an error at the final load (#330)", async () => {
+    await openFiles();
+    const seen = await certRoute({
+        "PUT /api/web/certificate?dry_run=1": { status: 400, body: { error: "the key does not agree with the certificate CN=gw01, O=ACME" } },
+        "PUT /api/web/certificate": { status: 500, body: { error: "NVS is full" } },
+    }, () => WCERT0());
+    await page.click("#wc-load");
+    await dialog("Load the HTTPS certificate of the plant");
+    await pick("c", "big.crt", "-----BEGIN CERTIFICATE-----\n" + "x".repeat(4000));
+    await pick("k", "gw01.key", KEYPEM);
+    await waitText("#wc-ex", /^Not loaded: big\.crt has \d+ bytes\.The gateway keeps 3999 bytes at most for the certificate with its chain, and for the key\.$/);
+    await pick("c", "der.crt", "0\x82\x01");
+    await waitText("#wc-ex", /^Not loaded: the file is not PEM\./);
+    await pick("c", "gw01.crt");
+    await waitText("#wc-ex", /^Not loaded: the key does not agree with the certificate\.Gw01\.key is not the key of CN=gw01, O=ACME\. Choose the key that the plant CA sent with this certificate\.$/);
+    assert.equal(await page.isDisabled("#dlg-ok"), true);
+    await page.unroute("**/api/web/certificate**");
+    const seen2 = await certRoute({
+        "PUT /api/web/certificate?dry_run=1": { status: 200, body: { certificate: { subject: "CN=gw01", issuer: "CN=CA", chain: 1, not_after: "2030-01-01", sans: "", hostname_in_sans: false } } },
+        "PUT /api/web/certificate": { status: 500, body: { error: "NVS is full" } },
+    }, () => WCERT0());
+    await pick("k", "gw01b.key", KEYPEM);
+    await waitText("#wc-ex", /^The gateway examined the files\.CN=gw01Issuer CN=CA · chain of 1 certificate · until 2030-01-01no SANsThe key agrees with the certificate\.The SANs do not contain the hostname gw01\.$/);
+    await page.click("#dlg-ok");
+    await waitText("#wc-ex", /^Not loaded: NVS is full$/);
+    assert.equal(await page.locator("#dlg[open]").count(), 1, "the dialog stays open");
+    assert.equal(await page.isDisabled("#dlg-ok"), false, "OK can try again");
+    assert.equal(await page.textContent("#wc-msg"), "");
+    await page.click("#dlg-no");
+    assert.ok(seen.length >= 1 && seen2.includes("PUT /api/web/certificate"));
+});
+
+test("Load a file… of the card: an error at the final load keeps the dialog open; Remove gets 409 (#330)", async () => {
+    const files = { ...FILES0(), files: [...FILES0().files, { ...newCa, name: "spare.pem" }], count: 4 };
+    await openFiles({ files });
+    await page.route("**/api/files**", async (r) => {
+        const u = new URL(r.request().url()), m = r.request().method();
+        if (m === "GET") return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(files) });
+        if (m === "DELETE") return r.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "the saved configuration uses the file" }) });
+        const dry = u.searchParams.get("dry_run") === "1";
+        return r.fulfill({ status: dry ? 200 : 507, contentType: "application/json", body: JSON.stringify(dry ? { files: [newCa] } : { error: "no space" }) });
+    });
+    await page.click("#pf-load");
+    await dialog("Load a file");
+    await pick("f", "a.pem");
+    await waitText("#pf-ex", /^The gateway examined the file\./);
+    await page.click("#dlg-ok");
+    await waitText("#pf-ex", /^Not loaded: no space$/);
+    assert.equal(await page.locator("#dlg[open]").count(), 1);
+    assert.equal(await page.isDisabled("#dlg-ok"), false);
+    await page.click("#dlg-no");
+    assert.equal(await page.textContent("#pf-msg"), "");
+    await page.click('#pf .pf-t [data-pfrm="spare.pem"]');
+    await (await dialog("Remove spare.pem?")).click();
+    await waitText("#pf-msg", /^spare\.pem is not removed \(409\): the saved configuration uses the file$/);
+    assert.equal(await page.getAttribute("#pf-msg", "class"), "bad");
+});
+
+test("Load a file… of the card is disabled at max_files (#330)", async () => {
+    await openFiles({ files: { ...FILES0(), count: 16, max_files: 16 } });
+    assert.equal(await page.isDisabled("#pf-load"), true);
+    assert.match(await page.textContent("#pf"), /16 files · 2\.6 KB/);
+});
+
+test("Load a file… of the card refuses a file too large and a bad key name (#330)", async () => {
+    await openFiles();
+    await filesRoute(() => FILES0(), () => ({ status: 200, body: { files: [newCa] } }));
+    await page.click("#pf-load");
+    await dialog("Load a file");
+    await pick("f", "big.pem", "-----BEGIN CERTIFICATE-----\n" + "x".repeat(16400));
+    await waitText("#pf-ex", /^Not loaded: big\.pem has \d+ bytes\.The maximum is 16384 bytes\.$/);
+    await pick("f", "a.pem");
+    await pick("k", "a.key", KEYPEM);
+    await page.waitForFunction(() => document.getElementById("pf-kn").value === "a.key");
+    await page.fill("#pf-kn", ".hidden");
+    await waitText("#pf-ex", /^Not loaded: the name is not correct\./);
+    await page.fill("#pf-kn", "config.json");
+    await waitText("#pf-ex", /^Not loaded: the name is not correct\./);
+    await page.click("#dlg-no");
+});
+
+test("the facts below a file field: an expired certificate, one in 90 days, and the card at 90 days (#330)", async () => {
+    const f0 = FILES0();
+    const files = { ...f0, files: [
+        { ...f0.files[0], certs: [{ subject: "CN=ACME Plant Root CA", not_after: "2026-01-01", ca: true }] },
+        { ...f0.files[1], certs: [{ subject: "CN=gw01", not_after: "2027-03-04", ca: false }] }, f0.files[2]] };
+    await openFiles({ files, now: "2026-12-04T12:00:00Z" });
+    assert.equal(await page.innerHTML('[id="fi-mqtt.tls.ca_file"]'), 'CN=ACME Plant Root CA · until 2026-01-01 <span class="bad">(expired)</span>');
+    await page.selectOption(CA, "gw01.crt");
+    assert.equal(await page.innerHTML('[id="fi-mqtt.tls.ca_file"]'), 'CN=gw01 · until 2027-03-04 <span class="warn">(in 89 days)</span>');
+    assert.equal(await page.innerHTML('[id="fi-mqtt.tls.cert_file"]'), 'CN=gw01 · until 2027-03-04 <span class="warn">(in 89 days)</span>');
+    // the card: a date in 89 days has the warning; the field and the card have different limits (90)
+    assert.deepEqual(await pfRows().then((r) => r.map((x) => x[3])), ["2026-01-01 (expired)", "2027-03-04 (in 89 days)", "—"]);
+});
+
+test("the facts below a file field at exactly 90 days, and the card at 90 days (#330)", async () => {
+    const f0 = FILES0();
+    const files = { ...f0, files: [{ ...f0.files[0], certs: [{ subject: "CN=R", not_after: "2027-03-05", ca: true }] }, f0.files[1], f0.files[2]] };
+    await openFiles({ files, now: "2026-12-04T12:00:00Z" });
+    assert.equal(await page.innerHTML('[id="fi-mqtt.tls.ca_file"]'), 'CN=R · until 2027-03-05 <span class="warn">(in 90 days)</span>');
+    assert.equal((await pfRows())[0][3], "2027-03-05");
+});
+
+test("Discard after a field load: the select and its facts come back; the new file stays a choice (#330)", async () => {
+    await openFiles();
+    let files = FILES0();
+    await filesRoute(() => files, (q) => { files = withNew(q.get("name")); return { status: 201, body: { file: { ...newCa, name: q.get("name") } } }; });
+    await choose('[data-load="mqtt.tls.ca_file"]', "new-ca.pem");
+    await waitText("#b-chg", /^1 change, not saved$/);
+    await page.click("#b-disc");
+    await (await dialog("Discard the 1 change?")).click();
+    await noChanges();
+    assert.equal(await page.inputValue(CA), "ca.pem");
+    assert.equal(await page.textContent('[id="fi-mqtt.tls.ca_file"]'), "CN=ACME Plant Root CA · until 2034-03-01");
+    assert.ok((await opts(CA)).some(([v]) => v === "new-ca.pem"));
+    await page.selectOption(CA, "new-ca.pem");
+    await waitText("#b-chg", /^1 change, not saved$/);
+    await page.selectOption(CA, "ca.pem");
+    await noChanges();
+});
+
+test("the focus after a field load and after a load in the card (#330)", async () => {
+    await openFiles();
+    let files = FILES0();
+    await filesRoute(() => files, (q) => {
+        if (q.get("dry_run") === "1") return { status: 200, body: { files: [{ ...newCa, name: q.get("name") }] } };
+        files = withNew(q.get("name"));
+        return { status: 201, body: { file: { ...newCa, name: q.get("name") }, files: [{ ...newCa, name: q.get("name") }] } };
+    });
+    await page.focus('[data-load="mqtt.tls.ca_file"]');
+    await choose('[data-load="mqtt.tls.ca_file"]', "new-ca.pem");
+    await waitText("#tls-msg", /shows it/);
+    const f1 = await page.evaluate(() => document.activeElement.dataset.load || document.activeElement.tagName);
+    await page.click("#pf-load");
+    await dialog("Load a file");
+    await pick("f", "b.pem");
+    await waitText("#pf-ex", /^The gateway examined the file\./);
+    await page.click("#dlg-ok");
+    await waitText("#pf-msg", /loaded\./);
+    const f2 = await page.evaluate(() => document.activeElement.id || document.activeElement.tagName);
+    // record of the focus: [after a field load, after a load in the card]
+    assert.deepEqual([f1, f2], ["mqtt.tls.ca_file", "pf-load"]);
+});
+
 describe("web UI", { concurrency: JOBS }, () => {
     before(async () => {
         browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});
