@@ -56,7 +56,8 @@ const Clients = () => <StrList k="mbc" label="Allowed clients" help="mbc" cls="f
    and the port of the primary is the placeholder of each backup port (a backup without a port
    uses it). On a phone the placeholder says where the port comes from (prototype
    I221MqttTlsPhone); the table cell of the desktop is too narrow for that text. mqtt.tls.enabled
-   is a control of the old code: bkLive() gives its state at each input */
+   is a control of the old code: bkLive() gives its state after each draw of it (renderTls()) and
+   at each input in it */
 const BKPH = matchMedia("(max-width:600px)");
 const phone = signal(BKPH.matches), tls = signal(false);
 export function bkLive() { tls.value = ccBool("mqtt.tls.enabled", false); }
@@ -93,12 +94,16 @@ const PFX = "sparkplug.device_prefix", gen = signal(0);
 let lv = null;
 /** The levels come from the document again at the next draw (a new view of the form). */
 export function resetPrefix() { lv = null; }
+const joined = (l) => l.filter((x) => x !== "").join(":");
 function storeLevels(l) {
     lv = l;
-    write(PFX, l.filter((x) => x !== "").join(":") || undefined);
+    write(PFX, joined(l) || undefined);
 }
+/* + level and x: the key changes only when the levels with text change (#310: the form changes no
+   stored value alone, for example "acme::berlin" or a value of a wrong type) */
 function setLevels(l, focus) {
-    storeLevels(l);
+    if (joined(l) === joined(lv)) lv = l;
+    else storeLevels(l);
     gen.value++;
     if (focus) { const i = $("#f-pfxm").querySelectorAll("[data-lvl]"); if (i.length) i[i.length - 1].focus(); }
 }
@@ -161,7 +166,6 @@ function Sf() {
 
 /** renderForms() (form.js): draw the lists and groups again from the document. */
 export function renderLists() {
-    bkLive();
     if (lv === null) { const p = get(cfg, PFX); lv = typeof p === "string" && p !== "" ? p.split(":") : []; }
     sf.value = sfEff(get(cfg, SFP));
     mount($("#f-ntp"), <Time />);

@@ -2475,6 +2475,37 @@ test("the lists keep a stored value of a wrong type when the form only shows it 
     await tab("json");
     const k = await rawJson();
     assert.deepEqual([k.modbus_tcp.allowed_clients, k.mqtt.backup_brokers, k.sparkplug.device_prefix], [[5, "10.0.0.0/8", ""], [{ host: "b1", port: "1884" }], 5]);
+    // + level only adds an empty level: the stored value stays (#310)
+    await tab("config");
+    await page.click("[data-add-lvl]");
+    await tab("json");
+    assert.equal((await rawJson()).sparkplug.device_prefix, 5);
+});
+
+test("+ level and x of an empty level keep a stored device prefix with an empty level (#172, #310, #329)", async () => {
+    await open({ config: fullWith((d) => { d.sparkplug.device_prefix = "acme::berlin"; }) });
+    await tab("config");
+    assert.deepEqual(await lvls(), ["acme", "", "berlin"]);
+    await page.click("[data-add-lvl]");
+    await page.click('[data-del-lvl="1"]');
+    assert.deepEqual(await lvls(), ["acme", "berlin", ""]);
+    await noChanges();
+    await page.fill(LEVEL(2), "line3");
+    await tab("json");
+    assert.equal((await rawJson()).sparkplug.device_prefix, "acme:berlin:line3");
+});
+
+test("the default port of the primary broker follows a TLS change from the JSON tab and from Discard (#250, #329)", async () => {
+    await open({ config: fullWith((d) => { delete d.mqtt.port; }) });
+    await tab("config");
+    assert.equal(await page.textContent("#bk-p"), "8883");
+    await editJson((j) => { j.mqtt.tls.enabled = false; });
+    assert.equal(await page.textContent("#bk-p"), "1883");
+    assert.equal(await page.getAttribute('[data-p="mqtt.backup_brokers.0.port"]', "placeholder"), "1883");
+    await page.click("#b-disc");
+    await (await dialog("Discard the 1 change?")).click();
+    await noChanges();
+    assert.equal(await page.textContent("#bk-p"), "8883");
 });
 
 /* #329: more behaviour of the lists and groups that the move keeps */
