@@ -127,7 +127,7 @@ The web UI page is one HTML file with ES modules, in [`idf/components/gw_web/www
 | `fieldcards.jsx` | The cards with fields only as Preact components (#328). These are **Gateway**, **Network (Ethernet)**, **Wi-Fi** with the list of the near networks (#208), **IPv6**, **Sparkplug** and **Firmware updates**. **Web interface**, **RS485** and the fields of **MQTT** and **Modbus TCP** are also there. The lists of these cards are in `lists.jsx`, and the file fields are in `files.jsx` |
 | `form.js` | The Configuration form (`renderForms`), the agreement of the form and the JSON tab, and the tabs |
 | `save.js` | The web password (#194), the errors and warnings at their fields (#191, #290), **Save and restart**, **Discard** and the load of the configuration |
-| `status.js` | The Status tab and the poll of `GET /api/status` |
+| `status.jsx` | The Status tab and the poll of `GET /api/status`. The header, **Gateway**, **Network and MQTT**, **Modbus devices** and **Local I/O** are Preact components (#334) |
 | `firmware.js` | The card **Firmware** (#215) |
 | `maintenance.js` | The microSD card, the access point, **Identify** and the card **Restart and reset** |
 | `log.js` | The card **Log** (#199, #200) |
@@ -152,6 +152,7 @@ The rules of the modules:
 - `mount()` of `ui.jsx` adds its element to the mounts of `store.js` (`addMount()`). `note191()` and `clear191()` put the notes of an element in a mount into the store (`owned()`), and the component shows them.
 - `ip4Blur()` sets the value of a control and sends an input event. The control then writes its key. The controls keep `data-p` and `data-perr`, thus the selectors of the tests find them.
 - The summaries of the cards (`ccSum()` of `cards.js`) read `cfg` with `get()`, and the typed text of a number with `textNow()` of `store.js`. They make no signal, thus `ccSum()` must not be in a component or a computed signal.
+- The poll of the Status tab puts its answer into one signal of `status.jsx` (`stat`), and the cards of the module read it (#334). Thus an answer draws only the parts that change. A (?) button or a DO button stays the same element, and keeps the focus and its explainer. After each answer, `xSync()` of `help.js` moves the explainer to its button, or closes it when the button went away. `poll(true)` returns a promise that ends after the poll of the action.
 - `help.js` keeps the state of the open explainer in one object, in a signal of the store, and it is the only writer of that signal. The component `Explainer` draws it. `help.js` also sets the state of each (?) button, also of a `Qi`.
 - `store.js` imports no module of `www/js/` other than `core.js`, which imports nothing (an ESLint rule). Thus no cycle of imports goes through a component.
 - x and + of the card Time, of the allowed clients and of the backup brokers go to the list handler of `actions.js`. The handler uses `data-ladd`, `data-ldel` and `LISTS` of `lists.jsx`. It changes the list and draws the form again.

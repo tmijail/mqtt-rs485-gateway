@@ -2,12 +2,12 @@
 // as Preact components: the file fields (mqtt.tls.*_file, ota.ca_file), the card Certificates
 // and its dialogs. The list of the files and the certificate are signals: a load or a removal
 // changes each file field and the card at once.
-import { Fragment, render } from "preact";
+import { render } from "preact";
 import { useRef, useState } from "preact/hooks";
 import { signal } from "@preact/signals";
 import { $, api, cfg, setCfg, tab } from "./core.js";
 import { input, keyOf, notesOf, set, textOf, write } from "./store.js";
-import { Field, mount, Notes, noteAttrs, Qi } from "./ui.jsx";
+import { Field, lines, mount, Notes, noteAttrs, Qi } from "./ui.jsx";
 import { ask, RST } from "./dialog.js";
 import { ccSum, plur } from "./cards.js";
 import { upd191 } from "./save.js";
@@ -174,8 +174,6 @@ function pfDate(d) {
     return n < 0 ? <span class="bad">{`${d} (expired)`}</span> : n < 90 ? <span class="warn">{`${d} (in ${n} days)`}</span> : d;
 }
 const used = (f) => (f.used_by || []).map((k) => USEDBY[k] || k);
-/* parts joined with <br> */
-const lines = (a) => a.map((x, i) => <Fragment key={i}>{i > 0 && <br />}{x}</Fragment>);
 
 function Files() {
     if (pf.value === undefined) return <p class="mut">Reading…</p>;

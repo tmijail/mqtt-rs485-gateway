@@ -32,6 +32,9 @@ export function xOpen(b,pin){
  if(!x||x.pin!==p||x.sheet!==sh){btn(b,true);xpl.value={b,pin:p,sheet:sh,left:x?x.left:null,top:x?x.top:null}}
  xPos();if(sh&&pin)XPL().querySelector(".x").focus();
 }
+/** #334: after a new draw of the Status tab: the popup follows its (?) button, and it closes when
+ *  the button went away (for example the writes refused of a device at 0). */
+export function xSync(){const b=xbtn();if(!b)return;if(b.isConnected)xPos();else xClose(false)}
 function xClose(back){
  clearTimeout(xt);const x=st();if(!x)return;
  btn(x.b,false);xpl.value=null;
@@ -39,9 +42,6 @@ function xClose(back){
 }
 const qiOf=e=>e.target.closest?e.target.closest("button.qi"):null;
 const inXpl=n=>!!XPL()&&XPL().contains(n);
-export function xKeep(f){const b=xbtn();if(!b||b.isConnected||!b.dataset.k)return;const n=document.querySelector(`button.qi[data-k="${b.dataset.k}"]`);
- if(!n){xClose(false);return}
- btn(n,true);xpl.value={...st(),b:n};xPos();if(f){xskip=n;n.focus()}}
 
 /* the wiring of the elements of this part: main.js calls it once, in the order of the page */
 export function init(){

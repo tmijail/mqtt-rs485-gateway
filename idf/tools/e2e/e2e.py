@@ -8866,8 +8866,8 @@ def check_devices_gw02(obs, slave, gw, node, t0):
     refusals = {d.get("name"): d.get("write_refused") for d in (as_json(b_s) or {}).get("devices", [])}
     st_p, _, _ = http("GET", "/", auth=auth)
     text = webui_source()
-    shown = st_p == 200 and ('${plur(d.write_refused,"write")} refused' in text and "d.write_refused>0?" in text
-             and 'data-x="wref"' in text and "wref:\"The number of DCMD writes" in text)
+    shown = st_p == 200 and ('${plur(d.write_refused, "write")} refused' in text and "d.write_refused > 0 &&" in text
+             and 'k="wref"' in text and "wref:\"The number of DCMD writes" in text)
     out.append(("#196 GET /api/status gives write_refused 1 for Drive (0 for the other devices), "
                 "and the Status tab shows '1 write refused' in the State cell, with an explainer",
                 st_s == 200 and refusals.get("Drive") == 1
@@ -9752,7 +9752,7 @@ def check_admin_web(gw, nb, status, status_body, doc, page_text, t0):
           and m_loc.alias == 9 and m_loc.datatype == 12
           and (doc.get("gateway") or {}).get("comment") == GATEWAY_LABELS["comment"]
           and 'id="f-gw"' in page_text and '"gateway.comment"' in page_text
-          and "document.title=" in page_text,
+          and "document.title = n ?" in page_text,
           f"status gateway {gl}; NBIRTH name {m_name.string_value if m_name else None!r} "
           f"(alias {m_name.alias if m_name else None}), location "
           f"{m_loc.string_value if m_loc else None!r}; config comment "

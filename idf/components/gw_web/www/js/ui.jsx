@@ -126,10 +126,13 @@ export function rowApply(s, open, keep) {
 }
 
 /* #190: the (?) button; help.js opens and closes the explainer (one listener for each event)
-   and sets the state of each (?) button (on, aria-expanded, aria-describedby) */
-export const Qi = ({ k, t }) => (
-    <button type="button" class="qi" data-x={k} data-t={t} aria-label={`About ${t}`} aria-expanded="false" aria-controls="xpl">?</button>
+   and sets the state of each (?) button (on, aria-expanded, aria-describedby). @p p: more
+   attributes (data-k of the Status tab: the DOM of before #334, which no code reads now) */
+export const Qi = ({ k, t, ...p }) => (
+    <button type="button" class="qi" data-x={k} data-t={t} aria-label={`About ${t}`} aria-expanded="false" aria-controls="xpl" {...p}>?</button>
 );
+/** The texts or elements @p a, one for each line (a <br> between them). */
+export const lines = (a) => a.map((x, i) => <Fragment key={i}>{i > 0 && <br />}{x}</Fragment>);
 
 /* the text of HELP: "\n" starts a paragraph, "\n~" the last line (in grey), `x` is code */
 function Text({ s }) {

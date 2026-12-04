@@ -3,7 +3,7 @@
 import { $, api } from "./core.js";
 import { esc } from "./fields.js";
 import { ask, RST } from "./dialog.js";
-import { poll, st0 } from "./status.js";
+import { poll, st0 } from "./status.jsx";
 
 const CS={unsupported:"not supported in this build",unchecked:"not checked",absent:"no card",not_mounted:"cannot mount",mounted:"mounted",formatting:"formatting",formatted:"formatted"},SP={off:"off",not_started:"did not start",on:"on",failed:"FAILED",stopped:"stopped"};
 let sdc={};
