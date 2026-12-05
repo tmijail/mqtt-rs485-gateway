@@ -70,10 +70,11 @@ export const sameNum = (t, v) => (t.trim() === "" ? v == null : Number(t) === v 
  * of a sel). @p opts: the options of a sel. @p ml: the byte limit, @p ph: the placeholder,
  * @p aria: the accessible name of a control without a label, @p lbl: its short label for the error
  * bar when @p aria also names its row (data-l, where191() of save.jsx, #379), @p desc: the id of its
- * description (noteAttrs(), #405). The IPv4 normalization (#226) is ip4Blur() of ip4.js: it sets the value
+ * description (noteAttrs(), #405), @p onUser: a bool only, called with the new value after a change by
+ * the user (not at a draw, #409). The IPv4 normalization (#226) is ip4Blur() of ip4.js: it sets the value
  * and sends an input event.
  */
-export function Control({ path, kind, opts, def, ml, ph, aria, lbl, desc, anyType }) {
+export function Control({ path, kind, opts, def, ml, ph, aria, lbl, desc, anyType, onUser }) {
     const v = keyOf(path).value;
     /* the value at the mount: a sel shows a refused value as "(invalid value)" */
     const first = useRef(v).current;
@@ -86,7 +87,7 @@ export function Control({ path, kind, opts, def, ml, ph, aria, lbl, desc, anyTyp
         /* #373: a stored value that is not true or false shows as neither (indeterminate) */
         const on = shownOf(path, kind, opts, def);
         c = <input type="checkbox" {...a} data-def={def ? 1 : 0} checked={on === true} indeterminate={on === null}
-            onChange={(ev) => input(path, kind, ev.target.checked, def)} />;
+            onChange={(ev) => { input(path, kind, ev.target.checked, def); onUser?.(ev.target.checked); }} />;
     } else if (kind === "sel") {
         /* q8 of #310: a value that the parser refuses shows as "(invalid value)" until the form
            draws again; a selection of it gives that value back */

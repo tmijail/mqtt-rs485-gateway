@@ -2535,6 +2535,65 @@ test("two notes and the hint of a field: the first note, then the hint; without 
     assert.equal(await page.getAttribute(o, "aria-describedby"), "tn-ota.mqtt h-otamqtt", "after a new draw");
 });
 
+/** #409: the warning of Enabled off, without the text of its link (the text of the live region) */
+const WEBOFF409 = "After the restart, the web UI stops. To turn it on again, push the BOOT button for 2 to 10 s (1 beep).";
+test("a change of Enabled or HTTPS by the user puts its warning in a live region; a load and an edit in the JSON tab do not (#409)", async () => {
+    await open({ config: fullWith((d) => { d.web.https = false; }) });
+    await tab("config");
+    const said = () => page.textContent("#web-said");
+    assert.equal(await page.getAttribute("#web-said", "role"), "status");
+    assert.equal(await page.getAttribute("#web-said", "class"), "vh", "visually hidden: no line in the card");
+    assert.equal(await said(), "", "the load: an empty region, also with the warning of HTTPS");
+    const http = await page.textContent('[id="lw-web.https"]');
+    // the keyboard: Space clears Enabled
+    await page.focus('[data-p="web.enabled"]');
+    await page.keyboard.press("Space");
+    assert.equal(await said(), WEBOFF409,
+        "Enabled off: its warning, without the text of the link");
+    assert.equal(await page.getAttribute('[data-p="web.enabled"]', "aria-describedby"), "lw-web.enabled", "the description of #377 stays");
+    await page.check('[data-p="web.https"]');
+    assert.equal(await said(), "", "HTTPS on: the region is empty");
+    await page.uncheck('[data-p="web.https"]');
+    assert.equal(await said(), http, "HTTPS off: its warning");
+    // another field and a check do not change the region: only a checkbox of the card, and no draw
+    await page.fill('[data-p="web.port"]', "8080");
+    assert.equal(await said(), http, "a typed port");
+    await check();
+    assert.equal(await said(), http, "after a check");
+    // a tab switch draws the form again: an empty region, the warnings at their fields
+    await tab("status");
+    await tab("config");
+    assert.equal(await said(), "", "after Status and back");
+    assert.equal(await page.locator("#f-web .lwarn").count(), 2, "the warnings stay");
+    // Discard draws the form again: an empty region, the stored HTTPS off shows its warning
+    await page.check('[data-p="web.https"]');
+    await page.uncheck('[data-p="web.https"]');
+    assert.equal(await said(), http);
+    await discard();
+    assert.equal(await said(), "", "after Discard");
+    assert.equal(await page.locator("#f-web .lwarn").count(), 1);
+    // an edit in the JSON tab draws the form again: an empty region, the warnings at their fields
+    await editJson((j) => { j.web.enabled = false; j.web.https = false; });
+    assert.equal(await said(), "", "after an edit in the JSON tab");
+    assert.equal(await page.locator("#f-web .lwarn").count(), 2);
+});
+
+test("a stored web.enabled of a wrong type: a click on gives an empty region, a click off its warning (#409)", async () => {
+    await open({ config: fullWith((d) => { d.web.enabled = 0; }) });
+    await tab("config");
+    const said = () => page.textContent("#web-said");
+    assert.equal(await page.evaluate(() => document.querySelector('[data-p="web.enabled"]').indeterminate), true);
+    assert.equal(await said(), "", "the load: no warning, an empty region");
+    // the mouse: the first click sets the checkbox, the second clears it
+    await page.click('[data-p="web.enabled"]');
+    assert.equal(await page.isChecked('[data-p="web.enabled"]'), true);
+    assert.equal(await said(), "", "on: the region is empty");
+    await page.click('[data-p="web.enabled"]');
+    assert.equal(await said(), WEBOFF409,
+        "off: its warning");
+    assert.equal(await page.locator('[id="lw-web.enabled"]').count(), 1);
+});
+
 test("the hint of Update from MQTT follows the group and the Edge Node of Sparkplug, also from the JSON tab (#223, #328)", async () => {
     await open();
     await tab("config");

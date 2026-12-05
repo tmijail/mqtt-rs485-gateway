@@ -5,6 +5,7 @@
 // a Field of ui.jsx; the parts that are not a field (the scan, the web warnings, the hint of
 // Update from MQTT, the second field of a new web password) read the signals of store.js.
 import { signal } from "@preact/signals";
+import { useState } from "preact/hooks";
 import { $, api, NAMING, PAR, PROTO, ROLE, WEBOFF } from "./core.js";
 import { keyOf, newPw, notesOf, shownOf, textOf } from "./store.js";
 import { busyAttrs, Control, Field, mount, Notes, noteAttrs, Qi } from "./ui.jsx";
@@ -156,12 +157,15 @@ const Ota = () => <>
     <OtaCa />
 </>;
 
-/* #221: web.enabled and web.https, with their warning at the field while they are off (#193). #377:
-   the warning is then the description of the checkbox (aria-describedby), as a hint */
-function WebBool({ p, children, ...f }) {
+/* #221: web.enabled and web.https, with their warning @p text (and @p children, a link) at the field
+   while they are off (#193). #377: the warning is then the description of the checkbox
+   (aria-describedby), as a hint. #409: @p say(t) puts the text of the warning in the live region of
+   the card after the user clears the checkbox, and clears the region after the user sets it */
+function WebBool({ p, text, children, say, ...f }) {
     /* #373: no warning for a value of a wrong type (shownOf gives null): the note of the field tells it */
     const off = shownOf(p, "bool", null, true) === false, id = `lw-${p}`;
-    return <Field path={p} kind="bool" def {...f} hid={off ? id : undefined}>{off && <span class="lwarn" id={id}>{children}</span>}</Field>;
+    return <Field path={p} kind="bool" def {...f} hid={off ? id : undefined} onUser={(on) => say(on ? "" : text)}>
+        {off && <span class="lwarn" id={id}>{text}{children}</span>}</Field>;
 }
 /* #194: the second field of a new web password, while the password field has a new value. It
    is empty again when it shows again. save.jsx examines the two values before a save (same194);
@@ -175,15 +179,22 @@ function Pw2() {
         <span class="hint">After the restart, the browser asks for the new password. The Wi-Fi password of the access point changes to the new password.</span>
     </div>;
 }
-const Web = () => <>
-    <WebBool p="web.enabled" label="Enabled" help="webon">After the restart, the web UI stops. To turn it on again, push the BOOT button for 2 to 10 s (1 beep). <a href={WEBOFF} target="_blank" rel="noopener">How to turn it on again</a></WebBool>
-    <WebBool p="web.https" label="HTTPS" help="https">Plain HTTP: the password and the configuration go over the network as clear text.</WebBool>
+/* #409: one live region of the card, empty at each draw (a load, an edit in the JSON tab): only a
+   change of a checkbox by the user puts a warning in it */
+function Web() {
+    const [said, say] = useState("");
+    return <>
+    <span class="vh" id="web-said" role="status">{said}</span>
+    <WebBool p="web.enabled" label="Enabled" help="webon" say={say} text="After the restart, the web UI stops. To turn it on again, push the BOOT button for 2 to 10 s (1 beep).">
+        {" "}<a href={WEBOFF} target="_blank" rel="noopener">How to turn it on again</a></WebBool>
+    <WebBool p="web.https" label="HTTPS" help="https" say={say} text="Plain HTTP: the password and the configuration go over the network as clear text." />
     <Field path="web.https_port" label="HTTPS port" kind="int" ph="443" />
     <Field path="web.port" label="HTTP port" kind="int" help="http" ph="80" />
     <Field path="web.username" label="User" kind="str" />
     <Field path="web.password" label="Password (8 to 63)" kind="pw" ml={63} help="webpw" />
     <Pw2 />
-</>;
+    </>;
+}
 
 /* #216: Modbus TCP; the allowed clients between the two parts are a list (network.jsx) */
 const MbTcp = () => <>
