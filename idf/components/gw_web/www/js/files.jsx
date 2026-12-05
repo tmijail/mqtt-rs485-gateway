@@ -5,7 +5,7 @@
 import { useRef, useState } from "preact/hooks";
 import { signal } from "@preact/signals";
 import { $, api, cfg, setCfg, tab } from "./core.js";
-import { input, keyOf, notesOf, set, textOf, write } from "./store.js";
+import { input, keyOf, notesOf, set, shownOf, textOf, write } from "./store.js";
 import { Field, lines, mount, Notes, noteAttrs, Qi } from "./ui.jsx";
 import { ask, RST } from "./dialog.jsx";
 import { ccSum, plur } from "./cards.js";
@@ -60,8 +60,9 @@ function Info({ path, kind }) {
 }
 /* the empty option of ota.ca_file: the CA of the download */
 function otaNone() {
-    const t = keyOf("mqtt.tls.enabled").value, ca = textOf("mqtt.tls.ca_file");
-    return t != null && !!t && ca ? `(empty: the MQTT CA file, ${ca})` : "(empty: the public root CAs)";
+    /* #396: only a stored true is TLS on (a value of a wrong type is not, #373) */
+    const t = shownOf("mqtt.tls.enabled", "bool", null, false) === true, ca = textOf("mqtt.tls.ca_file");
+    return t && ca ? `(empty: the MQTT CA file, ${ca})` : "(empty: the public root CAs)";
 }
 /**
  * A key that names a PEM file of the gateway: a select of the files of @p kind ("certificates"

@@ -7,7 +7,7 @@
 import { Fragment } from "preact";
 import { signal } from "@preact/signals";
 import { $, cfg } from "./core.js";
-import { get, keyOf, notesOf, refOf, textOf, write } from "./store.js";
+import { get, keyOf, notesOf, refOf, shownOf, textOf, typeNote, write } from "./store.js";
 import { Control, mount, Noted, Notes, noteAttrs, Qi } from "./ui.jsx";
 import { grp } from "./status.jsx";
 
@@ -59,7 +59,7 @@ const BKPH = matchMedia("(max-width:600px)");
 const phone = signal(BKPH.matches);
 function Brokers() {
     const a = keyOf("mqtt.backup_brokers").value, bk = Array.isArray(a) ? a : [];
-    const port = textOf("mqtt.port") || (keyOf("mqtt.tls.enabled").value ? "8883" : "1883"), ph = phone.value ? `${port} (the port of the primary broker)` : port;
+    const port = textOf("mqtt.port") || (shownOf("mqtt.tls.enabled", "bool", null, false) === true ? "8883" : "1883"), ph = phone.value ? `${port} (the port of the primary broker)` : port;
     return <>
         <div class="tbox"><table><colgroup><col /><col /><col /><col /></colgroup><tbody>
             <tr class="bkh"><th>Order</th><th>Host</th><th>Port</th><th /></tr>
@@ -115,7 +115,14 @@ function Prefix() {
             </span>
         ); })}
         <button data-add-lvl="1" onClick={() => setLevels([...lv, ""], true)}>+ level</button>
+        <PfxNote />
     </Fragment>;
+}
+/* #396: a stored device_prefix that is not a text shows no levels: the note of #373 tells its type
+   and the action, in the group of the levels. The form does not change the value (#310) */
+function PfxNote() {
+    const t = typeNote(keyOf(PFX).value, "str");
+    return t && <span class="fwarn" id={`tn-${PFX}`}>{t}</span>;
 }
 
 /* #221: sparkplug.store_forward is true, false or {enabled, sd: {enabled, max_kb}} (gw_config.c

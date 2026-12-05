@@ -41,29 +41,34 @@ function ccAll(open){document.querySelectorAll("#tab-config .card.cc").forEach(c
 export function ccReveal(el){if(!el||!el.closest)return;const d=el.closest(".dbody");
  if(d&&d.classList.contains("hidden")){if(d.id.startsWith("tbody-"))dtApply(d.id.slice(6),true,true);else devApply(d.id.slice(6),true,true)}
  const c=el.closest(".card.cc");if(c&&!c.classList.contains("open"))ccApply(c,true,true)}
-/* the number of errors at the fields of each card, in its header */
-export function ccBadge(){document.querySelectorAll("#tab-config .card.cc").forEach(c=>{const n=c.querySelectorAll(".ferr").length,e=c.querySelector(":scope>h2.ch>.ebadge");
- if(e){e.textContent=n?`${n} error${n>1?"s":""}`:"";e.classList.toggle("hidden",!n)}})}
+/* the number of errors at the fields of each card, in its header. #396: also the number of the notes
+   of a wrong type (tn-…, #373), so that a closed card shows them before a check */
+export function ccBadge(){document.querySelectorAll("#tab-config .card.cc").forEach(c=>{const n=c.querySelectorAll(".ferr").length,w=c.querySelectorAll('.fwarn[id^="tn-"]').length,e=c.querySelector(":scope>h2.ch>.ebadge");
+ if(e){e.textContent=jn([n?plur(n,"error"):"",w?plur(w,"warning"):""]);e.classList.toggle("hidden",!n&&!w);e.classList.toggle("w",!n&&!!w)}})}
 /* the summaries of the values, from the form (not the live status): the controls write cfg at
    each input, and a typed number shows its text (textNow() of store.js) */
-const val=textNow,ccBool=(p,d)=>{const v=get(cfg,p);return v==null?d:!!v},arr=p=>{const a=get(cfg,p);return Array.isArray(a)?a:[]};
+/* ccBool: true, false, or null for a stored value that is not a boolean (#396: the summary shows "?",
+   as the checkbox shows neither on nor off, #373); @p d: the default of a missing key */
+const val=textNow,ccBool=(p,d)=>{const v=get(cfg,p);return v==null?d:typeof v==="boolean"?v:null},arr=p=>{const a=get(cfg,p);return Array.isArray(a)?a:[]};
+/* the summary of a boolean @p b: @p on, @p off, or "@p name ?" ("?" without a name) for a value of a wrong type */
+const q=(b,on,off,name)=>b===null?(name?`${name} ?`:"?"):b?on:off;
 const ccList=p=>arr(p).map(x=>x==null?"":String(x).trim()).filter(x=>x);
 export const plur=(n,w)=>`${n} ${w}${n===1?"":"s"}`,jn=a=>a.filter(x=>x).join(" · ");
 const CCSUM={
  gw:()=>jn([val("gateway.name"),val("gateway.location")])||"No name",
- net:()=>ccBool("network.dhcp",true)?jn(["DHCP",val("network.hostname")]):jn(["Static",val("network.ip")]),
- wifi:()=>ccBool("network.wifi.enabled",false)?jn([cap1(val("network.wifi.role")||"backup"),val("network.wifi.ssid")]):"Off",
- v6:()=>ccBool("network.ipv6.enabled",false)?jn(["On",ccBool("network.ipv6.slaac",true)?"SLAAC":"",val("network.ipv6.address")]):"Off",
+ net:()=>q(ccBool("network.dhcp",true),jn(["DHCP",val("network.hostname")]),jn(["Static",val("network.ip")]),"DHCP"),
+ wifi:()=>q(ccBool("network.wifi.enabled",false),jn([cap1(val("network.wifi.role")||"backup"),val("network.wifi.ssid")]),"Off","Wi-Fi"),
+ v6:()=>q(ccBool("network.ipv6.enabled",false),jn(["On",q(ccBool("network.ipv6.slaac",true),"SLAAC","","SLAAC"),val("network.ipv6.address")]),"Off","IPv6"),
  ntp:()=>ccList("ntp.servers").join(", ")||"pool.ntp.org",
  mqtt:()=>{const t=ccBool("mqtt.tls.enabled",false),n=arr("mqtt.backup_brokers").length;
-  return jn([`${val("mqtt.host")}:${val("mqtt.port")||(t?8883:1883)}`,t?"TLS":"",val("mqtt.protocol")==="5"?"MQTT 5":"",n?plur(n,"backup broker"):""])},
+  return jn([`${val("mqtt.host")}:${val("mqtt.port")||q(t,8883,1883,"")}`,q(t,"TLS","","TLS"),val("mqtt.protocol")==="5"?"MQTT 5":"",n?plur(n,"backup broker"):""])},
  spb:()=>`Group ${val("sparkplug.group_id")} · Edge Node ${val("sparkplug.edge_node_id")} · naming ${val("sparkplug.naming")||"sparkplug"}`,
- ota:()=>jn([`Update from MQTT: ${ccBool("ota.mqtt",false)?"on":"off"}`,val("ota.ca_file")?`CA ${val("ota.ca_file")}`:""]),
- web:()=>ccBool("web.enabled",true)?jn([ccBool("web.https",true)?`HTTPS · port ${val("web.https_port")||443}`:`HTTP · port ${val("web.port")||80}`,`user ${val("web.username")||"admin"}`]):"Off",
+ ota:()=>jn([`Update from MQTT: ${q(ccBool("ota.mqtt",false),"on","off","")}`,val("ota.ca_file")?`CA ${val("ota.ca_file")}`:""]),
+ web:()=>{const e=ccBool("web.enabled",true);return e===false?"Off":jn([q(e,"","","Enabled"),q(ccBool("web.https",true),`HTTPS · port ${val("web.https_port")||443}`,`HTTP · port ${val("web.port")||80}`,"HTTPS"),`user ${val("web.username")||"admin"}`])},
  certs:()=>{const W=wc.value,FILES=pf.value&&pf.value.files,c=W&&W.current,w=c?`HTTPS ${c.source==="loaded"?"plant certificate":"self-signed"}${W.pending?" (new one waits for the restart)":""}`:"";if(!FILES)return w;
   const d=FILES.flatMap(f=>(f.certs||[]).map(c=>c.not_after)).filter(x=>x).sort()[0];
   return jn([w,FILES.length?plur(FILES.length,"PEM file"):"No PEM files",d?`first expiry ${d}`:""])},
- mbtcp:()=>{if(!ccBool("modbus_tcp.enabled",false))return "Off";const n=ccList("modbus_tcp.allowed_clients").length,u=+val("modbus_tcp.local_unit_id")||0;
+ mbtcp:()=>{const e=ccBool("modbus_tcp.enabled",false);if(e===false)return "Off";if(e===null)return "Enabled ?";const n=ccList("modbus_tcp.allowed_clients").length,u=+val("modbus_tcp.local_unit_id")||0;
   return jn([`port ${val("modbus_tcp.port")||502}`,n?plur(n,"allowed client"):"any client",u?`local unit ${u}`:""])},
  syslog:()=>val("syslog.host")?`${val("syslog.host")}:${val("syslog.port")||514} · ${val("syslog.level")||"info"}`:"Off",
  lio:()=>{const {rules:r,fast:f}=lioCounts();return jn(["8 DI","8 DO",r?plur(r,"rule"):"",f?plur(f,"fast counter"):""])},
