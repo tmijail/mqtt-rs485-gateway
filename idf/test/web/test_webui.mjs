@@ -8037,6 +8037,97 @@ test("a download from a URL keeps the place of the focus: the lock text, then In
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
+/* The review of #376: three places of the card Firmware where the focus still went to the body. */
+const fwOther0 = () => ({ ...fwW0(), other: "e2e-v2", other_state: "previous", can_boot_other: true });
+const fwRestarting = () => ({ ...fwOther0(), can_boot_other: false, phase: "restarting", state: "restarting into e2e-v2" });
+const cfgRef = "pre-flight check: image e2e-v2 refused: configuration schema 4 (this firmware reads 3); force installs it into recovery mode";
+
+/* A forced download from the box that the gateway refuses at once starts no transfer: the focus on
+   the button of the box goes to Install, and a later lock does not move a focus on the body. This
+   test fails before the fix of the review of #376: the focus stayed on the body, and the page kept
+   Install as the place to give back. */
+test("a forced download from the box that is refused at once gives the focus to Install (#376)", async () => {
+    await openFw(fwW0());
+    const answer = mock.answer;   // a route handler runs outside the store of the test
+    let posts = 0;
+    await page.route("**/api/firmware", (r) => {
+        if (r.request().method() !== "POST") return r.fallback();
+        if (++posts === 1) {
+            answer("GET /api/firmware", { ...fwW0(), phase: "failed", state: "failed: pre-flight check", detail: nvsRef("e2e-v9") });
+            return r.fulfill({ status: 202, json: { ok: true } });
+        }
+        return r.fulfill({ status: 500, json: { error: "no memory" } });
+    });
+    await page.click('#fw-card [data-src="url"]');
+    await page.fill("#fw-url", "https://srv.example/fw/e2e-v9.bin");
+    await page.click("#fw-go");
+    await (await dialog("Download and install the image?")).click();
+    await page.locator("#fw-ref:not(.hidden)").waitFor();
+    await page.focus("#fw-rgo");
+    await page.keyboard.press("Enter");
+    await (await dialog("Install e2e-v9 into recovery mode?")).click();
+    await waitText("#fw-msg", /^Not started \(500\): no memory$/);
+    await settle();
+    assert.equal(await focusId(), "fw-go", "the focus is on Install after the refused forced download");
+    // a later lock (the trial) with the focus on the body: the page did not move this focus
+    await page.evaluate(() => document.activeElement.blur());
+    setFw({ ...fwW0(), phase: "testing", state: "testing e2e-v2", trial: true, trial_left_s: 25 });
+    await page.locator("#fw-lock:not(.hidden)").waitFor();
+    await settle();
+    assert.equal(await focusId(), "BODY", "a later lock does not move a focus on the body");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+/* Restart into the other slot: during the restart the gateway gives can_boot_other false, and the
+   button keeps the focus (aria-disabled, not disabled). This test fails before the fix of the review
+   of #376: the button was disabled, and the focus went to the body. */
+test("Restart into the other slot keeps the focus while the gateway restarts (#376)", async () => {
+    await openFw(fwOther0());
+    await waitText("#fw-other", /^Restart into e2e-v2$/);
+    const answer = mock.answer;
+    await page.route("**/api/firmware/other**", (r) => {
+        answer("GET /api/firmware", fwRestarting());
+        return r.fulfill({ status: 202, json: { ok: true } });
+    });
+    await page.focus("#fw-other");
+    await page.keyboard.press("Enter");
+    await (await dialog("Restart into e2e-v2?")).click();
+    await waitText("#fw-msg", /^Restarting into the other slot…$/);
+    await page.locator("#fw-lock:not(.hidden)").waitFor();
+    await settle();
+    assert.deepEqual([await focusId(), await page.getAttribute("#fw-other", "aria-disabled"), await page.$eval("#fw-other", (e) => e.disabled)],
+        ["fw-other", "true", false], "the focus stays on the button, which is aria-disabled and not disabled");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+/* A forced restart into the other slot from the box, with no source chosen (Install is disabled):
+   at the end of the lock the focus goes to Restart into the other slot. This test fails before the
+   fix of the review of #376: the target was the disabled Install, and the focus went to the body. */
+test("a forced restart into the other slot from the box, with no source chosen, ends with the focus on its button (#376)", async () => {
+    await openFw(fwOther0());
+    await waitText("#fw-other", /^Restart into e2e-v2$/);
+    const answer = mock.answer;
+    let n = 0;
+    await page.route("**/api/firmware/other**", (r) => {
+        if (++n === 1) return r.fulfill({ status: 409, json: { error: cfgRef } });
+        answer("GET /api/firmware", fwRestarting());
+        return r.fulfill({ status: 202, json: { ok: true } });
+    });
+    await page.click("#fw-other");
+    await (await dialog("Restart into e2e-v2?")).click();
+    await page.locator("#fw-ref:not(.hidden)").waitFor();
+    assert.equal(await page.isDisabled("#fw-go"), true, "no source: Install is disabled");
+    await page.focus("#fw-rgo");
+    await page.keyboard.press("Enter");
+    await (await dialog("Restart into e2e-v2 in recovery mode?")).click();
+    await page.locator("#fw-lock:not(.hidden)").waitFor();
+    setFw({ ...fwOther0(), phase: "failed", state: "failed: restart" });
+    await page.locator("#fw-lock").waitFor({ state: "hidden" });
+    await settle();
+    assert.equal(await focusId(), "fw-other", "the focus ends on Restart into the other slot, not on the body");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 describe("web UI", { concurrency: JOBS }, () => {
     before(async () => {
         browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});
