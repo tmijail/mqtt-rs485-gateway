@@ -2422,44 +2422,33 @@ test("Find networks gives the error of the scan; a phone gets Tap; an SSID with 
     assert.equal(await page.locator("#w-nets .ss b").count(), 0);
 });
 
-test("the warnings of web.enabled and web.https show at their fields while they are off (#193, #221, #328)", async () => {
+test("the warnings of web.enabled and web.https show at their fields while they are off, as the descriptions of their checkboxes (#193, #221, #328, #377)", async () => {
     await open();
     await tab("config");
+    // #377: the aria-describedby of the two checkboxes, when its element exists (else undefined)
+    const desc = () => page.evaluate(() => ["web.enabled", "web.https"].map((p) => {
+        const d = document.getElementById(`i-${p}`).getAttribute("aria-describedby");
+        return d && document.getElementById(d)?.id;
+    }));
     assert.equal(await page.locator("#f-web .lwarn").count(), 0);
+    assert.deepEqual(await desc(), [null, null], "on: no description");
     await page.uncheck('[data-p="web.enabled"]');
     const w = page.locator('[id="lw-web.enabled"]');
     assert.equal(await w.textContent(), "After the restart, the web UI stops. To turn it on again, push the BOOT button for 2 to 10 s (1 beep). How to turn it on again");
     assert.deepEqual(await w.locator("a").evaluate((a) => [a.getAttribute("href"), a.target, a.rel]),
         ["https://mijail.ar/mqtt-rs485-gateway/how-to/recover-the-gateway/#the-web-interface-is-off", "_blank", "noopener"]);
     assert.equal(await w.evaluate((e) => [e.className, e.parentElement.contains(document.getElementById("i-web.enabled"))].join()), "lwarn,true");
+    assert.deepEqual(await desc(), ["lw-web.enabled", null], "Enabled off: its warning describes it");
     await page.uncheck('[data-p="web.https"]');
     assert.equal(await page.textContent('[id="lw-web.https"]'), "Plain HTTP: the password and the configuration go over the network as clear text.");
+    assert.deepEqual(await desc(), ["lw-web.enabled", "lw-web.https"], "HTTPS off: its warning describes it");
     await page.check('[data-p="web.enabled"]');
     assert.equal(await page.locator('[id="lw-web.enabled"]').count(), 0);
+    assert.deepEqual(await desc(), [null, "lw-web.https"], "Enabled on again: no description");
     // a new draw of the form keeps the warning of a key that is off
     await tab("json");
     await tab("config");
     assert.deepEqual(await page.$$eval("#f-web .lwarn", (ws) => ws.map((w) => w.id)), ["lw-web.https"]);
-});
-
-test("a warning of web.enabled or web.https is the description of its checkbox while it shows (#377)", async () => {
-    await open();
-    await tab("config");
-    // the aria-describedby of the two checkboxes, and the ids that exist in the page
-    const desc = () => page.evaluate(() => ["web.enabled", "web.https"].map((p) => {
-        const d = document.getElementById(`i-${p}`).getAttribute("aria-describedby");
-        return d && document.getElementById(d) ? d : d && `${d} (no element)`;
-    }));
-    assert.deepEqual(await desc(), [null, null], "on: no description");
-    await page.uncheck('[data-p="web.enabled"]');
-    assert.deepEqual(await desc(), ["lw-web.enabled", null], "Enabled off: its warning");
-    await page.uncheck('[data-p="web.https"]');
-    assert.deepEqual(await desc(), ["lw-web.enabled", "lw-web.https"], "HTTPS off: its warning");
-    await page.check('[data-p="web.enabled"]');
-    assert.deepEqual(await desc(), [null, "lw-web.https"], "Enabled on again: no description");
-    // a new draw of the form keeps the description of a key that is off
-    await tab("json");
-    await tab("config");
     assert.deepEqual(await desc(), [null, "lw-web.https"], "after a new draw");
 });
 
