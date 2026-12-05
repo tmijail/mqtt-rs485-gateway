@@ -7803,6 +7803,240 @@ test("the card Firmware does not move a focus that it did not move, and a forced
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
+/** The busy state of the button @p sel: [aria-disabled, aria-busy, disabled, the opacity of its style]. */
+const busyOf = (sel) => page.$eval(sel, (e) => [e.getAttribute("aria-disabled"), e.getAttribute("aria-busy"), e.disabled, getComputedStyle(e).opacity]);
+const BUSY376 = ["true", "true", false, "0.45"], IDLE376 = [null, null, false, "1"];
+
+/* #376: a click with the mouse on a busy button (force: Playwright waits for an enabled button)
+   does nothing, the button looks disabled, and its busy state goes after the answer. This test
+   fails before #376: the buttons had no aria-busy. */
+test("a mouse click on a busy button does nothing; the button looks disabled until the answer (#376)", async () => {
+    await open();
+    await tab("config");
+    // Find networks
+    const scan = deferred();
+    let scans = 0;
+    await page.route("**/api/wifi/scan*", async (r) => {
+        scans++;
+        await scan.p;
+        return r.fulfill({ status: 200, json: { state: "done", networks: NETS } });
+    });
+    await page.click("#w-find");
+    await until(() => scans === 1, "the search");
+    assert.deepEqual(await busyOf("#w-find"), BUSY376);
+    await page.click("#w-find", { force: true });
+    scan.release();
+    await page.locator("#w-nets button.net").first().waitFor();
+    await settle();
+    assert.equal(scans, 1, "the click during the search starts no second search");
+    assert.deepEqual(await busyOf("#w-find"), IDLE376);
+    // Read of Modbus test read
+    const rd = deferred();
+    let reads = 0;
+    await page.route("**/api/modbus/read", async (r) => { reads++; await rd.p; await r.fallback(); });
+    await page.click("#mb-read");
+    await until(() => reads === 1, "the read");
+    assert.deepEqual(await busyOf("#mb-read"), BUSY376);
+    await page.click("#mb-read", { force: true });
+    rd.release();
+    await page.locator("#mb-msg.ok").waitFor();
+    await settle();
+    assert.equal(reads, 1, "the click during the read sends no second read");
+    assert.deepEqual(await busyOf("#mb-read"), IDLE376);
+    // Save and restart: the style of #290 (opacity .7) during the dry run
+    const dry = deferred();
+    let dries = 0;
+    await page.route((u) => u.pathname === "/api/config" && u.search === "?dry_run=1", async (r) => { dries++; await dry.p; await r.fallback(); });
+    await page.fill('[data-p="mqtt.keepalive_s"]', "31");
+    await page.click("#b-save");
+    await until(() => dries === 1, "the dry run");
+    assert.deepEqual(await busyOf("#b-save"), ["true", "true", false, "0.7"]);
+    await page.click("#b-save", { force: true });
+    dry.release();
+    await saveDialog();
+    assert.equal(dries, 1, "the click during the dry run sends no second dry run");
+    await page.click("#dlg-no");
+    await page.locator("#msg").getByText(/^Not saved\./).waitFor();
+    assert.deepEqual(await busyOf("#b-save"), IDLE376);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    // a DO button
+    await tab("status");
+    await page.locator(doBtn(4)).waitFor();
+    const dor = deferred();
+    let dos = 0;
+    await page.route("**/api/do", async (r) => { dos++; await dor.p; await r.continue(); });
+    await confirmDo(4, "Turn on DO 4?");
+    await until(() => dos === 1, "the request of DO 4");
+    assert.deepEqual(await busyOf(doBtn(4)), BUSY376);
+    await page.click(doBtn(4), { force: true });
+    await settle();
+    assert.equal(await page.locator("#dlg[open]").count(), 0, "the click during the request opens no dialog");
+    dor.release();
+    await page.locator("#st-io").getByText("DO 4 is on.").waitFor();
+    await settle();
+    assert.equal(dos, 1, "the click during the request sends no second request");
+    assert.deepEqual(await busyOf(doBtn(4)), IDLE376);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+/* #376: the live region #w-said also gives an error of the search, and the button keeps the focus.
+   This test fails before #376: the page had no #w-said. */
+test("Find networks announces an error of the search and keeps the focus (#376)", async () => {
+    await open();
+    await tab("config");
+    await wifiRoute({ status: 409, body: { error: "the Wi-Fi interface is off" } }, 0);
+    await page.focus("#w-find");
+    await page.keyboard.press("Enter");
+    await waitText("#w-nets", /^No list of the networks \(409\): the Wi-Fi interface is off$/);
+    assert.deepEqual([await page.textContent("#w-said"), await focusId(), await page.getAttribute("#w-find", "aria-busy")],
+        ["No list of the networks (409): the Wi-Fi interface is off", "w-find", null]);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+/* #290 #376: Save and restart keeps the focus from the click to the answer: a refused dry run without a
+   field, OK of its confirmation and a refused PUT give it back enabled; after a save it stays busy
+   until the page loads again. This test fails before #376: the focus went to the body of the page. */
+test("Save and restart keeps the focus through the dry run, its confirmation and the PUT; a refusal enables it (#290, #376)", async () => {
+    await open();
+    await tab("config");
+    const isPut = (u) => u.pathname === "/api/config" && u.search === "";
+    let dryErr = true;
+    await page.route((u) => u.pathname === "/api/config" && u.search === "?dry_run=1", (r) =>
+        (dryErr ? r.fulfill({ status: 500, json: { error: "flash full" } }) : r.fallback()));
+    await page.fill('[data-p="mqtt.keepalive_s"]', "31");
+    await page.locator("#b-save").waitFor();
+    await page.focus("#b-save");
+    await page.keyboard.press("Enter");
+    await page.locator("#msg").getByText("Error 500: flash full").waitFor();
+    assert.deepEqual([await focusId(), await busyOf("#b-save")], ["b-save", IDLE376], "a refused dry run without a field");
+    // OK of the confirmation gives the focus back to the busy button; a second Enter sends no second PUT
+    dryErr = false;
+    const put = deferred();
+    let puts = 0, putErr = true;
+    await page.route(isPut, async (r) => {
+        if (r.request().method() !== "PUT") return r.fallback();
+        puts++;
+        await put.p;
+        return putErr ? r.fulfill({ status: 500, json: { error: "flash write failed" } }) : r.fallback();
+    });
+    await page.keyboard.press("Enter");
+    await (await saveDialog()).click();
+    await until(() => puts === 1, "the PUT");
+    assert.deepEqual([await focusId(), await page.getAttribute("#b-save", "aria-busy")], ["b-save", "true"], "the dialog gives the focus back to the busy button");
+    await page.keyboard.press("Enter");
+    put.release();
+    await page.locator("#msg").getByText("Error 500: flash write failed").waitFor();
+    await settle();
+    assert.equal(puts, 1, "the second Enter sends no second PUT");
+    assert.deepEqual([await focusId(), await busyOf("#b-save")], ["b-save", IDLE376], "a refused PUT");
+    // a save: the button stays busy with the focus until the page loads again
+    putErr = false;
+    await page.keyboard.press("Enter");
+    await (await saveDialog()).click();
+    await page.locator("#msg").getByText(/^Saved\. The gateway restarts/).waitFor();
+    await page.keyboard.press("Enter");
+    await settle();
+    assert.deepEqual([puts, await focusId(), await page.getAttribute("#b-save", "aria-busy")], [2, "b-save", "true"]);
+    assert.equal(await page.locator("#dlg[open]").count(), 0, "Enter after the save opens no dialog");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+/* #376: a refused Identify (409 with identify_left_s: another request runs) shows the time left and
+   makes the button busy; the busy state goes at the end of the time. A 409 without the time makes no
+   busy state. The poll of Format the card ends its busy state. This test fails before #376. */
+test("Identify refused with the time left, and the end of the format, end the busy state of their buttons (#376)", async () => {
+    await open();
+    const ans = [{ status: 409, json: { error: "busy", identify_left_s: 2 } }, { status: 409, json: { error: "the board has no LED" } }];
+    let ids = 0;
+    await page.route("**/api/identify", (r) => r.fulfill(ans[ids++]));
+    await page.focus("#ident");
+    await page.keyboard.press("Enter");
+    await page.locator("#id-msg").getByText("The LED blinks and the buzzer beeps on the gateway: 2 s left.").waitFor();
+    assert.deepEqual([await focusId(), await busyOf("#ident")], ["ident", BUSY376]);
+    await page.click("#ident", { force: true });
+    await page.locator("#id-msg").getByText("For 10 s, the status LED blinks and the buzzer beeps.").waitFor();
+    assert.deepEqual([ids, await focusId(), await busyOf("#ident")], [1, "ident", IDLE376], "the click during the time sends nothing");
+    await page.keyboard.press("Enter");
+    await page.locator("#id-msg.bad").getByText("Not started (409): the board has no LED").waitFor();
+    assert.deepEqual(await busyOf("#ident"), IDLE376, "a 409 without the time");
+    // Format the card: busy while the format runs, enabled again at its end
+    const st = fixture("GET /api/status");
+    st.card = { state: "mounted", name: "SD16", size_mb: 15193, fat: "FAT32", cluster: 32768, free_mb: 15000 };
+    st.card_format = { state: "running", elapsed_s: 1 };
+    mock.answer("GET /api/status", st);
+    await waitText("#st-sd", /formatting/);
+    assert.deepEqual(await busyOf("#sd-fmt"), BUSY376);
+    await page.click("#sd-fmt", { force: true });
+    await settle();
+    assert.equal(await page.locator("#dlg[open]").count(), 0, "a click during the format opens no dialog");
+    mock.answer("GET /api/status", { ...st, card_format: { state: "done", elapsed_s: 3 } });
+    await page.locator("#sd-rst").waitFor();
+    assert.deepEqual(await busyOf("#sd-fmt"), IDLE376);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+/* #376: OK of a dialog is busy during its action (h.go): a mouse click sends no second load. Cancel
+   during the action leaves no busy state on OK of the next dialog, also after the late answer. This
+   test fails before #376 only at the busy state during the action (OK was disabled): the part of the
+   mouse click and of the next dialog also passes before #376, and keeps end() correct. */
+test("OK of a dialog during its action: a mouse click sends nothing, and Cancel leaves no busy state for the next dialog (#376)", async () => {
+    await openFiles();
+    const hold = deferred();
+    let files = FILES0();
+    const seen = await filesRoute(() => files, async (q) => {
+        if (q.get("dry_run") === "1") return { status: 200, body: { files: [newCa] } };
+        await hold.p;
+        files = withNew("a.pem");
+        return { status: 201, body: { files: [{ ...newCa, name: "a.pem" }] } };
+    });
+    const loads = () => seen.filter((x) => x === "PUT /api/files?name=a.pem").length;
+    await page.click("#pf-load");
+    await dialog("Load a file");
+    await pick("f", "a.pem");
+    await waitText("#pf-ex", /^The gateway examined the file\./);
+    await page.click("#dlg-ok");
+    await until(() => loads() === 1, "no final load");
+    assert.deepEqual([await page.getAttribute("#dlg-ok", "aria-disabled"), await page.getAttribute("#dlg-ok", "aria-busy")], ["true", "true"]);
+    await page.click("#dlg-ok", { force: true });
+    await settle();
+    assert.equal(loads(), 1, "the click during the load sends no second load");
+    await page.click("#dlg-no");
+    await page.locator("#dlg[open]").waitFor({ state: "detached" });
+    await page.click("#wc-new");
+    await dialog("Make a new self-signed certificate?");
+    const okState = () => page.$eval("#dlg-ok", (e) => [e.getAttribute("aria-disabled"), e.getAttribute("aria-busy"), e.disabled]);
+    assert.deepEqual(await okState(), [null, null, false], "OK of the next dialog is not busy");
+    hold.release();
+    await waitText("#pf-msg", /^a\.pem loaded\./);
+    await settle();
+    assert.deepEqual(await okState(), [null, null, false], "the late answer does not change OK of the next dialog");
+    await page.click("#dlg-no");
+});
+
+/* #376: a download from a URL locks the install area at the next poll: the focus on Install goes to
+   the lock text, and back to Install at the end of the transfer. This test fails before #376: the
+   focus went to the body of the page. */
+test("a download from a URL keeps the place of the focus: the lock text, then Install (#376)", async () => {
+    await openFw(fwW0());
+    const answer = mock.answer;   // a route handler runs outside the store of the test
+    await page.route("**/api/firmware", (r) => {
+        if (r.request().method() !== "POST") return r.fallback();
+        answer("GET /api/firmware", { ...fwW0(), phase: "downloading", state: "downloading e2e-v9", progress: 0, bytes: 0, total: 0 });
+        return r.fulfill({ status: 202, json: { ok: true } });
+    });
+    await page.click('#fw-card [data-src="url"]');
+    await page.fill("#fw-url", "https://srv.example/fw/e2e-v9.bin");
+    await page.focus("#fw-go");
+    await page.keyboard.press("Enter");
+    await (await dialog("Download and install the image?")).click();
+    await page.locator("#fw-lock:not(.hidden)").waitFor();
+    assert.equal(await focusId(), "fw-lock", "the focus is on the lock text while the area is inert");
+    setFw({ ...fwW0(), phase: "failed", state: "failed: download: HTTP 404" });
+    await page.locator("#fw-lock").waitFor({ state: "hidden" });
+    assert.equal(await focusId(), "fw-go", "the focus is back on Install");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 describe("web UI", { concurrency: JOBS }, () => {
     before(async () => {
         browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});
