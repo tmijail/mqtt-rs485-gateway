@@ -2719,20 +2719,21 @@ test("a stored web.enabled of a wrong type: a click on gives an empty region, a 
 
 /** #396: the badge of the header of the card @p cc: [text, classes] */
 const badge396 = (cc) => page.$eval(BADGE(cc), (b) => [b.textContent, b.className]);
-test("a summary shows a boolean of a wrong type as \"?\", and a closed card counts the notes of a wrong type (#396)", async () => {
+test("a summary shows a boolean of a wrong type as \"?\" with the data of the value on, and a closed card counts the notes of a wrong type (#396, #422)", async () => {
     await open({ config: fullWith((d) => {
-        d.network.dhcp = "no"; d.network.wifi.enabled = "yes"; d.network.ipv6.enabled = 1; d.web.enabled = 0; d.web.https = "false";
+        d.network.dhcp = "no"; d.network.wifi.enabled = "yes"; d.network.wifi.role = "primary"; d.network.ipv6.enabled = 1; d.web.enabled = 0; d.web.https = "false";
         d.mqtt.tls.enabled = "no"; delete d.mqtt.port; d.ota.mqtt = "on"; d.modbus_tcp.enabled = "x";
     }) });
     await tab("config");
     const sums = await fieldSums();
-    assert.equal(sums.net, "DHCP ?");
-    assert.equal(sums.wifi, "Wi-Fi ?");
-    assert.equal(sums.v6, "IPv6 ?");
-    assert.equal(sums.web, "Enabled ?", "an unknown Enabled: only its \"?\", as Wi-Fi, IPv6 and Modbus TCP");
+    // #422: the "?" first, then the data of the summary for the value on; a nested boolean keeps its own "?"
+    assert.equal(sums.net, "DHCP ? · gw01");
+    assert.equal(sums.wifi, "Wi-Fi ? · Primary · plant");
+    assert.equal(sums.v6, "IPv6 ? · SLAAC · 2001:db8::50");
+    assert.equal(sums.web, "Enabled ? · HTTPS ? · user admin", "an unknown Enabled and an unknown HTTPS");
     assert.equal(sums.mqtt, "192.168.1.10:1883 · TLS ? · MQTT 5 · 1 backup broker", "only a stored true is TLS on: port 1883, as the row of the primary broker");
     assert.equal(sums.ota, "Update from MQTT: ? · CA ca.pem");
-    assert.equal(sums.mbtcp, "Enabled ?");
+    assert.equal(sums.mbtcp, "Enabled ? · port 502 · 1 allowed client · local unit 100");
     // the header counts the notes of a wrong type: a warning, not an error
     assert.deepEqual(await badge396("net"), ["1 warning", "ebadge w"]);
     assert.deepEqual(await badge396("web"), ["2 warnings", "ebadge w"]);
@@ -2746,6 +2747,41 @@ test("a summary shows a boolean of a wrong type as \"?\", and a closed card coun
     await tab("json");
     const j = await rawJson();
     assert.deepEqual([j.network.wifi.enabled, j.web.https, j.mqtt.tls.enabled], ["yes", "false", "no"], "the form changes no stored value (#310)");
+});
+
+test("an unknown Enabled of Web interface keeps the data of its summary; off stays \"Off\" (#422)", async () => {
+    // values that are not the defaults: the data comes from the stored keys
+    await open({ config: fullWith((d) => { d.web.enabled = "no"; d.web.https_port = 8443; d.web.username = "ops"; }) });
+    await tab("config");
+    assert.equal((await fieldSums()).web, "Enabled ? · HTTPS · port 8443 · user ops");
+    await editJson((j) => {
+        assert.equal(j.web.enabled, "no", "the form changes no stored value (#310)");
+        j.web.enabled = false;
+    });
+    assert.equal((await fieldSums()).web, "Off");
+});
+
+test("an unknown boolean of a card keeps the defaults and the empty data of its summary, and the summary follows a fix (#422)", async () => {
+    await open({ config: fullWith((d) => {
+        d.network.dhcp = "no"; delete d.network.hostname; d.network.wifi.enabled = "yes"; delete d.network.wifi.role;
+        d.network.ipv6.enabled = 1; d.network.ipv6.slaac = "on";
+        d.modbus_tcp.enabled = "x"; delete d.modbus_tcp.allowed_clients; d.modbus_tcp.local_unit_id = 0; d.modbus_tcp.port = 1502;
+    }) });
+    await tab("config");
+    let sums = await fieldSums();
+    assert.equal(sums.net, "DHCP ?", "no hostname: only the \"?\", without an empty item");
+    assert.equal(sums.wifi, "Wi-Fi ? · Backup · plant", "the default role");
+    assert.equal(sums.v6, "IPv6 ? · SLAAC ? · 2001:db8::50", "a nested boolean of a wrong type keeps its own \"?\"");
+    assert.equal(sums.mbtcp, "Enabled ? · port 1502 · any client", "no allowed clients and local unit 0");
+    // a value of the right type: the summary of the value on, then of the value off
+    await page.check('[data-p="network.dhcp"]');
+    await page.check('[data-p="modbus_tcp.enabled"]');
+    sums = await fieldSums();
+    assert.deepEqual([sums.net, sums.mbtcp], ["DHCP", "port 1502 · any client"]);
+    await page.uncheck('[data-p="network.dhcp"]');
+    await page.uncheck('[data-p="modbus_tcp.enabled"]');
+    sums = await fieldSums();
+    assert.deepEqual([sums.net, sums.mbtcp], ["Static · 192.168.1.50", "Off"]);
 });
 
 test("a device prefix that is not a text shows the note of a wrong type, and the header of the card counts it (#396)", async () => {

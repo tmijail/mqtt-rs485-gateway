@@ -56,24 +56,27 @@ export function ccBadge(){document.querySelectorAll("#tab-config .card.cc").forE
 const val=textNow,ccBool=(p,d)=>{const v=get(cfg,p);return v==null?d:typeof v==="boolean"?v:null},arr=p=>{const a=get(cfg,p);return Array.isArray(a)?a:[]};
 /* the summary of a boolean @p b: @p on, @p off, or "@p name ?" (only "?" without @p name) for a value of a wrong type */
 const q=(b,on,off,name)=>b===null?(name?`${name} ?`:"?"):b?on:off;
+/* #422: the summary of a card with the boolean @p p (default @p d): @p off when it is off, else the label
+   @p lab ("@p name ?" for a value of a wrong type, q()), then the data @p rest of the value on */
+const sw=(p,d,name,rest,lab="",off="Off")=>{const b=ccBool(p,d);return b===false?off:jn([q(b,lab,"",name),...rest])};
 const ccList=p=>arr(p).map(x=>x==null?"":String(x).trim()).filter(x=>x);
 export const plur=(n,w)=>`${n} ${w}${n===1?"":"s"}`,jn=a=>a.filter(x=>x).join(" · ");
 const CCSUM={
  gw:()=>jn([val("gateway.name"),val("gateway.location")])||"No name",
- net:()=>q(ccBool("network.dhcp",true),jn(["DHCP",val("network.hostname")]),jn(["Static",val("network.ip")]),"DHCP"),
- wifi:()=>q(ccBool("network.wifi.enabled",false),jn([cap1(val("network.wifi.role")||"backup"),val("network.wifi.ssid")]),"Off","Wi-Fi"),
- v6:()=>q(ccBool("network.ipv6.enabled",false),jn(["On",q(ccBool("network.ipv6.slaac",true),"SLAAC","","SLAAC"),val("network.ipv6.address")]),"Off","IPv6"),
+ net:()=>sw("network.dhcp",true,"DHCP",[val("network.hostname")],"DHCP",jn(["Static",val("network.ip")])),
+ wifi:()=>sw("network.wifi.enabled",false,"Wi-Fi",[cap1(val("network.wifi.role")||"backup"),val("network.wifi.ssid")]),
+ v6:()=>sw("network.ipv6.enabled",false,"IPv6",[q(ccBool("network.ipv6.slaac",true),"SLAAC","","SLAAC"),val("network.ipv6.address")],"On"),
  ntp:()=>ccList("ntp.servers").join(", ")||"pool.ntp.org",
  mqtt:()=>{const t=ccBool("mqtt.tls.enabled",false),n=arr("mqtt.backup_brokers").length;
   return jn([`${val("mqtt.host")}:${val("mqtt.port")||(t===true?8883:1883)}`,q(t,"TLS","","TLS"),val("mqtt.protocol")==="5"?"MQTT 5":"",n?plur(n,"backup broker"):""])},
  spb:()=>`Group ${val("sparkplug.group_id")} · Edge Node ${val("sparkplug.edge_node_id")} · naming ${val("sparkplug.naming")||"sparkplug"}`,
  ota:()=>jn([`Update from MQTT: ${q(ccBool("ota.mqtt",false),"on","off")}`,val("ota.ca_file")?`CA ${val("ota.ca_file")}`:""]),
- web:()=>{const e=ccBool("web.enabled",true);return e===false?"Off":e===null?"Enabled ?":jn([q(ccBool("web.https",true),`HTTPS · port ${val("web.https_port")||443}`,`HTTP · port ${val("web.port")||80}`,"HTTPS"),`user ${val("web.username")||"admin"}`])},
+ web:()=>sw("web.enabled",true,"Enabled",[q(ccBool("web.https",true),`HTTPS · port ${val("web.https_port")||443}`,`HTTP · port ${val("web.port")||80}`,"HTTPS"),`user ${val("web.username")||"admin"}`]),
  certs:()=>{const W=wc.value,FILES=pf.value&&pf.value.files,c=W&&W.current,w=c?`HTTPS ${c.source==="loaded"?"plant certificate":"self-signed"}${W.pending?" (new one waits for the restart)":""}`:"";if(!FILES)return w;
   const d=FILES.flatMap(f=>(f.certs||[]).map(c=>c.not_after)).filter(x=>x).sort()[0];
   return jn([w,FILES.length?plur(FILES.length,"PEM file"):"No PEM files",d?`first expiry ${d}`:""])},
- mbtcp:()=>{const e=ccBool("modbus_tcp.enabled",false);if(e===false)return "Off";if(e===null)return "Enabled ?";const n=ccList("modbus_tcp.allowed_clients").length,u=+val("modbus_tcp.local_unit_id")||0;
-  return jn([`port ${val("modbus_tcp.port")||502}`,n?plur(n,"allowed client"):"any client",u?`local unit ${u}`:""])},
+ mbtcp:()=>{const n=ccList("modbus_tcp.allowed_clients").length,u=+val("modbus_tcp.local_unit_id")||0;
+  return sw("modbus_tcp.enabled",false,"Enabled",[`port ${val("modbus_tcp.port")||502}`,n?plur(n,"allowed client"):"any client",u?`local unit ${u}`:""])},
  syslog:()=>val("syslog.host")?`${val("syslog.host")}:${val("syslog.port")||514} · ${val("syslog.level")||"info"}`:"Off",
  lio:()=>{const {rules:r,fast:f}=lioCounts();return jn(["8 DI","8 DO",r?plur(r,"rule"):"",f?plur(f,"fast counter"):""])},
  rs485:()=>`${val("rs485.baud")||9600} baud · 8${({even:"E",odd:"O"})[val("rs485.parity")]||"N"}${val("rs485.stop_bits")||1}`,
