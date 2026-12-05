@@ -7,7 +7,7 @@
 import { signal } from "@preact/signals";
 import { $, api, NAMING, PAR, PROTO, ROLE, WEBOFF } from "./core.js";
 import { keyOf, newPw, notesOf, shownOf, textOf } from "./store.js";
-import { Control, Field, mount, Notes, noteAttrs, Qi } from "./ui.jsx";
+import { busyAttrs, Control, Field, mount, Notes, noteAttrs, Qi } from "./ui.jsx";
 import { narrow } from "./help.js";
 import { OtaCa, Tls } from "./files.jsx";
 
@@ -58,8 +58,8 @@ const WifiA = () => <>
 /* only the button reads the state of the scan */
 function FindBtn() {
     const s = scan.value;
-    return <button type="button" id="w-find" aria-expanded={String(opened(s))} aria-controls="w-nets" disabled={s.busy}
-        onClick={wifiScan}>{s.busy ? "Finding networks…" : "Find networks"}</button>;
+    /* #376: during the search the button keeps the focus (aria-disabled; wifiScan() ignores a click) */
+    return <button type="button" id="w-find" aria-expanded={String(opened(s))} aria-controls="w-nets" {...busyAttrs(s.busy)} onClick={wifiScan}>{s.busy ? "Finding networks…" : "Find networks"}</button>;
 }
 function WifiB() {
     return <>
@@ -88,8 +88,8 @@ function pick(ssid) {
 function WifiNets() {
     const s = scan.value;
     let body = null;
-    if (s.busy) body = <div class="nhd" aria-live="polite"><span>The gateway looks for Wi-Fi networks. This takes approximately 3 s.</span></div>;
-    else if (s.err) body = <div class="nhd" aria-live="polite"><span class="bad">{s.err}</span></div>;
+    if (s.busy) body = <div class="nhd"><span>The gateway looks for Wi-Fi networks. This takes approximately 3 s.</span></div>;
+    else if (s.err) body = <div class="nhd"><span class="bad">{s.err}</span></div>;
     else if (s.nets) {
         const cur = textOf("network.wifi.ssid");
         body = <>
@@ -111,7 +111,12 @@ function WifiNets() {
             })}
         </>;
     }
-    return <div class={opened(s) ? "nets" : "nets hidden"} id="w-nets" role="group" aria-label="Wi-Fi networks near the gateway">{body}</div>;
+    /* #376: one live region, always in the page, gives the state of the search and its result */
+    const said = s.busy ? "The gateway looks for Wi-Fi networks." : s.err || (s.nets ? `${s.nets.length} network${s.nets.length === 1 ? "" : "s"} near the gateway.` : "");
+    return <>
+        <span class="vh" id="w-said" role="status">{said}</span>
+        <div class={opened(s) ? "nets" : "nets hidden"} id="w-nets" role="group" aria-label="Wi-Fi networks near the gateway">{body}</div>
+    </>;
 }
 
 const V6 = () => <>

@@ -8,7 +8,7 @@
    "p.mut(\"One read through the RS485 bus, for example to find out if a device answers before you add its tags. The read does not change the configuration.\")",
    "div.grid(label(\"Unit ID (1-247)\" input#mb-unit=\"1\") label(\"Area\" select#mb-area=\"holding\"(option=\"coil\"(\"coil\") option=\"discrete\"(\"discrete\") option=\"holding\":selected(\"holding\") option=\"input\"(\"input\"))) label(\"Address (0-65535)\" input#mb-addr=\"0\") label(\"Count (1-16, empty = 1 or the size of the type)\" input#mb-count=\"\") label(\"Type\" select#mb-type=\"\"(option=\"\":selected(\"(none: raw values only)\") option=\"bool\"(\"bool\") option=\"uint16\"(\"uint16\") option=\"int16\"(\"int16\") option=\"uint32\"(\"uint32\") option=\"int32\"(\"int32\") option=\"float32\"(\"float32\") option=\"uint64\"(\"uint64\") option=\"int64\"(\"int64\") option=\"float64\"(\"float64\") option=\"string\"(\"string\") option=\"bytes\"(\"bytes\"))) label(\"Word order\" select#mb-wo=\"big\"(option=\"big\":selected(\"big (default)\") option=\"little\"(\"little\") option=\"ABCD\"(\"ABCD\") option=\"CDAB\"(\"CDAB\") option=\"BADC\"(\"BADC\") option=\"DCBA\"(\"DCBA\"))))",
    "div.row(button#mb-read(\"Read\"))",
-   "div#mb-msg.mut"
+   "div#mb-msg.mut[role=status]"
   ],
   "sum": "2 devices · 8 tags",
   "rows": [
@@ -35,7 +35,7 @@
    "p.mut(\"One read through the RS485 bus, for example to find out if a device answers before you add its tags. The read does not change the configuration.\")",
    "div.grid(label(\"Unit ID (1-247)\" input#mb-unit=\"1\") label(\"Area\" select#mb-area=\"holding\"(option=\"coil\"(\"coil\") option=\"discrete\"(\"discrete\") option=\"holding\":selected(\"holding\") option=\"input\"(\"input\"))) label(\"Address (0-65535)\" input#mb-addr=\"0\") label(\"Count (1-16, empty = 1 or the size of the type)\" input#mb-count=\"\") label(\"Type\" select#mb-type=\"\"(option=\"\":selected(\"(none: raw values only)\") option=\"bool\"(\"bool\") option=\"uint16\"(\"uint16\") option=\"int16\"(\"int16\") option=\"uint32\"(\"uint32\") option=\"int32\"(\"int32\") option=\"float32\"(\"float32\") option=\"uint64\"(\"uint64\") option=\"int64\"(\"int64\") option=\"float64\"(\"float64\") option=\"string\"(\"string\") option=\"bytes\"(\"bytes\"))) label(\"Word order\" select#mb-wo=\"big\"(option=\"big\":selected(\"big (default)\") option=\"little\"(\"little\") option=\"ABCD\"(\"ABCD\") option=\"CDAB\"(\"CDAB\") option=\"BADC\"(\"BADC\") option=\"DCBA\"(\"DCBA\"))))",
    "div.row(button#mb-read(\"Read\"))",
-   "div#mb-msg.mut"
+   "div#mb-msg.mut[role=status]"
   ],
   "sum": "5 devices · 5 tags",
   "rows": [
@@ -68,7 +68,7 @@
    "p.mut(\"One read through the RS485 bus, for example to find out if a device answers before you add its tags. The read does not change the configuration.\")",
    "div.grid(label(\"Unit ID (1-247)\" input#mb-unit=\"1\") label(\"Area\" select#mb-area=\"holding\"(option=\"coil\"(\"coil\") option=\"discrete\"(\"discrete\") option=\"holding\":selected(\"holding\") option=\"input\"(\"input\"))) label(\"Address (0-65535)\" input#mb-addr=\"0\") label(\"Count (1-16, empty = 1 or the size of the type)\" input#mb-count=\"\") label(\"Type\" select#mb-type=\"\"(option=\"\":selected(\"(none: raw values only)\") option=\"bool\"(\"bool\") option=\"uint16\"(\"uint16\") option=\"int16\"(\"int16\") option=\"uint32\"(\"uint32\") option=\"int32\"(\"int32\") option=\"float32\"(\"float32\") option=\"uint64\"(\"uint64\") option=\"int64\"(\"int64\") option=\"float64\"(\"float64\") option=\"string\"(\"string\") option=\"bytes\"(\"bytes\"))) label(\"Word order\" select#mb-wo=\"big\"(option=\"big\":selected(\"big (default)\") option=\"little\"(\"little\") option=\"ABCD\"(\"ABCD\") option=\"CDAB\"(\"CDAB\") option=\"BADC\"(\"BADC\") option=\"DCBA\"(\"DCBA\"))))",
    "div.row(button#mb-read(\"Read\"))",
-   "div#mb-msg.mut"
+   "div#mb-msg.mut[role=status]"
   ],
   "sum": "0 devices · 0 tags",
   "rows": [],
@@ -84,7 +84,7 @@
    "p.mut(\"One read through the RS485 bus, for example to find out if a device answers before you add its tags. The read does not change the configuration.\")",
    "div.grid(label(\"Unit ID (1-247)\" input#mb-unit=\"1\") label(\"Area\" select#mb-area=\"holding\"(option=\"coil\"(\"coil\") option=\"discrete\"(\"discrete\") option=\"holding\":selected(\"holding\") option=\"input\"(\"input\"))) label(\"Address (0-65535)\" input#mb-addr=\"0\") label(\"Count (1-16, empty = 1 or the size of the type)\" input#mb-count=\"\") label(\"Type\" select#mb-type=\"\"(option=\"\":selected(\"(none: raw values only)\") option=\"bool\"(\"bool\") option=\"uint16\"(\"uint16\") option=\"int16\"(\"int16\") option=\"uint32\"(\"uint32\") option=\"int32\"(\"int32\") option=\"float32\"(\"float32\") option=\"uint64\"(\"uint64\") option=\"int64\"(\"int64\") option=\"float64\"(\"float64\") option=\"string\"(\"string\") option=\"bytes\"(\"bytes\"))) label(\"Word order\" select#mb-wo=\"big\"(option=\"big\":selected(\"big (default)\") option=\"little\"(\"little\") option=\"ABCD\"(\"ABCD\") option=\"CDAB\"(\"CDAB\") option=\"BADC\"(\"BADC\") option=\"DCBA\"(\"DCBA\"))))",
    "div.row(button#mb-read(\"Read\"))",
-   "div#mb-msg.mut"
+   "div#mb-msg.mut[role=status]"
   ],
   "sum": "3 devices · 5 tags",
   "rows": [

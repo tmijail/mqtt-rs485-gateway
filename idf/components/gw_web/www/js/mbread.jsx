@@ -2,11 +2,12 @@
 // (POST /api/modbus/read); the read does not change the configuration.
 import { signal } from "@preact/signals";
 import { $, api, AREA, TYPE, WO } from "./core.js";
-import { mount } from "./ui.jsx";
+import { busyAttrs, mount } from "./ui.jsx";
 
 /* the result of the last read: {text, cls, busy} ("Reading…" and busy while the read runs) */
 const res = signal({ text: "", cls: "mut" });
 async function read() {
+    if (res.peek().busy) return;   /* #376: the button keeps the focus during the read */
     const v = (id) => $(`#${id}`).value, q = { unit: Number(v("mb-unit")), area: v("mb-area"), address: Number(v("mb-addr")) }, c = v("mb-count").trim();
     if (c !== "") q.count = Number(c);
     if (v("mb-type")) { q.type = v("mb-type"); q.word_order = v("mb-wo"); }
@@ -30,8 +31,8 @@ function MbRead() {
             {/* #250: no separate "(default)" option: big is selected and has the text "(default)" */}
             <label>Word order<select id="mb-wo">{WO.map((x) => <option value={x} selected={x === "big"}>{x === "big" ? "big (default)" : x}</option>)}</select></label>
         </div>
-        <div class="row"><button id="mb-read" disabled={!!r.busy} onClick={read}>Read</button></div>
-        <div id="mb-msg" class={r.cls}>{r.text}</div>
+        <div class="row"><button id="mb-read" {...busyAttrs(r.busy)} onClick={read}>Read</button></div>
+        <div id="mb-msg" class={r.cls} role="status">{r.text}</div>
     </>;
 }
 

@@ -149,6 +149,12 @@ The rules of the modules:
 - A component reads the signals of the store (`store.js`): the value of a key, the notes of a key and the open explainer. It draws again only when one of its signals changes.
 - A control writes its key into `cfg` at each input, with `rule()` of `store.js`. Thus the form has nothing to read: `readForms()` goes in #333. The reference of the rules is the document of the last draw of the form (`renderForms()`), not the current `cfg`. Thus a typed and then cleared field gives the value of that document again. A field that clears a key also removes each empty parent object that the reference does not have.
 - Preact draws at once, thus a module that reads the DOM after a change finds the result.
+- A button whose request runs is disabled with `aria-disabled="true"` and `aria-busy="true"`, not with `disabled` (#376). Thus it keeps the focus, and a dialog gives the focus back to it. Its handler ignores a click while the request runs. `setBusy()` of `core.js` and `busyAttrs()` of `ui.jsx` set the two attributes. These buttons do this:
+    - **Find networks**, and **Read** of **Modbus test read**;
+    - the DO buttons, **Identify** and **Format the card**;
+    - OK of a dialog during its action;
+    - **Save and restart**. It is disabled from the click to the answer, also during its confirmation (#290). A control that goes away after its action does not keep the focus yet (#398). A live region gives the result of **Find networks** and of **Read**.
+- While a transfer locks the install area of the card **Firmware** (`inert`), the focus in it goes to the lock text. At the end, the focus goes back to its control, or to **Install** (#376). The page does not move a focus that is not in the area. When the box of a refusal goes, the focus on its button goes to the button of the action (**Install**, or **Restart into the other slot**). **Restart into the other slot** is disabled with `aria-disabled`, so it keeps the focus while the gateway restarts.
 - Each `renderForms()` mounts the components again. Thus a typed text or the option "(invalid value)" lasts until the next draw of the form.
 - `mount()` of `ui.jsx` adds its element to the mounts of `store.js` (`addMount()`). `note191()` and `clear191()` put the notes of an element in a mount into the store (`owned()`), and the component shows them.
 - `ip4Blur()` sets the value of a control and sends an input event. The control then writes its key. The controls keep `data-p` and `data-perr`, thus the selectors of the tests find them.

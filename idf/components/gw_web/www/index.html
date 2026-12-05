@@ -24,7 +24,11 @@ button.pri{background:var(--acc);border-color:var(--acc);color:#fff}button.sel{b
 /* dark theme: white text on the light blue --acc has a contrast of 2.4:1; dark text has 7.3:1 (WCAG AA: 4.5:1) */
 @media (prefers-color-scheme:dark){button.pri{color:var(--bg)}}
 /* a disabled button looks disabled (for example "Remove type" of a type that devices use, #213) */
-button:disabled{opacity:.45;cursor:default}
+/* #376: a button that is not possible now but keeps the focus: aria-disabled, not disabled (a busy
+   button also has aria-busy). The rows of the Wi-Fi networks have their own look */
+button:disabled,button[aria-disabled=true]:not(.net){opacity:.45;cursor:default}
+/* a text for a screen reader only (a live region) */
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line)}
 td input,td select{width:100%;margin:0;padding:3px 4px}
 .ok{color:var(--ok)}.bad{color:var(--bad)}.mut{color:var(--mut)}.warn{color:var(--warn)}.err{outline:2px solid var(--bad)}.wrn{outline:2px solid var(--warn)}
@@ -78,7 +82,7 @@ body{min-height:100vh;display:flex;flex-direction:column}main{flex:1 0 auto;widt
 #bar .in{max-width:1100px;margin:auto;padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 #bar .st{flex:1;min-width:220px;display:flex;gap:4px 14px;flex-wrap:wrap;align-items:center}
 #bar #msg{margin:0;max-height:30vh;overflow:auto}#bar #msg.fe{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-#b-save[aria-busy=true]{opacity:.7;cursor:progress}#bar .act{display:flex;gap:8px}
+/* Save and restart shows the progress of its request (#290) */#b-save[aria-busy=true]{opacity:.7;cursor:progress}#bar .act{display:flex;gap:8px}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--warn);margin-right:6px;vertical-align:1px}
 .ferr,.fwarn{font-size:12px;margin-top:3px}.ferr{color:var(--bad)}.fwarn{color:var(--warn)}td .ferr,td .fwarn{display:block;min-width:10em;white-space:normal}
 input.err,select.err{border-color:var(--bad)}
@@ -99,7 +103,7 @@ button.danger{border-color:var(--bad);color:var(--bad)}button.dgo{background:var
  #dlg h3{font-size:17px}#dlg label{font-size:13px}#dlg input{padding:10px;font-size:16px}#dlg .act{flex-direction:column-reverse}#dlg .act button{min-height:44px;width:100%}}
 /* #206 the name in the header; #207 Identify; #209 #203 the card Restart and reset; #200 #199 the card Log */
 header .who{flex:1;min-width:0}header .who h1{flex:none}header .sub{font-size:12px;color:var(--mut);margin-top:1px}
-#ident:disabled,#rr-card button:disabled{opacity:.45;cursor:default}
+#rr-card button:disabled{opacity:.45;cursor:default}
 .zone{border:1px solid var(--bad);background:var(--badbg);border-radius:6px;padding:10px 12px;margin-top:16px}.zone h3{font-size:14px;margin:0 0 6px;color:var(--bad)}.zone p{margin:0 0 10px;max-width:760px}
 details.card>summary{cursor:pointer}details.card>summary h2{display:inline;margin:0}
 .ldot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:6px;vertical-align:1px}.ldot.pz{background:var(--warn)}
@@ -255,7 +259,7 @@ button.coll .car{display:inline-block;width:1.1em;color:var(--mut)}
   <div id="fw-pcfg" class="prevcfg hidden"></div>
   <div id="fw-panel"></div>
   <div id="fw-ref" class="refuse hidden" role="alert"></div>
-  <div class="inst"><h3>Install a new image</h3><div id="fw-lock" class="lockmsg hidden"></div>
+  <div class="inst"><h3>Install a new image</h3><div id="fw-lock" class="lockmsg hidden" tabindex="-1"></div>
    <div id="fw-inst">
     <div class="fld" style="margin-top:8px"><span class="lbl" id="fw-l-src">Source</span><div class="src" role="radiogroup" aria-labelledby="fw-l-src">
      <button type="button" role="radio" aria-checked="false" data-src="url"><i class="rd"></i><span><b>From a URL</b><span class="d">The gateway downloads the image from an HTTPS server.</span></span></button>

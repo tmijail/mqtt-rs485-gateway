@@ -2,6 +2,10 @@
 // the REST client. This module imports nothing: tags.js reads its lists at evaluation time.
 // The other modules change cfg and tab with setCfg and setTab.
 export const $=s=>document.querySelector(s);
+/* #376: a button whose request or action runs: aria-disabled and aria-busy, not disabled, so that it
+   keeps the focus; its handler ignores a click while busy (isBusy) */
+export function setBusy(el,on){for(const a of ["aria-disabled","aria-busy"])if(on)el.setAttribute(a,"true");else el.removeAttribute(a)}
+export const isBusy=el=>el.getAttribute("aria-busy")==="true";
 export let cfg=null,tab="status";
 /* #167: the full value sets of gw_config.c (k_parity_names, k_area_names, k_type_names,
    k_word_names, k_naming_names); the host test check_web_lists compares them */
