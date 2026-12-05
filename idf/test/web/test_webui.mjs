@@ -2506,6 +2506,34 @@ test("a note and the hint of a field both describe its control, the note first; 
     assert.equal(await page.getAttribute(o, "aria-describedby"), "h-otamqtt");
 });
 
+test("two notes and the hint of a field: the first note, then the hint; without the error, the note of the type, then the hint (#405)", async () => {
+    await open({ config: fullWith((d) => { d.ota.mqtt = "yes"; }) });
+    await tab("config");
+    const o = '[data-p="ota.mqtt"]';
+    const dry = (status, body) => page.route((u) => u.pathname === "/api/config" && u.search === "?dry_run=1",
+        (r) => r.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) }));
+    await dry(400, { error: "ota.mqtt: an error", path: "ota.mqtt" });
+    await page.fill('[data-p="mqtt.keepalive_s"]', "31");
+    assert.equal(await check(), false);
+    await page.locator(`${o} ~ .ferr`).waitFor();
+    assert.deepEqual(await notesAt("ota.mqtt"), [["ferr", "An error"], ["fwarn", BOOL373("yes")]]);
+    // only the first note (the error), then the hint: not the note of the type
+    assert.equal(await page.getAttribute(o, "aria-describedby"), `${await page.$eval(`${o} ~ .ferr`, (e) => e.id)} h-otamqtt`);
+    assert.equal(await page.getAttribute(o, "aria-invalid"), "true");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    // a check without the error (the mock refuses the text "yes"): no aria-invalid
+    await dry(200, { ok: true, saved: false });
+    assert.equal(await check(), true);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    assert.deepEqual(await notesAt("ota.mqtt"), [["fwarn", BOOL373("yes")]]);
+    assert.equal(await page.getAttribute(o, "aria-describedby"), "tn-ota.mqtt h-otamqtt");
+    assert.equal(await page.getAttribute(o, "aria-invalid"), null);
+    // a new draw of the form: the same order
+    await tab("json");
+    await tab("config");
+    assert.equal(await page.getAttribute(o, "aria-describedby"), "tn-ota.mqtt h-otamqtt", "after a new draw");
+});
+
 test("the hint of Update from MQTT follows the group and the Edge Node of Sparkplug, also from the JSON tab (#223, #328)", async () => {
     await open();
     await tab("config");
@@ -2932,6 +2960,9 @@ test("an error of store & forward shows at its control (#191, #221, #329)", asyn
     await page.fill(SF.kb, "131072");
     assert.equal(await check(), true);
     assert.equal(await page.locator("#f-sf .ferr").count(), 0);
+    // #405: without the error, only the hint again
+    assert.equal(await page.getAttribute(SF.kb, "aria-describedby"), "sf-kb-h");
+    assert.equal(await page.getAttribute(SF.kb, "aria-invalid"), null);
 });
 
 test("the lists keep a stored value of a wrong type when the form only shows it (A1, #329)", async () => {
@@ -3102,6 +3133,8 @@ test("the errors of store & forward at Keep the changes, at the spill and at the
     await validateWith((j) => { j.sparkplug.store_forward = { enabled: true, sd: { enabled: "y" } }; });
     await page.locator("#sf-sd + .ferr").waitFor();
     assert.equal(await page.getAttribute("#sf-sd", "aria-invalid"), "true");
+    // #405: the error first, then the hint of the checkbox
+    assert.equal(await page.getAttribute("#sf-sd", "aria-describedby"), `${await page.getAttribute("#sf-sd + .ferr", "id")} sf-sd-h`);
     await validateWith((j) => { j.sparkplug.store_forward = 5; });
     await page.locator("#f-sf + .ferr").waitFor();
     assert.match(await page.textContent("#f-sf + .ferr"), /^Expected true, false or an object/);
