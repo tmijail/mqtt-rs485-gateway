@@ -523,7 +523,11 @@ async function pageWidth() {
 async function discard() {
     const n = (await page.textContent("#b-chg")).match(/^\d+ changes?/)[0];
     await page.click("#b-disc");
+    // OK reads the saved configuration and then draws the form again: wait for that answer and the draw
+    const got = page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === "/api/config");
     await (await dialog(`Discard the ${n}?`)).click();
+    await got;
+    await settle();
 }
 
 /** #290: with no change, the bar of the changes is not shown. */
