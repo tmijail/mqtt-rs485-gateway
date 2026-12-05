@@ -2437,10 +2437,11 @@ test("Find networks gives the error of the scan; a phone gets Tap; an SSID with 
 test("the warnings of web.enabled and web.https show at their fields while they are off, as the descriptions of their checkboxes (#193, #221, #328, #377)", async () => {
     await open();
     await tab("config");
-    // #377: the aria-describedby of the two checkboxes, when its element exists (else undefined)
+    // #377: the aria-describedby of the two checkboxes, when each of its ids has an element (else undefined);
+    // #405: it can have two ids (a note, then the warning)
     const desc = () => page.evaluate(() => ["web.enabled", "web.https"].map((p) => {
         const d = document.getElementById(`i-${p}`).getAttribute("aria-describedby");
-        return d && document.getElementById(d)?.id;
+        return d && (d.split(" ").every((id) => document.getElementById(id)) ? d : undefined);
     }));
     assert.equal(await page.locator("#f-web .lwarn").count(), 0);
     assert.deepEqual(await desc(), [null, null], "on: no description");
