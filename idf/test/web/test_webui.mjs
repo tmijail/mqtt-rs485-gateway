@@ -2607,8 +2607,8 @@ test("a summary shows a boolean of a wrong type as \"?\", and a closed card coun
     assert.equal(sums.net, "DHCP ?");
     assert.equal(sums.wifi, "Wi-Fi ?");
     assert.equal(sums.v6, "IPv6 ?");
-    assert.equal(sums.web, "Enabled ? · HTTPS ? · user admin");
-    assert.equal(sums.mqtt, "192.168.1.10:? · TLS ? · MQTT 5 · 1 backup broker");
+    assert.equal(sums.web, "Enabled ?", "an unknown Enabled: only its \"?\", as Wi-Fi, IPv6 and Modbus TCP");
+    assert.equal(sums.mqtt, "192.168.1.10:1883 · TLS ? · MQTT 5 · 1 backup broker", "only a stored true is TLS on: port 1883, as the row of the primary broker");
     assert.equal(sums.ota, "Update from MQTT: ? · CA ca.pem");
     assert.equal(sums.mbtcp, "Enabled ?");
     // the header counts the notes of a wrong type: a warning, not an error
@@ -2629,10 +2629,19 @@ test("a summary shows a boolean of a wrong type as \"?\", and a closed card coun
 test("a device prefix that is not a text shows the note of a wrong type, and the header of the card counts it (#396)", async () => {
     await open({ config: fullWith((d) => { d.sparkplug.device_prefix = 5; }) });
     await tab("config");
-    assert.equal(await page.textContent('[id="tn-sparkplug.device_prefix"]'), "The stored value is the number 5, not a text. Type the value again.");
+    const NOTE = "The stored value is the number 5, not a text. Add a level with + level and type it.";
+    assert.equal(await page.textContent('[id="tn-sparkplug.device_prefix"]'), NOTE);
+    assert.equal(await page.getAttribute("[data-add-lvl]", "aria-describedby"), "tn-sparkplug.device_prefix", "the note describes + level");
     assert.equal(await page.locator("[data-lvl]").count(), 0, "no levels");
     assert.equal(await page.locator('#f-pfx[role="group"] [id="tn-sparkplug.device_prefix"]').count(), 1, "the note is in the group of the levels");
     assert.deepEqual(await badge396("spb"), ["1 warning", "ebadge w"]);
+    // a check: one error at the group, with the text of the note; the note hides, and the header counts one error
+    await page.fill('[data-p="mqtt.keepalive_s"]', "31");
+    assert.equal(await check(), false);
+    await page.locator("#f-pfx + .ferr").waitFor();
+    assert.equal(await page.textContent("#f-pfx + .ferr"), NOTE);
+    assert.equal(await page.isVisible('[id="tn-sparkplug.device_prefix"]'), false, "the note hides while the error shows");
+    assert.deepEqual(await badge396("spb"), ["1 error", "ebadge"]);
     await tab("json");
     assert.equal((await rawJson()).sparkplug.device_prefix, 5, "the form changes no stored value (#310)");
     await tab("config");
@@ -2667,6 +2676,7 @@ test("the header of a card counts its errors and its notes of a wrong type toget
     assert.deepEqual(await badge396("web"), ["", "ebadge hidden"]);
     await editJson((j) => { j.web.https = "no"; j.devices[0].tags[0].units = "V"; });
     assert.deepEqual(await badge396("web"), ["1 warning", "ebadge w"]);
+    assert.equal(await page.textContent(SUM("web")), "HTTPS ? · user admin");
     assert.deepEqual(await badge396("dev"), ["", "ebadge hidden"]);
     // a check: an error and a warning in one card, in the color of the errors
     await check();

@@ -45,7 +45,8 @@ export function ccReveal(el){if(!el||!el.closest)return;const d=el.closest(".dbo
    of a wrong type (tn-…, #373), so that a closed card shows them before a check */
 export function ccBadge(){document.querySelectorAll("#tab-config .card.cc").forEach(c=>{let n=0,w=0;const e=c.querySelector(":scope>h2.ch>.ebadge");
  /* a note in a field that does not apply (.fld.hidden, a detail of a tag) does not show: not counted */
- c.querySelectorAll('.ferr,.fwarn[id^="tn-"]').forEach(x=>{if(x.classList.contains("ferr"))n++;else if(!x.closest(".fld.hidden"))w++});
+ /* nor a note of a static container with an error of the check: the error tells it (note191 of save.jsx) */
+ c.querySelectorAll('.ferr,.fwarn[id^="tn-"]').forEach(x=>{if(x.classList.contains("ferr"))n++;else if(!x.closest('.fld.hidden,[data-perr]:has(+.ferr)'))w++});
  if(e){e.textContent=jn([n?plur(n,"error"):"",w?plur(w,"warning"):""]);e.classList.toggle("hidden",!n&&!w);e.classList.toggle("w",!n&&!!w)}})}
 /* the summaries of the values, from the form (not the live status): the controls write cfg at
    each input, and a typed number shows its text (textNow() of store.js) */
@@ -64,10 +65,10 @@ const CCSUM={
  v6:()=>q(ccBool("network.ipv6.enabled",false),jn(["On",q(ccBool("network.ipv6.slaac",true),"SLAAC","","SLAAC"),val("network.ipv6.address")]),"Off","IPv6"),
  ntp:()=>ccList("ntp.servers").join(", ")||"pool.ntp.org",
  mqtt:()=>{const t=ccBool("mqtt.tls.enabled",false),n=arr("mqtt.backup_brokers").length;
-  return jn([`${val("mqtt.host")}:${val("mqtt.port")||q(t,8883,1883)}`,q(t,"TLS","","TLS"),val("mqtt.protocol")==="5"?"MQTT 5":"",n?plur(n,"backup broker"):""])},
+  return jn([`${val("mqtt.host")}:${val("mqtt.port")||(t===true?8883:1883)}`,q(t,"TLS","","TLS"),val("mqtt.protocol")==="5"?"MQTT 5":"",n?plur(n,"backup broker"):""])},
  spb:()=>`Group ${val("sparkplug.group_id")} · Edge Node ${val("sparkplug.edge_node_id")} · naming ${val("sparkplug.naming")||"sparkplug"}`,
  ota:()=>jn([`Update from MQTT: ${q(ccBool("ota.mqtt",false),"on","off")}`,val("ota.ca_file")?`CA ${val("ota.ca_file")}`:""]),
- web:()=>{const e=ccBool("web.enabled",true);return e===false?"Off":jn([e===null?"Enabled ?":"",q(ccBool("web.https",true),`HTTPS · port ${val("web.https_port")||443}`,`HTTP · port ${val("web.port")||80}`,"HTTPS"),`user ${val("web.username")||"admin"}`])},
+ web:()=>{const e=ccBool("web.enabled",true);return e===false?"Off":e===null?"Enabled ?":jn([q(ccBool("web.https",true),`HTTPS · port ${val("web.https_port")||443}`,`HTTP · port ${val("web.port")||80}`,"HTTPS"),`user ${val("web.username")||"admin"}`])},
  certs:()=>{const W=wc.value,FILES=pf.value&&pf.value.files,c=W&&W.current,w=c?`HTTPS ${c.source==="loaded"?"plant certificate":"self-signed"}${W.pending?" (new one waits for the restart)":""}`:"";if(!FILES)return w;
   const d=FILES.flatMap(f=>(f.certs||[]).map(c=>c.not_after)).filter(x=>x).sort()[0];
   return jn([w,FILES.length?plur(FILES.length,"PEM file"):"No PEM files",d?`first expiry ${d}`:""])},

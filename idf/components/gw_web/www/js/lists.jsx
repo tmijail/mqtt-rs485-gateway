@@ -114,13 +114,20 @@ function Prefix() {
                 <button type="button" data-del-lvl={i} title={rl} aria-label={rl} onClick={() => setLevels(lv.filter((_, j) => j !== i))}>x</button>
             </span>
         ); })}
-        <button data-add-lvl="1" onClick={() => setLevels([...lv, ""], true)}>+ level</button>
-        <PfxNote />
+        <AddLvl />
     </Fragment>;
 }
-/* #396: a stored device_prefix that is not a text shows no levels: the note of #373 tells its type
-   and the action, in the group of the levels. The form does not change the value (#310) */
-const PfxNote = () => <Notes ns={withType([], typeNote(keyOf(PFX).value, "str"), `tn-${PFX}`)} />;
+/* + level, and the note of #396: a stored device_prefix that is not a text shows no levels, and the note
+   of #373 tells its type and the action. The note is the description of + level, the only control
+   then. The form does not change the value (#310). A component of its own: an input in a level
+   writes the key, and must not draw the levels again (the typed text stays) */
+function AddLvl() {
+    const t = typeNote(keyOf(PFX).value, "pfx"), id = `tn-${PFX}`;
+    return <>
+        <button data-add-lvl="1" aria-describedby={t ? id : undefined} onClick={() => setLevels([...lv, ""], true)}>+ level</button>
+        <Notes ns={withType([], t, id)} />
+    </>;
+}
 
 /* #221: sparkplug.store_forward is true, false or {enabled, sd: {enabled, max_kb}} (gw_config.c
    parse_store_forward). Decision of the product owner: the UI writes true or false when the spill

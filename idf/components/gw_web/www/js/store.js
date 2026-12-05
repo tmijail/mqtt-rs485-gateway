@@ -87,7 +87,9 @@ export function textNow(p) {
  * "pw", "int", "num" or "bool"), or null. Decision A1: the form does not convert the value when it
  * only shows it. The text tells the stored type and the action.
  */
-const TYPES = { bool: ["boolean", "true or false", "Set the checkbox again."], int: ["number", "a number"], num: ["number", "a number"], str: ["string", "a text"], pw: ["string", "a text"] };
+const TYPES = { bool: ["boolean", "true or false", "Set the checkbox again."], int: ["number", "a number"], num: ["number", "a number"], str: ["string", "a text"], pw: ["string", "a text"],
+    /* #396: the device prefix has no field while its value is not a text */
+    pfx: ["string", "a text", "Add a level with + level and type it."] };
 export function typeNote(v, kind) {
     const [want, not, act = "Type the value again."] = TYPES[kind] || [];
     if (v == null || !want || typeof v === want) return null;
