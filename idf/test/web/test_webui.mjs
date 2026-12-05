@@ -2481,23 +2481,24 @@ test("a stored web.enabled and web.https of false describe their checkboxes at t
     assert.equal(await check(), false);
     const e = page.locator('[data-p="web.https"] ~ .ferr');
     await e.waitFor();
-    // #405: the error first, then the warning
-    assert.equal(await by("web.https"), `${await e.getAttribute("id")} lw-web.https`, "the error first, then the warning");
-    for (const id of (await by("web.https")).split(" ")) assert.equal(await page.locator(`[id="${id}"]`).count(), 1, `${id} exists`);
+    // #405: the error first, then the warning (its element: "the warning stays" below)
+    const eid = await e.getAttribute("id");
+    assert.equal(await by("web.https"), `${eid} lw-web.https`, "the error first, then the warning");
+    assert.equal(await page.locator(`[id="${eid}"]`).count(), 1);
     assert.equal(await page.getAttribute('[data-p="web.https"]', "aria-invalid"), "true");
     assert.equal(await page.locator('[id="lw-web.https"]').count(), 1, "the warning stays");
     assert.equal(await by("web.enabled"), "lw-web.enabled");
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("a note and the hint of a field both describe its control, the note first; the visible text does not change (#405)", async () => {
+test("a note and the hint of a field both describe its control, the note first; the notes and the hint stay as they are (#405)", async () => {
     await open({ config: fullWith((d) => { d.ota.mqtt = "yes"; d.mqtt.keepalive_s = "30"; }) });
     await tab("config");
     const o = '[data-p="ota.mqtt"]', k = '[data-p="mqtt.keepalive_s"]';
     // a stored value of a wrong type: its note, then the hint of the field
     assert.equal(await page.getAttribute(o, "aria-describedby"), "tn-ota.mqtt h-otamqtt");
-    assert.deepEqual(await page.evaluate(() => [...document.getElementById("i-ota.mqtt").parentElement.querySelectorAll(".hint, .fwarn, .ferr")]
-        .map((e) => [e.className, e.id])), [["fwarn", "tn-ota.mqtt"], ["hint", "h-otamqtt"]], "the same notes and hint as before");
+    assert.deepEqual(await notesAt("ota.mqtt"), [["fwarn", BOOL373("yes")]], "the note shows as before");
+    assert.equal(await page.getAttribute("#h-otamqtt", "class"), "hint", "the hint shows as before");
     // a field without a hint: only its note (no space, no empty id)
     assert.equal(await page.getAttribute(k, "aria-describedby"), "tn-mqtt.keepalive_s");
     // a value of the right type: only the hint
