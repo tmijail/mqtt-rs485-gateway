@@ -80,13 +80,17 @@ function Params({ j }) {
         <div class="sect">Tags</div>
     </>;
 }
+/* #379: the controls of a row have the name of the parameter in their names ("Type of Rated kW",
+   "Remove the parameter Rated kW"), or its number while it has no name ("Type of parameter 2",
+   "Remove the parameter 2"). The name field always has the number ("Name of parameter 2") */
 function Param({ j, k }) {
     const p = (f) => `device_types.${j}.params.${k}.${f}`, [ty, known] = ptype(keyOf(p("type")).value);
+    const v = keyOf(p("name")).value, nm = typeof v === "string" && v.trim() ? v.trim() : null, of = nm ?? `parameter ${k + 1}`;
     return <div class="prow">
-        <label><span class="pl">Parameter</span><Control path={p("name")} kind="str" ml={39} aria="Parameter" /></label>
-        <label><span class="pl">Type</span><Control path={p("type")} kind="sel" opts={PTYPES} aria="Type" /></label>
-        <label><span class="pl">Default</span><Control path={p("default")} kind={ty === "bool" ? "bool" : ty === "string" ? "str" : "num"} ml={ty === "string" ? 63 : undefined} aria="Default" anyType={!known} /></label>
-        <button data-del-par={`${j}|${k}`} aria-label="Remove the parameter">x</button>
+        <label><span class="pl">Parameter</span><Control path={p("name")} kind="str" ml={39} aria={`Name of parameter ${k + 1}`} /></label>
+        <label><span class="pl">Type</span><Control path={p("type")} kind="sel" opts={PTYPES} aria={`Type of ${of}`} /></label>
+        <label><span class="pl">Default</span><Control path={p("default")} kind={ty === "bool" ? "bool" : ty === "string" ? "str" : "num"} ml={ty === "string" ? 63 : undefined} aria={`Default of ${of}`} anyType={!known} /></label>
+        <button data-del-par={`${j}|${k}`} aria-label={`Remove the parameter ${nm ?? k + 1}`}>x</button>
     </div>;
 }
 

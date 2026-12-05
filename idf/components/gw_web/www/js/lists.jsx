@@ -110,7 +110,8 @@ function Prefix() {
                 {i > 0 && <span class="mut">:</span>}
                 <input data-lvl={i} value={x} maxLength={96} size={12} placeholder={`level ${i + 1}`} aria-label={`Level ${i + 1}`}
                     onInput={(ev) => storeLevels(lv.map((y, j) => (j === i ? ev.target.value.trim().replace(/:/g, "") : y)))} />
-                <button data-del-lvl={i} title="Remove this level" onClick={() => setLevels(lv.filter((_, j) => j !== i))}>x</button>
+                {/* #379: the number of the level in the name of x; not a submit button */}
+                <button type="button" data-del-lvl={i} title={`Remove the level ${i + 1}`} aria-label={`Remove the level ${i + 1}`} onClick={() => setLevels(lv.filter((_, j) => j !== i))}>x</button>
             </span>
         ))}
         <button data-add-lvl="1" onClick={() => setLevels([...lv, ""], true)}>+ level</button>

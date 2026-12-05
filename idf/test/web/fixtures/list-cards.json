@@ -12,8 +12,8 @@
    "div.row[style=margin-top: 8px;](button[data-ladd=bk][type=button](\"+ broker\") span.hint(\"Up to 3 backup brokers.\"))"
   ],
   "#f-pfx": [
-   "span.row[style=gap: 2px;](input[aria-label=Level 1][data-lvl=0][maxlength=96][placeholder=level 1][size=12]=\"acme\" button[data-del-lvl=0][title=Remove this level](\"x\"))",
-   "span.row[style=gap: 2px;](span.mut(\":\") input[aria-label=Level 2][data-lvl=1][maxlength=96][placeholder=level 2][size=12]=\"berlin\" button[data-del-lvl=1][title=Remove this level](\"x\"))",
+   "span.row[style=gap: 2px;](input[aria-label=Level 1][data-lvl=0][maxlength=96][placeholder=level 1][size=12]=\"acme\" button[aria-label=Remove the level 1][data-del-lvl=0][title=Remove the level 1][type=button](\"x\"))",
+   "span.row[style=gap: 2px;](span.mut(\":\") input[aria-label=Level 2][data-lvl=1][maxlength=96][placeholder=level 2][size=12]=\"berlin\" button[aria-label=Remove the level 2][data-del-lvl=1][title=Remove the level 2][type=button](\"x\"))",
    "button[data-add-lvl=1](\"+ level\")"
   ],
   "#f-sf": [
@@ -54,9 +54,9 @@
    "div.row[style=margin-top: 8px;](button[data-ladd=bk][disabled=][type=button](\"+ broker\") span.hint(\"Up to 3 backup brokers.\"))"
   ],
   "#f-pfx": [
-   "span.row[style=gap: 2px;](input[aria-label=Level 1][data-lvl=0][maxlength=96][placeholder=level 1][size=12]=\"a\" button[data-del-lvl=0][title=Remove this level](\"x\"))",
-   "span.row[style=gap: 2px;](span.mut(\":\") input[aria-label=Level 2][data-lvl=1][maxlength=96][placeholder=level 2][size=12]=\"b<c>\" button[data-del-lvl=1][title=Remove this level](\"x\"))",
-   "span.row[style=gap: 2px;](span.mut(\":\") input[aria-label=Level 3][data-lvl=2][maxlength=96][placeholder=level 3][size=12]=\"d\" button[data-del-lvl=2][title=Remove this level](\"x\"))",
+   "span.row[style=gap: 2px;](input[aria-label=Level 1][data-lvl=0][maxlength=96][placeholder=level 1][size=12]=\"a\" button[aria-label=Remove the level 1][data-del-lvl=0][title=Remove the level 1][type=button](\"x\"))",
+   "span.row[style=gap: 2px;](span.mut(\":\") input[aria-label=Level 2][data-lvl=1][maxlength=96][placeholder=level 2][size=12]=\"b<c>\" button[aria-label=Remove the level 2][data-del-lvl=1][title=Remove the level 2][type=button](\"x\"))",
+   "span.row[style=gap: 2px;](span.mut(\":\") input[aria-label=Level 3][data-lvl=2][maxlength=96][placeholder=level 3][size=12]=\"d\" button[aria-label=Remove the level 3][data-del-lvl=2][title=Remove the level 3][type=button](\"x\"))",
    "button[data-add-lvl=1](\"+ level\")"
   ],
   "#f-sf": [
@@ -77,8 +77,8 @@
    "div.row[style=margin-top: 8px;](button[data-ladd=bk][type=button](\"+ broker\") span.hint(\"Up to 3 backup brokers.\"))"
   ],
   "#f-pfx": [
-   "span.row[style=gap: 2px;](input[aria-label=Level 1][data-lvl=0][maxlength=96][placeholder=level 1][size=12]=\"acme\" button[data-del-lvl=0][title=Remove this level](\"x\"))",
-   "span.row[style=gap: 2px;](span.mut(\":\") input[aria-label=Level 2][data-lvl=1][maxlength=96][placeholder=level 2][size=12]=\"berlin\" button[data-del-lvl=1][title=Remove this level](\"x\"))",
+   "span.row[style=gap: 2px;](input[aria-label=Level 1][data-lvl=0][maxlength=96][placeholder=level 1][size=12]=\"acme\" button[aria-label=Remove the level 1][data-del-lvl=0][title=Remove the level 1][type=button](\"x\"))",
+   "span.row[style=gap: 2px;](span.mut(\":\") input[aria-label=Level 2][data-lvl=1][maxlength=96][placeholder=level 2][size=12]=\"berlin\" button[aria-label=Remove the level 2][data-del-lvl=1][title=Remove the level 2][type=button](\"x\"))",
    "button[data-add-lvl=1](\"+ level\")"
   ],
   "#f-sf": [
