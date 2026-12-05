@@ -7,8 +7,8 @@
 import { Fragment } from "preact";
 import { signal } from "@preact/signals";
 import { $, cfg } from "./core.js";
-import { get, keyOf, notesOf, refOf, textOf, write } from "./store.js";
-import { Control, mount, Noted, Notes, noteAttrs, Qi } from "./ui.jsx";
+import { get, keyOf, notesOf, refOf, textOf, typeNote, write } from "./store.js";
+import { Control, mount, Noted, Notes, noteAttrs, Qi, withType } from "./ui.jsx";
 import { grp } from "./status.jsx";
 
 /** #201 #216 #221: the lists of the document (p: the key, max: the limit, def: the default of the
@@ -59,7 +59,7 @@ const BKPH = matchMedia("(max-width:600px)");
 const phone = signal(BKPH.matches);
 function Brokers() {
     const a = keyOf("mqtt.backup_brokers").value, bk = Array.isArray(a) ? a : [];
-    const port = textOf("mqtt.port") || (keyOf("mqtt.tls.enabled").value ? "8883" : "1883"), ph = phone.value ? `${port} (the port of the primary broker)` : port;
+    const port = textOf("mqtt.port") || (keyOf("mqtt.tls.enabled").value === true ? "8883" : "1883"), ph = phone.value ? `${port} (the port of the primary broker)` : port;
     return <>
         <div class="tbox"><table><colgroup><col /><col /><col /><col /></colgroup><tbody>
             <tr class="bkh"><th>Order</th><th>Host</th><th>Port</th><th /></tr>
@@ -114,8 +114,19 @@ function Prefix() {
                 <button type="button" data-del-lvl={i} title={rl} aria-label={rl} onClick={() => setLevels(lv.filter((_, j) => j !== i))}>x</button>
             </span>
         ); })}
-        <button data-add-lvl="1" onClick={() => setLevels([...lv, ""], true)}>+ level</button>
+        <AddLvl />
     </Fragment>;
+}
+/* + level, and the note of #396: a stored device_prefix that is not a text shows no levels, and the note
+   of #373 tells its type and the action. The note is the description of + level, the only control
+   then. The form does not change the value (#310). A component of its own: an input in a level
+   writes the key, and must not draw the levels again (the typed text stays) */
+function AddLvl() {
+    const t = typeNote(keyOf(PFX).value, "pfx"), id = `tn-${PFX}`;
+    return <>
+        <button data-add-lvl="1" aria-describedby={t ? id : undefined} onClick={() => setLevels([...lv, ""], true)}>+ level</button>
+        <Notes ns={withType([], t, id)} />
+    </>;
 }
 
 /* #221: sparkplug.store_forward is true, false or {enabled, sd: {enabled, max_kb}} (gw_config.c

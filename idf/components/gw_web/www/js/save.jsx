@@ -54,6 +54,9 @@ function bare191(m,path){m=String(m||"");if(path&&m.startsWith(path+": "))m=m.sl
 function clear191(){document.querySelectorAll(".ferr,.fwarn").forEach(e=>{if(!owned(e))e.remove()});
  document.querySelectorAll(".err,.wrn").forEach(e=>{if(owned(e))return;e.classList.remove("err","wrn");e.removeAttribute("aria-invalid");e.removeAttribute("aria-describedby")});clearNotes();ccBadge()}
 function note191(el,text,cls){if(owned(el)){addNote(el.dataset.p||el.dataset.perr||el.id,text,cls);ccReveal(el);ccBadge();return}
+ /* #373, #396: the "Expected …" error of a static container whose component shows a note of a wrong type
+    (tn-<key>): the error tells the stored type and the action, and the note hides while it shows (CSS, ccBadge) */
+ const tn=cls==="err"&&/^Expected /.test(text)&&document.getElementById(`tn-${el.dataset.perr||el.dataset.p}`);if(tn)text=tn.textContent;
  const s=document.createElement("span");s.className=cls==="err"?"ferr":"fwarn";s.id="fm"+(++fn191);s.textContent=text;
  el.classList.add(cls);el.insertAdjacentElement("afterend",s);if(cls==="err")el.setAttribute("aria-invalid","true");el.setAttribute("aria-describedby",s.id);ccReveal(el);ccBadge()}
 /* the device, the tag and the label of a field, for example "Pump1 · Unit ID" */

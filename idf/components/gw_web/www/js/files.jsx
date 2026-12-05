@@ -60,8 +60,9 @@ function Info({ path, kind }) {
 }
 /* the empty option of ota.ca_file: the CA of the download */
 function otaNone() {
-    const t = keyOf("mqtt.tls.enabled").value, ca = textOf("mqtt.tls.ca_file");
-    return t != null && !!t && ca ? `(empty: the MQTT CA file, ${ca})` : "(empty: the public root CAs)";
+    /* #396: only a stored true is TLS on (a value of a wrong type is not, #373) */
+    const t = keyOf("mqtt.tls.enabled").value === true, ca = textOf("mqtt.tls.ca_file");
+    return t && ca ? `(empty: the MQTT CA file, ${ca})` : "(empty: the public root CAs)";
 }
 /**
  * A key that names a PEM file of the gateway: a select of the files of @p kind ("certificates"

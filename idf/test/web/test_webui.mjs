@@ -1938,6 +1938,7 @@ test("a stored value of a wrong type tells its type and the action at its field;
     // #377: the note describes the checkbox of web.https, not its warning, which does not show
     assert.deepEqual(await box('[data-p="web.https"]'), [false, true, "tn-web.https"]);
     assert.doesNotMatch(await page.textContent("#f-dev [data-dev=\"0\"] .tsum"), /disabled/, "the text \"no\" is not \"disabled\"");
+    assert.match(await page.textContent("#f-dev [data-dev=\"0\"] .tsum"), / · enabled \?$/, "#396: the summary shows the wrong type as \"?\"");
     assert.equal(await page.locator("#lw-web\\.https").count(), 0, "no HTTP warning for the text \"false\": the note of the field tells it");
     await noChanges();
     // a check: the error of the field is the note, not "Expected ..."
@@ -2592,6 +2593,96 @@ test("a stored web.enabled of a wrong type: a click on gives an empty region, a 
     assert.equal(await said(), WEBOFF409,
         "off: its warning");
     assert.equal(await page.locator('[id="lw-web.enabled"]').count(), 1);
+});
+
+/** #396: the badge of the header of the card @p cc: [text, classes] */
+const badge396 = (cc) => page.$eval(BADGE(cc), (b) => [b.textContent, b.className]);
+test("a summary shows a boolean of a wrong type as \"?\", and a closed card counts the notes of a wrong type (#396)", async () => {
+    await open({ config: fullWith((d) => {
+        d.network.dhcp = "no"; d.network.wifi.enabled = "yes"; d.network.ipv6.enabled = 1; d.web.enabled = 0; d.web.https = "false";
+        d.mqtt.tls.enabled = "no"; delete d.mqtt.port; d.ota.mqtt = "on"; d.modbus_tcp.enabled = "x";
+    }) });
+    await tab("config");
+    const sums = await fieldSums();
+    assert.equal(sums.net, "DHCP ?");
+    assert.equal(sums.wifi, "Wi-Fi ?");
+    assert.equal(sums.v6, "IPv6 ?");
+    assert.equal(sums.web, "Enabled ?", "an unknown Enabled: only its \"?\", as Wi-Fi, IPv6 and Modbus TCP");
+    assert.equal(sums.mqtt, "192.168.1.10:1883 · TLS ? · MQTT 5 · 1 backup broker", "only a stored true is TLS on: port 1883, as the row of the primary broker");
+    assert.equal(sums.ota, "Update from MQTT: ? · CA ca.pem");
+    assert.equal(sums.mbtcp, "Enabled ?");
+    // the header counts the notes of a wrong type: a warning, not an error
+    assert.deepEqual(await badge396("net"), ["1 warning", "ebadge w"]);
+    assert.deepEqual(await badge396("web"), ["2 warnings", "ebadge w"]);
+    // a value of the right type: the summary and the count follow
+    await page.check('[data-p="network.dhcp"]');
+    await page.waitForFunction((s) => document.querySelector(s).classList.contains("hidden"), BADGE("net"));
+    assert.deepEqual([await page.textContent(SUM("net")), await badge396("net")], ["DHCP · gw01", ["", "ebadge hidden"]]);
+    // TLS of a wrong type is not TLS: the port of the primary broker and the CA of the image download
+    assert.equal(await page.textContent("#bk-p"), "1883");
+    assert.equal(await page.textContent('[data-p="ota.ca_file"] option[value=""]'), "(empty: the public root CAs)");
+    await tab("json");
+    const j = await rawJson();
+    assert.deepEqual([j.network.wifi.enabled, j.web.https, j.mqtt.tls.enabled], ["yes", "false", "no"], "the form changes no stored value (#310)");
+});
+
+test("a device prefix that is not a text shows the note of a wrong type, and the header of the card counts it (#396)", async () => {
+    await open({ config: fullWith((d) => { d.sparkplug.device_prefix = 5; }) });
+    await tab("config");
+    const NOTE = "The stored value is the number 5, not a text. Add a level with + level and type it.";
+    assert.equal(await page.textContent('[id="tn-sparkplug.device_prefix"]'), NOTE);
+    assert.equal(await page.getAttribute("[data-add-lvl]", "aria-describedby"), "tn-sparkplug.device_prefix", "the note describes + level");
+    assert.equal(await page.locator("[data-lvl]").count(), 0, "no levels");
+    assert.equal(await page.locator('#f-pfx[role="group"] [id="tn-sparkplug.device_prefix"]').count(), 1, "the note is in the group of the levels");
+    assert.deepEqual(await badge396("spb"), ["1 warning", "ebadge w"]);
+    // a check: one error at the group, with the text of the note; the note hides, and the header counts one error
+    await page.fill('[data-p="mqtt.keepalive_s"]', "31");
+    assert.equal(await check(), false);
+    await page.locator("#f-pfx + .ferr").waitFor();
+    assert.equal(await page.textContent("#f-pfx + .ferr"), NOTE);
+    assert.equal(await page.isVisible('[id="tn-sparkplug.device_prefix"]'), false, "the note hides while the error shows");
+    assert.deepEqual(await badge396("spb"), ["1 error", "ebadge"]);
+    await tab("json");
+    assert.equal((await rawJson()).sparkplug.device_prefix, 5, "the form changes no stored value (#310)");
+    await tab("config");
+    // a new level replaces the value: the note goes
+    await page.click("[data-add-lvl]");
+    await page.fill('[data-lvl="0"]', "acme");
+    await page.locator('[id="tn-sparkplug.device_prefix"]').waitFor({ state: "detached" });
+    await tab("json");
+    assert.equal((await rawJson()).sparkplug.device_prefix, "acme");
+});
+
+/* #396: the badge counts the errors and the notes of a wrong type of a card together, and only the
+   notes that show: a note in a tag row of a closed card counts, a note in a detail field of a tag
+   that does not apply (.fld.hidden) does not. A draw from the JSON tab updates the counts. */
+test("the header of a card counts its errors and its notes of a wrong type together, only the notes that show (#396)", async () => {
+    await open({ config: fullWith((d) => {
+        d.network.dhcp = "no"; d.network.hostname = 5; d.network.ipv6.slaac = "yes"; d.ota.mqtt = {};
+        /* Voltage is a float32 tag: Length and Bit offset do not apply, and an empty text or list shows no value */
+        Object.assign(d.devices[0].tags[0], { units: 5, length: [], bit_offset: " " });
+    }) });
+    await tab("config");
+    const sums = await fieldSums();
+    assert.equal(sums.v6, "On · SLAAC ? · 2001:db8::50", "SLAAC of a wrong type in an enabled IPv6");
+    assert.equal(sums.ota, "Update from MQTT: ? · CA ca.pem", "an object is not on");
+    assert.deepEqual(await badge396("net"), ["2 warnings", "ebadge w"]);
+    // the notes of the detail fields that do not apply are in the page, but not counted
+    assert.equal(await page.locator('.fld.hidden [id="tn-devices.0.tags.0.length"], .fld.hidden [id="tn-devices.0.tags.0.bit_offset"]').count(), 2);
+    await page.click(COLL("dev"));
+    await page.locator("#f-dev").waitFor({ state: "hidden" });
+    assert.deepEqual(await badge396("dev"), ["1 warning", "ebadge w"], "a closed card: only the note of Units of the tag row");
+    // a draw from the JSON tab: a new note counts, a corrected value removes its count
+    assert.deepEqual(await badge396("web"), ["", "ebadge hidden"]);
+    await editJson((j) => { j.web.https = "no"; j.devices[0].tags[0].units = "V"; });
+    assert.deepEqual(await badge396("web"), ["1 warning", "ebadge w"]);
+    assert.equal(await page.textContent(SUM("web")), "HTTPS ? · user admin");
+    assert.deepEqual(await badge396("dev"), ["", "ebadge hidden"]);
+    // a check: an error and a warning in one card, in the color of the errors
+    await check();
+    await page.locator(".ferr").first().waitFor({ state: "attached" });
+    assert.equal(await page.textContent("#msg"), "1 error: Network (Ethernet) · Hostname · Go to the field");
+    assert.deepEqual(await badge396("net"), ["1 error · 1 warning", "ebadge"]);
 });
 
 test("the hint of Update from MQTT follows the group and the Edge Node of Sparkplug, also from the JSON tab (#223, #328)", async () => {
