@@ -32,6 +32,9 @@ export function xOpen(b,pin){
  /* the open explainer of this button: a new state only when pin or the sheet changes */
  if(!x||x.pin!==p||x.sheet!==sh){btn(b,true);xpl.value={b,pin:p,sheet:sh,left:x?x.left:null,top:x?x.top:null}}
  xPos();if(sh&&pin)XPL().querySelector(".x").focus();
+ /* #403: a sheet that a resize makes a popup hides Close (a popup has no Close): the focus in it goes
+    back to the (?) button, so that Esc and Tab go on from there (xskip: the focus does not open it again) */
+ else if(x&&x.sheet&&!sh&&inXpl(document.activeElement)){xskip=b;b.focus()}
 }
 /** #334: after a new draw of the Status tab: the popup follows its (?) button, and it closes when
  *  the button went away (for example the writes refused of a device at 0). */

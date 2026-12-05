@@ -1756,6 +1756,28 @@ test("a focus explainer that a resize makes a sheet keeps the focus; Esc gives i
     assert.equal(await hasFocus(HOST), true, "Esc: the focus goes back to the (?) button");
 });
 
+test("a sheet that a wider window makes a popup gives the focus back to its (?) button; Esc and Tab go on from there (#403)", async () => {
+    await open();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await tab("config");
+    const b = page.locator(HOST);
+    await b.scrollIntoViewIfNeeded();
+    await b.focus();
+    await page.keyboard.press("Enter");
+    await page.locator(XPL).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.matches("#xpl.sheet .x")), true, "the sheet: the focus on Close");
+    // the phone turns: the sheet changes into a popup
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.waitForFunction(() => { const x = document.getElementById("xpl"); return !x.classList.contains("sheet") && !x.classList.contains("hidden"); });
+    assert.equal(await hasFocus(HOST), true, "the popup: the focus on the (?) button, not on the body");
+    assert.equal(await page.getAttribute(HOST, "aria-expanded"), "true", "the popup stays open");
+    await page.keyboard.press("Escape");
+    await page.locator(XPL).waitFor({ state: "hidden" });
+    assert.equal(await hasFocus(HOST), true, "Esc: the focus stays on the (?) button");
+    await page.keyboard.press("Tab");
+    assert.equal(await hasFocus('[data-p="syslog.host"]'), true, "Tab goes on from the card");
+});
+
 test("a click pins the explainer; the pointer on it keeps it open; a second click closes it (#190, #312)", async () => {
     await open();
     await tab("config");
