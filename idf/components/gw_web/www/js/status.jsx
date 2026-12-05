@@ -3,11 +3,11 @@
 // components that read the signal of the last answer (stat): an answer draws only the changed
 // parts, and an element that stays (a (?) button, a DO button) keeps the focus and its explainer.
 import { effect, signal } from "@preact/signals";
-import { $, api } from "./core.js";
+import { $, api, isBusy } from "./core.js";
 import { ask } from "./dialog.jsx";
 import { plur } from "./cards.js";
 import { rec290, upd191 } from "./save.jsx";
-import { lines, mount, Qi } from "./ui.jsx";
+import { busyAttrs, lines, mount, Qi } from "./ui.jsx";
 import { xSync } from "./help.js";
 import { fwUp, setFwW } from "./firmware.jsx";
 import { idShow } from "./maintenance.jsx";
@@ -89,7 +89,7 @@ function Io({ s }) {
                 const on = io.do != null && !!(io.do >> i & 1), r = (io.rules || []).find((x) => x.do === i + 1), p = pl[i] || 0, n = i + 1, want = p > 0 || !on;
                 /* data-on and data-pulse: the attributes of the button before #334 */
                 const c = r ? <span class="mut">{`Local rule: DI ${r.di}, ${r.mode}`}</span> : !ctl ? <span class="mut">—</span>
-                    : <button data-do={n} data-on={want ? 1 : 0} data-pulse={p} aria-disabled={doBusy.value.has(n) ? "true" : undefined} aria-busy={doBusy.value.has(n) ? "true" : undefined} onClick={() => doClick(n, want, p, on)}>{p ? `Pulse ${grp(p)} ms` : on ? "Turn off" : "Turn on"}</button>;
+                    : <button data-do={n} data-on={want ? 1 : 0} data-pulse={p} {...busyAttrs(doBusy.value.has(n))} onClick={() => doClick(n, want, p, on)}>{p ? `Pulse ${grp(p)} ms` : on ? "Turn off" : "Turn on"}</button>;
                 return <tr><td class="ch">{`DO ${n}`}</td><St b={on} u={io.do == null} /><td class="ctl">{c}</td><Rh v={(rh.do || [])[i]} /></tr>;
             })}
         </tbody></table>
@@ -145,7 +145,7 @@ async function poll1(){
  const tm=s.time||{rtc:{}},bat=tm.rtc&&tm.rtc.lost?" The RTC lost the time while the power was off. Examine the RTC battery: use a rechargeable 3 V cell (for example ML1220). Do not use a CR1220.":"";
  if(s.mode!=="normal"){ban.classList.remove("hidden");ban.textContent=(s.mode==="fault"?`Hardware fault: ${s.fault}. The gateway does not start: no polling and no MQTT. Only the network, this page and the console operate.`:s.mode==="commissioning"?"Commissioning: there is no configuration. Load a configuration and save it to start the gateway.":sm.active?`Safe mode ${sm.cause==="request"?"on request":"after repeated crashes"}: no polling and no MQTT. It ends in ${mins(sm.left_s)}, or with a restart.`:`Configuration rejected (${s.config.source}): ${s.config.error}. No polling and no MQTT. Correct the configuration and save it.`)+bat}
  else{const w=tm.waiting?"Waiting for a valid clock. The gateway does not connect to the MQTT broker and sends no NBIRTH until the clock is valid. Make sure that the gateway can reach the SNTP server, or push \"Set the time from the browser\" (card \"Local I/O\").":"";ban.classList.toggle("hidden",!(w||bat));ban.textContent=(w+bat).trim()}
- if(s.identify_left_s>0&&!$("#ident").disabled)idShow(s.identify_left_s);
+ if(s.identify_left_s>0&&!isBusy($("#ident")))idShow(s.identify_left_s);
  lgChg(s.log_levels);
  const cd=s.core_dump||{};$("#st-cd").classList.toggle("hidden",!cd.present);$("#cd-txt").textContent=cd.present?`Core dump in flash: ${cd.size} B (${cd.state}). It can contain secrets: keep the file safe, and erase the dump after the download.`:"";
  const f=await api("GET","/api/firmware");if(f.status!==200||!f.json||fwUp.peek())return;setFwW(f.json);

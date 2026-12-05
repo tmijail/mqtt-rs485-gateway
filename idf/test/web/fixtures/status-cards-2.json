@@ -34,7 +34,7 @@
   "div.card:has(> #st-sd)": [
    "h2(\"microSD card\")",
    "div#st-sd.mut(\"Card: \" b(\"mounted\") \" · SD16 · 14.8 GB · FAT32, cluster 32 KB · 14.6 GB free\" br \"Store & forward spill: on · 120 samples on the card (reading the card), 3 overwritten before the send, 1 blocks lost\" br \"Format: formatting… 7 s\")",
-   "div.row(button#sd-fmt[disabled=](\"Format the card\") button#sd-rst.hidden(\"Restart now\"))",
+   "div.row(button#sd-fmt[aria-busy=true][aria-disabled=true](\"Format the card\") button#sd-rst.hidden(\"Restart now\"))",
    "div#sd-msg.mut"
   ],
   "div.card:has(> #st-ap)": [

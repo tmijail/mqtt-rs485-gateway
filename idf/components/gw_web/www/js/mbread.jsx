@@ -2,7 +2,7 @@
 // (POST /api/modbus/read); the read does not change the configuration.
 import { signal } from "@preact/signals";
 import { $, api, AREA, TYPE, WO } from "./core.js";
-import { mount } from "./ui.jsx";
+import { busyAttrs, mount } from "./ui.jsx";
 
 /* the result of the last read: {text, cls, busy} ("Reading…" and busy while the read runs) */
 const res = signal({ text: "", cls: "mut" });
@@ -31,7 +31,7 @@ function MbRead() {
             {/* #250: no separate "(default)" option: big is selected and has the text "(default)" */}
             <label>Word order<select id="mb-wo">{WO.map((x) => <option value={x} selected={x === "big"}>{x === "big" ? "big (default)" : x}</option>)}</select></label>
         </div>
-        <div class="row"><button id="mb-read" aria-disabled={r.busy ? "true" : undefined} aria-busy={r.busy ? "true" : undefined} onClick={read}>Read</button></div>
+        <div class="row"><button id="mb-read" {...busyAttrs(r.busy)} onClick={read}>Read</button></div>
         <div id="mb-msg" class={r.cls} role="status">{r.text}</div>
     </>;
 }

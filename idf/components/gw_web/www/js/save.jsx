@@ -1,6 +1,6 @@
 // Issue #311: the new web password (#194), the errors and warnings at their fields (#191
 // #290), Save and restart, Discard, the bar of the changes and the load of the configuration.
-import { $, api, cfg, msg, setCfg, setTab, tab } from "./core.js";
+import { $, api, cfg, msg, setBusy, setCfg, setTab, tab } from "./core.js";
 import { ask } from "./dialog.jsx";
 import { ccBadge, ccReveal, ccSum, plur } from "./cards.js";
 import { revealField } from "./tags.js";
@@ -107,7 +107,7 @@ export const rec290=()=>!!st0&&st0.mode==="recovery";
 /* #290: Save and restart is disabled from the click to the answer, also during its confirmation;
    #376: with aria-disabled, so that it keeps the focus and a dialog gives the focus back to it.
    save290() ignores a click while busy290 */
-function busy(on,t){busy290=on;const b=$("#b-save");if(on)b.setAttribute("aria-disabled","true");else b.removeAttribute("aria-disabled");b.setAttribute("aria-busy",on?"true":"false");$("main").inert=on;if(t)msg(t)}
+function busy(on,t){busy290=on;setBusy($("#b-save"),on);$("main").inert=on;if(t)msg(t)}
 export async function save290(){
  if(busy290||!same194())return;
  const b=body();if(b==null)return;

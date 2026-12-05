@@ -84,6 +84,9 @@ async function runTest(fn) {
 }
 
 /** Wait until @p ok() is true (a state of the test process, not of the page), at most @p ms. */
+/** The id of the element with the focus (or its tag), and true when @p sel has the focus. */
+const focusId = () => page.evaluate(() => document.activeElement.id || document.activeElement.tagName);
+const hasFocus = (sel) => page.evaluate((s) => document.activeElement === document.querySelector(s), sel);
 async function until(ok, what, ms = 5000) {
     for (const end = Date.now() + ms; !ok();) {
         if (Date.now() > end) assert.fail(`timeout: ${what}`);
@@ -6965,7 +6968,7 @@ test("the cards microSD card, Access point, Restart and reset and the recovery p
     await waitText("#st-sd", /^Card: no card/);
     const view = () => page.evaluate(() => {
         const $ = (id) => document.getElementById(id);
-        return { fmt: $("sd-fmt").disabled, rst: !$("sd-rst").classList.contains("hidden"), stop: !$("ap-stop").classList.contains("hidden"),
+        return { fmt: $("sd-fmt").getAttribute("aria-disabled") === "true", rst: !$("sd-rst").classList.contains("hidden"), stop: !$("ap-stop").classList.contains("hidden"),
             safe: $("rr-safe").disabled, note: !$("rr-note").classList.contains("hidden"), title: $("rr-restart").title };
     });
     const T0 = "The gateway disconnects from MQTT, stops the polling and starts again.";
@@ -7634,8 +7637,6 @@ test("the answer of the load of the old file keeps the examination of the new pi
 /* #376: a button whose request runs keeps the focus (aria-disabled, not disabled), a second click
    sends nothing, and a live region gives the result. Each test fails before #376: the focus went to
    the body of the page. */
-const focusId = () => page.evaluate(() => document.activeElement.id || document.activeElement.tagName);
-
 test("Find networks and Read keep the focus during their request; the result is announced (#376)", async () => {
     await open(undefined, (p) => p.clock.install());
     await tab("config");
@@ -7674,13 +7675,13 @@ test("a DO button keeps the focus after its dialog and during its request (#376)
     await page.keyboard.press("Enter");
     await (await dialog("Turn on DO 4?")).click();
     await until(() => n === 1, "the request of DO 4");
-    assert.deepEqual([await focusId(), await page.getAttribute(doBtn(4), "aria-disabled")], ["BUTTON", "true"]);
-    assert.equal(await page.evaluate((s) => document.activeElement === document.querySelector(s), doBtn(4)), true, "the dialog gives the focus back to the button");
+    assert.deepEqual([await hasFocus(doBtn(4)), await page.getAttribute(doBtn(4), "aria-disabled")], [true, "true"], "the dialog gives the focus back to the button");
     await page.keyboard.press("Enter");
     hold.release();
     await page.locator("#st-io").getByText("DO 4 is on.").waitFor();
+    await settle();
     assert.equal(n, 1, "the second Enter sends nothing");
-    assert.equal(await page.evaluate((s) => document.activeElement === document.querySelector(s), doBtn(4)), true);
+    assert.equal(await hasFocus(doBtn(4)), true);
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
@@ -7741,6 +7742,64 @@ test("Install keeps the place of the focus during an upload and after a refusal 
     hold.release();
     await page.locator("#fw-ref:not(.hidden)").waitFor();
     assert.equal(await focusId(), "fw-go", "the focus is back on Install");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("Identify and Format the card keep the focus while their action runs (#376)", async () => {
+    await open();
+    await page.focus("#ident");
+    await page.keyboard.press("Enter");
+    await page.locator("#id-msg").getByText(/The LED blinks/).waitFor();
+    assert.deepEqual([await focusId(), await page.isDisabled("#ident")], ["ident", true], "disabled with aria-disabled: the focus stays");
+    await page.keyboard.press("Enter");
+    await settle();
+    assert.equal(mock.requests.filter((x) => x.path === "/api/identify").length, 1, "a second Enter sends nothing");
+    // Format the card: the dialog gives the focus back, and the poll of the format keeps it
+    const st = fixture("GET /api/status");
+    st.card = { state: "mounted", name: "SD16", size_mb: 15193, fat: "FAT32", cluster: 32768, free_mb: 15000 };
+    mock.answer("GET /api/status", st);
+    await page.locator("#sd-fmt").waitFor();
+    await page.focus("#sd-fmt");
+    await page.keyboard.press("Enter");
+    await page.fill("#dlg-i", "FORMAT");
+    await page.click("#dlg-ok");
+    await page.locator("#sd-msg").getByText("Format started").waitFor();
+    st.card_format = { state: "running", elapsed_s: 1 };
+    mock.answer("GET /api/status", st);
+    await waitText("#st-sd", /formatting/);
+    assert.deepEqual([await focusId(), await page.isDisabled("#sd-fmt")], ["sd-fmt", true]);
+});
+
+test("the card Firmware does not move a focus that it did not move, and a forced install from the box keeps the place (#376)", async () => {
+    await openFw({ ...fwW0(), phase: "testing", state: "testing e2e-v2", trial: true, trial_left_s: 25, running: "e2e-v2" });
+    await page.locator("#fw-lock:not(.hidden)").waitFor();
+    await page.evaluate(() => document.activeElement.blur());
+    setFw(fwW0());
+    await page.locator("#fw-lock").waitFor({ state: "hidden" });
+    assert.equal(await focusId(), "BODY", "the end of the trial does not move the focus to Install");
+    // a forced upload from the box of a refusal: the focus is on the lock text, then on Install
+    const hold = deferred();
+    let posts = 0;
+    await page.route("**/api/firmware**", async (r) => {
+        if (r.request().method() !== "POST") return r.fallback();
+        if (++posts === 1) return r.fulfill({ status: 409, json: { error: "pre-flight check: image e2e-v9 refused: NVS format 3 (this firmware reads 2); force installs it into recovery mode" } });
+        await hold.p;
+        return r.fulfill({ status: 500, json: { error: "flash write failed" } });
+    });
+    await page.click('#fw-card [data-src="file"]');
+    await page.setInputFiles("#fw-file", { name: "gw.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(4096, 0xe9) });
+    await page.click("#fw-go");
+    await (await dialog("Install gw.bin?")).click();
+    await page.locator("#fw-ref:not(.hidden)").waitFor();
+    await page.focus("#fw-rgo");
+    await page.keyboard.press("Enter");
+    await (await dialog("Install e2e-v9 into recovery mode?")).click();
+    await until(() => posts === 2, "the forced upload");
+    await page.locator("#fw-lock:not(.hidden)").waitFor();
+    assert.equal(await focusId(), "fw-lock");
+    hold.release();
+    await waitText("#fw-msg", /flash write failed/);
+    assert.equal(await focusId(), "fw-go");
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 

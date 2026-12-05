@@ -37,6 +37,8 @@ export function withType(ns, t, id, t0 = t) {
     if (i >= 0) return ns.map((n, k) => (k === i ? { ...n, text: t0 } : n));
     return t ? [...ns, { text: t, cls: "wrn", id }] : ns;
 }
+/** #376: the attributes of a button whose request runs (setBusy() of core.js, for a component). */
+export const busyAttrs = (on) => (on ? { "aria-disabled": "true", "aria-busy": "true" } : {});
 /** #353: the control @p children with the notes @p ns (noteAttrs(), @p cls its classes) and the
  *  notes after it; @p p: more props of the control (for example data-perr). */
 export const Noted = ({ ns, cls, children: c, ...p }) => <>{cloneElement(c, { ...p, ...noteAttrs(ns, cls) })}<Notes ns={ns} /></>;

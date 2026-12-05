@@ -92,10 +92,11 @@ function fwSync(){
  /* #376: the focus in the install area goes to the lock text while the area is inert, and back to
     its control (or Install) at the end: a keyboard user keeps the place */
  const inst=$("#fw-inst"),lk=$("#fw-lock"),was=inst.inert,a=document.activeElement;
- if(lock&&!was&&inst.contains(a)){fwFocus=a;lk.focus()}
+ /* the focus in the area, or on the body after the box of a refusal went (its button starts the
+    forced transfer): only then the page moves it, and gives it back at the end */
+ if(lock&&!was&&(inst.contains(a)||(fwFocus&&a===document.body))){fwFocus=inst.contains(a)?a:$("#fw-go");lk.focus()}
  inst.inert=!!lock;
- if(!lock&&was&&(a===lk||a===document.body)){const t=fwFocus&&fwFocus.isConnected&&!fwFocus.disabled?fwFocus:$("#fw-go");if(!t.disabled)t.focus()}
- if(!lock)fwFocus=null;
+ if(!lock&&was){if(fwFocus&&(a===lk||a===document.body)){const t=fwFocus.isConnected&&!fwFocus.disabled?fwFocus:$("#fw-go");if(!t.disabled)t.focus()}fwFocus=null}
  /* the actions with a restart */
  const zo=!empty,zp=!!w.cfg_prev_restore&&rec;
  $("#fw-zone").classList.toggle("hidden",!(zo||zp));$("#fw-z-other").classList.toggle("hidden",!zo);$("#fw-z-prev").classList.toggle("hidden",!zp);
@@ -118,6 +119,8 @@ function Refused() {
 /* #193: the confirmation of a forced install (into recovery mode) */
 async function fwForce(title,action,what,ver,er,go){
  if(!await ask({title,action,danger:true,fact:`${what} · the pre-flight check refused it`,body:<><p>The gateway installs the image although the pre-flight check refused it. The image then must only reach recovery mode: no polling and no MQTT.</p>{/NVS/.test(er)&&<p class="warnline"><b>Caution:</b>{` Do not continue unless you accept the loss of the secrets. ${ver} cannot read the NVS of this firmware, and it can erase it.`}</p>}</>}))return;
+ /* #376: the box goes; the focus on its button goes back to Install at the end of the transfer */
+ if($("#fw-ref").contains(document.activeElement))fwFocus=$("#fw-go");
  fwref();go()}
 const fwmsg=(t,c)=>{const m=$("#fw-msg");m.textContent=t;m.className=c||"mut"};
 /* the SHA-256 field: its error below it (#191), in place of the hint */

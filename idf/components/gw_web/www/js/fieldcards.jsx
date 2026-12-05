@@ -7,7 +7,7 @@
 import { signal } from "@preact/signals";
 import { $, api, NAMING, PAR, PROTO, ROLE, WEBOFF } from "./core.js";
 import { keyOf, newPw, notesOf, shownOf, textOf } from "./store.js";
-import { Control, Field, mount, Notes, noteAttrs, Qi } from "./ui.jsx";
+import { busyAttrs, Control, Field, mount, Notes, noteAttrs, Qi } from "./ui.jsx";
 import { narrow } from "./help.js";
 import { OtaCa, Tls } from "./files.jsx";
 
@@ -59,8 +59,7 @@ const WifiA = () => <>
 function FindBtn() {
     const s = scan.value;
     /* #376: during the search the button keeps the focus (aria-disabled; wifiScan() ignores a click) */
-    return <button type="button" id="w-find" aria-expanded={String(opened(s))} aria-controls="w-nets" aria-disabled={s.busy ? "true" : undefined}
-        aria-busy={s.busy ? "true" : undefined} onClick={wifiScan}>{s.busy ? "Finding networks…" : "Find networks"}</button>;
+    return <button type="button" id="w-find" aria-expanded={String(opened(s))} aria-controls="w-nets" {...busyAttrs(s.busy)} onClick={wifiScan}>{s.busy ? "Finding networks…" : "Find networks"}</button>;
 }
 function WifiB() {
     return <>
