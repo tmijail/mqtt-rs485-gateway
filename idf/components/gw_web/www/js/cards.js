@@ -43,14 +43,17 @@ export function ccReveal(el){if(!el||!el.closest)return;const d=el.closest(".dbo
  const c=el.closest(".card.cc");if(c&&!c.classList.contains("open"))ccApply(c,true,true)}
 /* the number of errors at the fields of each card, in its header. #396: also the number of the notes
    of a wrong type (tn-…, #373), so that a closed card shows them before a check */
-export function ccBadge(){document.querySelectorAll("#tab-config .card.cc").forEach(c=>{const n=c.querySelectorAll(".ferr").length,w=c.querySelectorAll('.fwarn[id^="tn-"]').length,e=c.querySelector(":scope>h2.ch>.ebadge");
+export function ccBadge(){document.querySelectorAll("#tab-config .card.cc").forEach(c=>{let n=0,w=0;const e=c.querySelector(":scope>h2.ch>.ebadge");
+ /* a note in a field that does not apply (.fld.hidden, a detail of a tag) does not show: not counted */
+ c.querySelectorAll('.ferr,.fwarn[id^="tn-"]').forEach(x=>{if(x.classList.contains("ferr"))n++;else if(!x.closest(".fld.hidden"))w++});
  if(e){e.textContent=jn([n?plur(n,"error"):"",w?plur(w,"warning"):""]);e.classList.toggle("hidden",!n&&!w);e.classList.toggle("w",!n&&!!w)}})}
 /* the summaries of the values, from the form (not the live status): the controls write cfg at
    each input, and a typed number shows its text (textNow() of store.js) */
 /* ccBool: true, false, or null for a stored value that is not a boolean (#396: the summary shows "?",
-   as the checkbox shows neither on nor off, #373); @p d: the default of a missing key */
+   as the checkbox shows neither on nor off, #373); @p d: the default of a missing key. The rule of
+   shownOf(…, "bool") of store.js, without a signal (ccSum() makes none) */
 const val=textNow,ccBool=(p,d)=>{const v=get(cfg,p);return v==null?d:typeof v==="boolean"?v:null},arr=p=>{const a=get(cfg,p);return Array.isArray(a)?a:[]};
-/* the summary of a boolean @p b: @p on, @p off, or "@p name ?" ("?" without a name) for a value of a wrong type */
+/* the summary of a boolean @p b: @p on, @p off, or "@p name ?" (only "?" without @p name) for a value of a wrong type */
 const q=(b,on,off,name)=>b===null?(name?`${name} ?`:"?"):b?on:off;
 const ccList=p=>arr(p).map(x=>x==null?"":String(x).trim()).filter(x=>x);
 export const plur=(n,w)=>`${n} ${w}${n===1?"":"s"}`,jn=a=>a.filter(x=>x).join(" · ");
@@ -61,10 +64,10 @@ const CCSUM={
  v6:()=>q(ccBool("network.ipv6.enabled",false),jn(["On",q(ccBool("network.ipv6.slaac",true),"SLAAC","","SLAAC"),val("network.ipv6.address")]),"Off","IPv6"),
  ntp:()=>ccList("ntp.servers").join(", ")||"pool.ntp.org",
  mqtt:()=>{const t=ccBool("mqtt.tls.enabled",false),n=arr("mqtt.backup_brokers").length;
-  return jn([`${val("mqtt.host")}:${val("mqtt.port")||q(t,8883,1883,"")}`,q(t,"TLS","","TLS"),val("mqtt.protocol")==="5"?"MQTT 5":"",n?plur(n,"backup broker"):""])},
+  return jn([`${val("mqtt.host")}:${val("mqtt.port")||q(t,8883,1883)}`,q(t,"TLS","","TLS"),val("mqtt.protocol")==="5"?"MQTT 5":"",n?plur(n,"backup broker"):""])},
  spb:()=>`Group ${val("sparkplug.group_id")} · Edge Node ${val("sparkplug.edge_node_id")} · naming ${val("sparkplug.naming")||"sparkplug"}`,
- ota:()=>jn([`Update from MQTT: ${q(ccBool("ota.mqtt",false),"on","off","")}`,val("ota.ca_file")?`CA ${val("ota.ca_file")}`:""]),
- web:()=>{const e=ccBool("web.enabled",true);return e===false?"Off":jn([q(e,"","","Enabled"),q(ccBool("web.https",true),`HTTPS · port ${val("web.https_port")||443}`,`HTTP · port ${val("web.port")||80}`,"HTTPS"),`user ${val("web.username")||"admin"}`])},
+ ota:()=>jn([`Update from MQTT: ${q(ccBool("ota.mqtt",false),"on","off")}`,val("ota.ca_file")?`CA ${val("ota.ca_file")}`:""]),
+ web:()=>{const e=ccBool("web.enabled",true);return e===false?"Off":jn([e===null?"Enabled ?":"",q(ccBool("web.https",true),`HTTPS · port ${val("web.https_port")||443}`,`HTTP · port ${val("web.port")||80}`,"HTTPS"),`user ${val("web.username")||"admin"}`])},
  certs:()=>{const W=wc.value,FILES=pf.value&&pf.value.files,c=W&&W.current,w=c?`HTTPS ${c.source==="loaded"?"plant certificate":"self-signed"}${W.pending?" (new one waits for the restart)":""}`:"";if(!FILES)return w;
   const d=FILES.flatMap(f=>(f.certs||[]).map(c=>c.not_after)).filter(x=>x).sort()[0];
   return jn([w,FILES.length?plur(FILES.length,"PEM file"):"No PEM files",d?`first expiry ${d}`:""])},

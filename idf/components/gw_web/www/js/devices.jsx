@@ -60,11 +60,13 @@ export function openDmore(i) { dmoreOf(i).value = true; }
 /** A removal of a device closes the panels (the listener of tags.js). */
 export function closeDmores() { batch(() => dmore.forEach((s) => { s.value = false; })); }
 
+/* #396: the state Enabled in the summary: "disabled", or "enabled ?" for a value of a wrong type */
+const enSum = (on) => (on === false ? "disabled" : on === null ? "enabled ?" : "");
 /* the header of a device row (data-dcc) with its summary: the unit, the type of the draw, the
    number of tags and the state Enabled */
 function DevHead({ i, ty, j }) {
     const p = (k) => `devices.${i}.${k}`, name = textOf(p("name"));
-    const sum = jn([`unit ${textOf(p("unit_id"))}`, ty ? `type ${ty}` : "", plur(tagN(i, ty, j), "tag"), shownOf(p("enabled"), "bool", null, true) === false ? "disabled" : ""]);
+    const sum = jn([`unit ${textOf(p("unit_id"))}`, ty ? `type ${ty}` : "", plur(tagN(i, ty, j), "tag"), enSum(shownOf(p("enabled"), "bool", null, true))]);
     return <RowHead attr="data-dcc" i={i} body={`dbody-${i}`} title={name || `Device ${i + 1}`} open={openOf(i).value} sum={sum} />;
 }
 

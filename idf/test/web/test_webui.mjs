@@ -1938,6 +1938,7 @@ test("a stored value of a wrong type tells its type and the action at its field;
     // #377: the note describes the checkbox of web.https, not its warning, which does not show
     assert.deepEqual(await box('[data-p="web.https"]'), [false, true, "tn-web.https"]);
     assert.doesNotMatch(await page.textContent("#f-dev [data-dev=\"0\"] .tsum"), /disabled/, "the text \"no\" is not \"disabled\"");
+    assert.match(await page.textContent("#f-dev [data-dev=\"0\"] .tsum"), / · enabled \?$/, "#396: the summary shows the wrong type as \"?\"");
     assert.equal(await page.locator("#lw-web\\.https").count(), 0, "no HTTP warning for the text \"false\": the note of the field tells it");
     await noChanges();
     // a check: the error of the field is the note, not "Expected ..."
@@ -2594,18 +2595,15 @@ test("a stored web.enabled of a wrong type: a click on gives an empty region, a 
     assert.equal(await page.locator('[id="lw-web.enabled"]').count(), 1);
 });
 
-/** #396: the summary and the badge of the header of the card @p cc: [summary, badge text, badge classes] */
-const head396 = (cc) => page.$eval(`.card.cc[data-cc="${cc}"] > h2.ch`, (h) => {
-    const b = h.querySelector(".ebadge");
-    return [h.querySelector(".tsum").textContent, b.classList.contains("hidden") ? "" : b.textContent, b.className];
-});
+/** #396: the badge of the header of the card @p cc: [text, classes] */
+const badge396 = (cc) => page.$eval(BADGE(cc), (b) => [b.textContent, b.className]);
 test("a summary shows a boolean of a wrong type as \"?\", and a closed card counts the notes of a wrong type (#396)", async () => {
     await open({ config: fullWith((d) => {
         d.network.dhcp = "no"; d.network.wifi.enabled = "yes"; d.network.ipv6.enabled = 1; d.web.enabled = 0; d.web.https = "false";
         d.mqtt.tls.enabled = "no"; delete d.mqtt.port; d.ota.mqtt = "on"; d.modbus_tcp.enabled = "x";
     }) });
     await tab("config");
-    const sums = await page.$$eval(".card.cc > h2.ch > .tsum", (ts) => Object.fromEntries(ts.map((t) => [t.closest(".card").dataset.cc, t.textContent])));
+    const sums = await fieldSums();
     assert.equal(sums.net, "DHCP ?");
     assert.equal(sums.wifi, "Wi-Fi ?");
     assert.equal(sums.v6, "IPv6 ?");
@@ -2614,12 +2612,12 @@ test("a summary shows a boolean of a wrong type as \"?\", and a closed card coun
     assert.equal(sums.ota, "Update from MQTT: ? · CA ca.pem");
     assert.equal(sums.mbtcp, "Enabled ?");
     // the header counts the notes of a wrong type: a warning, not an error
-    assert.deepEqual(await head396("net"), ["DHCP ?", "1 warning", "ebadge w"]);
-    assert.deepEqual((await head396("web")).slice(1), ["2 warnings", "ebadge w"]);
+    assert.deepEqual(await badge396("net"), ["1 warning", "ebadge w"]);
+    assert.deepEqual(await badge396("web"), ["2 warnings", "ebadge w"]);
     // a value of the right type: the summary and the count follow
     await page.check('[data-p="network.dhcp"]');
-    await page.waitForFunction(() => document.querySelector('.card.cc[data-cc="net"] > h2.ch > .ebadge').classList.contains("hidden"));
-    assert.deepEqual(await head396("net"), ["DHCP · gw01", "", "ebadge hidden"]);
+    await page.waitForFunction((s) => document.querySelector(s).classList.contains("hidden"), BADGE("net"));
+    assert.deepEqual([await page.textContent(SUM("net")), await badge396("net")], ["DHCP · gw01", ["", "ebadge hidden"]]);
     // TLS of a wrong type is not TLS: the port of the primary broker and the CA of the image download
     assert.equal(await page.textContent("#bk-p"), "1883");
     assert.equal(await page.textContent('[data-p="ota.ca_file"] option[value=""]'), "(empty: the public root CAs)");
@@ -2633,8 +2631,8 @@ test("a device prefix that is not a text shows the note of a wrong type, and the
     await tab("config");
     assert.equal(await page.textContent('[id="tn-sparkplug.device_prefix"]'), "The stored value is the number 5, not a text. Type the value again.");
     assert.equal(await page.locator("[data-lvl]").count(), 0, "no levels");
-    assert.equal(await page.locator('#f-pfx [role="group"], [role="group"]#f-pfx').locator('[id="tn-sparkplug.device_prefix"]').count(), 1, "the note is in the group of the levels");
-    assert.equal((await head396("spb"))[1], "1 warning");
+    assert.equal(await page.locator('#f-pfx[role="group"] [id="tn-sparkplug.device_prefix"]').count(), 1, "the note is in the group of the levels");
+    assert.deepEqual(await badge396("spb"), ["1 warning", "ebadge w"]);
     await tab("json");
     assert.equal((await rawJson()).sparkplug.device_prefix, 5, "the form changes no stored value (#310)");
     await tab("config");
