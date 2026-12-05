@@ -98,8 +98,9 @@ export function Control({ path, kind, opts, def, ml, ph, aria, desc, anyType }) 
 }
 
 /**
- * A field: the label, the (?) button of @p help, the control, the @p hint (@p hid:
- * its id, the description of the control) and the @p children (a warning at the field). @p wide:
+ * A field: the label, the (?) button of @p help, the control, the @p hint and the @p children (a
+ * warning at the field). @p hid: the id of the description of the control, the hint or a warning
+ * in @p children (#377). @p wide:
  * the field takes the full width of the grid; @p cls: more classes of the field.
  */
 export const Field = ({ label, help, hint, hid, wide, cls, children, ...p }) => (
