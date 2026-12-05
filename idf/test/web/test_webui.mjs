@@ -2481,12 +2481,28 @@ test("a stored web.enabled and web.https of false describe their checkboxes at t
     assert.equal(await check(), false);
     const e = page.locator('[data-p="web.https"] ~ .ferr');
     await e.waitFor();
-    assert.equal(await by("web.https"), await e.getAttribute("id"), "the error first");
-    assert.equal(await page.locator(`[id="${await by("web.https")}"]`).count(), 1);
+    // #405: the error first, then the warning
+    assert.equal(await by("web.https"), `${await e.getAttribute("id")} lw-web.https`, "the error first, then the warning");
+    for (const id of (await by("web.https")).split(" ")) assert.equal(await page.locator(`[id="${id}"]`).count(), 1, `${id} exists`);
     assert.equal(await page.getAttribute('[data-p="web.https"]', "aria-invalid"), "true");
     assert.equal(await page.locator('[id="lw-web.https"]').count(), 1, "the warning stays");
     assert.equal(await by("web.enabled"), "lw-web.enabled");
     await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("a note and the hint of a field both describe its control, the note first; the visible text does not change (#405)", async () => {
+    await open({ config: fullWith((d) => { d.ota.mqtt = "yes"; d.mqtt.keepalive_s = "30"; }) });
+    await tab("config");
+    const o = '[data-p="ota.mqtt"]', k = '[data-p="mqtt.keepalive_s"]';
+    // a stored value of a wrong type: its note, then the hint of the field
+    assert.equal(await page.getAttribute(o, "aria-describedby"), "tn-ota.mqtt h-otamqtt");
+    assert.deepEqual(await page.evaluate(() => [...document.getElementById("i-ota.mqtt").parentElement.querySelectorAll(".hint, .fwarn, .ferr")]
+        .map((e) => [e.className, e.id])), [["fwarn", "tn-ota.mqtt"], ["hint", "h-otamqtt"]], "the same notes and hint as before");
+    // a field without a hint: only its note (no space, no empty id)
+    assert.equal(await page.getAttribute(k, "aria-describedby"), "tn-mqtt.keepalive_s");
+    // a value of the right type: only the hint
+    await page.check(o);
+    assert.equal(await page.getAttribute(o, "aria-describedby"), "h-otamqtt");
 });
 
 test("the hint of Update from MQTT follows the group and the Edge Node of Sparkplug, also from the JSON tab (#223, #328)", async () => {
@@ -2664,7 +2680,8 @@ test("an error from the JSON tab at a field of the card Wi-Fi and at Update from
     const o = '[data-p="ota.mqtt"]';
     const e = page.locator(`${o} + .ferr`);
     await e.waitFor();
-    assert.equal(await page.getAttribute(o, "aria-describedby"), await e.getAttribute("id"));
+    // #405: the error first, then the hint of the field
+    assert.equal(await page.getAttribute(o, "aria-describedby"), `${await e.getAttribute("id")} h-otamqtt`);
     assert.equal(await page.getAttribute(o, "aria-invalid"), "true");
     assert.equal(await page.evaluate(() => document.activeElement.dataset.p), "ota.mqtt");
 });
@@ -2908,7 +2925,8 @@ test("an error of store & forward shows at its control (#191, #221, #329)", asyn
     const e = page.locator(`${SF.kb} + .ferr`);
     await e.waitFor();
     assert.equal(await page.getAttribute(SF.kb, "aria-invalid"), "true");
-    assert.equal(await page.getAttribute(SF.kb, "aria-describedby"), await e.getAttribute("id"));
+    // #405: the error first, then the hint of the field
+    assert.equal(await page.getAttribute(SF.kb, "aria-describedby"), `${await e.getAttribute("id")} sf-kb-h`);
     assert.match(await page.textContent("#msg"), /^1 error: Sparkplug · Space on the card \(KB\) · /);
     await page.fill(SF.kb, "131072");
     assert.equal(await check(), true);

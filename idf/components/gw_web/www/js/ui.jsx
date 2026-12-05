@@ -20,11 +20,14 @@ export function mount(el, vnode) {
 
 /* #191: the notes of a key after its control, the last one first (as note191 of save.jsx) */
 export const Notes = ({ ns }) => ns.map((n) => <span key={n.id} class={n.cls === "err" ? "ferr" : "fwarn"} id={n.id}>{n.text}</span>);
-/* the attributes of an element with notes (as note191 of save.jsx) */
-export function noteAttrs(ns, cls) {
+/* the attributes of an element with notes (as note191 of save.jsx). #405: @p desc, the id of the
+   description of the element (its hint or warning), stays after the first note: a screen reader
+   reads the note, then the hint */
+export function noteAttrs(ns, cls, desc) {
     if (!ns.length) return { class: cls };
     const c = [...new Set(ns.map((n) => n.cls))];
-    return { class: [cls, ...c].filter(Boolean).join(" "), "aria-invalid": c.includes("err") ? "true" : undefined, "aria-describedby": ns[0].id };
+    return { class: [cls, ...c].filter(Boolean).join(" "), "aria-invalid": c.includes("err") ? "true" : undefined,
+        "aria-describedby": desc ? `${ns[0].id} ${desc}` : ns[0].id };
 }
 /** #373: the notes @p ns of a key with the text @p t of a stored value of a wrong type (typeNote() of
  *  store.js), or null when the control shows another value. @p t0: the text of the value of the draw,
@@ -46,8 +49,9 @@ export function rowName(v, word, k) {
 /** #376: the attributes of a button whose request runs (setBusy() of core.js, for a component). */
 export const busyAttrs = (on) => (on ? { "aria-disabled": "true", "aria-busy": "true" } : {});
 /** #353: the control @p children with the notes @p ns (noteAttrs(), @p cls its classes) and the
- *  notes after it; @p p: more props of the control (for example data-perr). */
-export const Noted = ({ ns, cls, children: c, ...p }) => <>{cloneElement(c, { ...p, ...noteAttrs(ns, cls) })}<Notes ns={ns} /></>;
+ *  notes after it; @p p: more props of the control (for example data-perr). #405: the
+ *  aria-describedby of the control (its hint) stays after the first note. */
+export const Noted = ({ ns, cls, children: c, ...p }) => <>{cloneElement(c, { ...p, ...noteAttrs(ns, cls, c.props["aria-describedby"]) })}<Notes ns={ns} /></>;
 /** #353: a select with the options @p opts ([value, text, selected]) and, first, the option
  *  "(invalid value)" of @p inv ({value, sel}: q8 of #310, data-inv for inv191() of store.js). */
 export const Select = ({ inv, opts, ...p }) => (
@@ -66,8 +70,8 @@ export const sameNum = (t, v) => (t.trim() === "" ? v == null : Number(t) === v 
  * "pw", "int", "num", "bool" or "sel". An int or num field keeps its typed text (typedOf). @p def: the default of the parser (a bool, or the default option
  * of a sel). @p opts: the options of a sel. @p ml: the byte limit, @p ph: the placeholder,
  * @p aria: the accessible name of a control without a label, @p lbl: its short label for the error
- * bar when @p aria also names its row (data-l, where191() of save.jsx, #379), @p desc: the id of its description
- * (a note replaces it). The IPv4 normalization (#226) is ip4Blur() of ip4.js: it sets the value
+ * bar when @p aria also names its row (data-l, where191() of save.jsx, #379), @p desc: the id of its
+ * description (after the first note while a note shows, #405). The IPv4 normalization (#226) is ip4Blur() of ip4.js: it sets the value
  * and sends an input event.
  */
 export function Control({ path, kind, opts, def, ml, ph, aria, lbl, desc, anyType }) {
