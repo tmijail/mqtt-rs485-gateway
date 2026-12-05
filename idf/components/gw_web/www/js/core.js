@@ -21,12 +21,13 @@ export const LEVEL=["error","warning","info","debug"];
 export const WEBOFF="https://mijail.ar/mqtt-rs485-gateway/how-to/recover-the-gateway/#the-web-interface-is-off";
 /* A read (GET) that gets no full answer in API_MS ends with status 0: a half-open connection must not
    stop the poll of the Status tab (it starts a new poll only after the answer, q2 of #310). A write
-   has no time limit: a save of a large configuration can take longer, and its answer counts.
-   AbortSignal.timeout (#321): the fake clock of Playwright (page.clock) also controls it */
+   has no time limit: a save of a large configuration can take longer, and its answer counts. @p limit:
+   a short write with the same limit (#400: a button that is busy until the answer must not stay busy
+   for good). AbortSignal.timeout (#321): the fake clock of Playwright (page.clock) also controls it */
 const API_MS=30000;
-export async function api(method,path,body){
+export async function api(method,path,body,limit){
  const h={"X-Requested-With":"gateway"};if(body)h["Content-Type"]="application/json";
- const sig=method==="GET"?AbortSignal.timeout(API_MS):undefined;
+ const sig=method==="GET"||limit?AbortSignal.timeout(API_MS):undefined;
  let r;
  try{r=await fetch(path,{method,headers:h,body,cache:"no-store",signal:sig})}
  catch(e){return {status:0,json:{error:sig?.aborted?`no answer from the gateway in ${API_MS/1000} s`:`no answer from the gateway (${e.message})`}}}

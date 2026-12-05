@@ -8268,6 +8268,19 @@ test("Identify and Format the card are busy from the click to the answer; a clic
     assert.equal(seq[0], null, "the click makes the button busy");
     assert.deepEqual(seq.slice(1).filter((v) => v !== "true"), [], `no idle state between the click and the end of the time: ${JSON.stringify(seq)}`);
     await page.unroute("**/api/identify");
+    // a refused answer while the last poll gives a running identification (another client): its time, not "Not started"
+    hold = deferred(); ids = 0;
+    await page.route("**/api/identify", held(500, { error: "no" }));
+    await page.keyboard.press("Enter");
+    await until(() => ids === 1, "the third identify request");
+    mock.answer("GET /api/status", { ...sti, identify_left_s: 2 });
+    await page.waitForResponse("**/api/status");
+    mock.answer("GET /api/status", sti);
+    hold.release();
+    await page.locator("#id-msg").getByText(/The LED blinks and the buzzer beeps on the gateway: [12] s left\./).waitFor();
+    assert.deepEqual(await busyOf("#ident"), BUSY376, "busy for the time of the running identification");
+    await page.locator("#id-msg").getByText("For 10 s, the status LED blinks and the buzzer beeps.").waitFor();
+    await page.unroute("**/api/identify");
     // Format the card: busy during its confirmation and its request, also at a poll of the status
     const st = fixture("GET /api/status");
     st.card = { state: "mounted", name: "SD16", size_mb: 15193, fat: "FAT32", cluster: 32768, free_mb: 15000 };
@@ -8300,9 +8313,20 @@ test("Identify and Format the card are busy from the click to the answer; a clic
     await page.click("#sd-fmt", { force: true });
     await settle();
     assert.deepEqual([ids, await page.locator("#dlg[open]").count()], [1, 0], "a click during the request opens no dialog");
+    // the answer 202: busy until a poll gives the state of the format (here running), with no idle state
+    mock.answer("GET /api/status", { ...st, card_format: { state: "running", elapsed_s: 0 } });
+    await page.$eval("#sd-fmt", (e) => {
+        window.fmtBusy = [];
+        new MutationObserver(() => window.fmtBusy.push(e.getAttribute("aria-busy"))).observe(e, { attributes: true, attributeFilter: ["aria-busy"] });
+    });
     hold.release();
     await page.locator("#sd-msg").getByText("Format started").waitFor();
-    assert.deepEqual(await busyOf("#sd-fmt"), IDLE376, "the answer ends the busy state (the poll of the format gives it again)");
+    await waitText("#st-sd", /formatting/);
+    await settle();
+    assert.deepEqual([await busyOf("#sd-fmt"), await page.evaluate(() => window.fmtBusy.filter((v) => v !== "true"))], [BUSY376, []],
+        "busy after the answer 202 until the poll gives the format, and then while it runs");
+    mock.answer("GET /api/status", st);
+    await page.locator("#sd-fmt:not([aria-busy])").waitFor();
     // a refused request while a format runs (another client started it): the format keeps the busy state,
     // and the end of the format ends it
     await page.unroute("**/api/card/format*");
