@@ -2760,6 +2760,29 @@ test("an unknown Enabled of Web interface keeps the data of its summary; off sta
     assert.equal((await fieldSums()).web, "Off");
 });
 
+test("an unknown boolean of a card keeps the defaults and the empty data of its summary, and the summary follows a fix (#422)", async () => {
+    await open({ config: fullWith((d) => {
+        d.network.dhcp = "no"; delete d.network.hostname; d.network.wifi.enabled = "yes"; delete d.network.wifi.role;
+        d.network.ipv6.enabled = 1; d.network.ipv6.slaac = "on";
+        d.modbus_tcp.enabled = "x"; delete d.modbus_tcp.allowed_clients; d.modbus_tcp.local_unit_id = 0;
+    }) });
+    await tab("config");
+    let sums = await fieldSums();
+    assert.equal(sums.net, "DHCP ?", "no hostname: only the \"?\", without an empty item");
+    assert.equal(sums.wifi, "Wi-Fi ? · Backup · plant", "the default role");
+    assert.equal(sums.v6, "IPv6 ? · SLAAC ? · 2001:db8::50", "a nested boolean of a wrong type keeps its own \"?\"");
+    assert.equal(sums.mbtcp, "Enabled ? · port 502 · any client", "no allowed clients and local unit 0");
+    // a value of the right type: the summary of the value on, then of the value off
+    await page.check('[data-p="network.dhcp"]');
+    await page.check('[data-p="modbus_tcp.enabled"]');
+    sums = await fieldSums();
+    assert.deepEqual([sums.net, sums.mbtcp], ["DHCP", "port 502 · any client"]);
+    await page.uncheck('[data-p="network.dhcp"]');
+    await page.uncheck('[data-p="modbus_tcp.enabled"]');
+    sums = await fieldSums();
+    assert.deepEqual([sums.net, sums.mbtcp], ["Static · 192.168.1.50", "Off"]);
+});
+
 test("a device prefix that is not a text shows the note of a wrong type, and the header of the card counts it (#396)", async () => {
     await open({ config: fullWith((d) => { d.sparkplug.device_prefix = 5; }) });
     await tab("config");
