@@ -2750,12 +2750,14 @@ test("a summary shows a boolean of a wrong type as \"?\" with the data of the va
 });
 
 test("an unknown Enabled of Web interface keeps the data of its summary; off stays \"Off\" (#422)", async () => {
-    await open({ config: fullWith((d) => { d.web.enabled = "no"; d.network.wifi.enabled = false; d.modbus_tcp.enabled = false; }) });
+    await open({ config: fullWith((d) => { d.web.enabled = "no"; }) });
     await tab("config");
-    const sums = await fieldSums();
-    assert.deepEqual([sums.web, sums.wifi, sums.mbtcp], ["Enabled ? · HTTPS · port 443 · user admin", "Off", "Off"]);
-    await tab("json");
-    assert.equal((await rawJson()).web.enabled, "no", "the form changes no stored value (#310)");
+    assert.equal((await fieldSums()).web, "Enabled ? · HTTPS · port 443 · user admin");
+    await editJson((j) => {
+        assert.equal(j.web.enabled, "no", "the form changes no stored value (#310)");
+        j.web.enabled = false;
+    });
+    assert.equal((await fieldSums()).web, "Off");
 });
 
 test("a device prefix that is not a text shows the note of a wrong type, and the header of the card counts it (#396)", async () => {
