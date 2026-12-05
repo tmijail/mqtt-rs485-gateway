@@ -87,10 +87,10 @@ function Param({ j, k }) {
     const p = (f) => `device_types.${j}.params.${k}.${f}`, [ty, known] = ptype(keyOf(p("type")).value);
     const { nm, of } = rowName(keyOf(p("name")).value, "parameter", k);
     return <div class="prow">
-        <label><span class="pl">Parameter</span><Control path={p("name")} kind="str" ml={39} aria={`Name of parameter ${k + 1}`} /></label>
-        <label><span class="pl">Type</span><Control path={p("type")} kind="sel" opts={PTYPES} aria={`Type of ${of}`} /></label>
-        <label><span class="pl">Default</span><Control path={p("default")} kind={ty === "bool" ? "bool" : ty === "string" ? "str" : "num"} ml={ty === "string" ? 63 : undefined} aria={`Default of ${of}`} anyType={!known} /></label>
-        <button data-del-par={`${j}|${k}`} aria-label={`Remove the parameter ${nm ?? k + 1}`}>x</button>
+        <label><span class="pl">Parameter</span><Control path={p("name")} kind="str" ml={39} aria={`Name of parameter ${k + 1}`} lbl="Parameter" /></label>
+        <label><span class="pl">Type</span><Control path={p("type")} kind="sel" opts={PTYPES} aria={`Type of ${of}`} lbl="Type" /></label>
+        <label><span class="pl">Default</span><Control path={p("default")} kind={ty === "bool" ? "bool" : ty === "string" ? "str" : "num"} ml={ty === "string" ? 63 : undefined} aria={`Default of ${of}`} lbl="Default" anyType={!known} /></label>
+        <button type="button" data-del-par={`${j}|${k}`} aria-label={`Remove the parameter ${nm ?? k + 1}`}>x</button>
     </div>;
 }
 

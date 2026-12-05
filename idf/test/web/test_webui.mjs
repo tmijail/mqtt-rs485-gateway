@@ -361,6 +361,8 @@ test("an error in a closed device row opens the row and shows at the tag field (
     await page.locator(`${f} + .ferr`).waitFor();
     assert.equal(await page.isVisible(f), true, "the card and the device row open");
     assert.match(await page.textContent("#msg"), /^1 error: Meter1 · Setpoint · /);
+    // #379: the bar gives the label of the column (data-l), not the name of the control, which also names the row
+    assert.match(await page.textContent("#msg"), /^1 error: Meter1 · Setpoint · Address(?! of)/);
 });
 
 test("an error sent from the JSON tab links to its field in the form (#191)", async () => {
@@ -4897,19 +4899,36 @@ test("the controls of a tag row have the name or the number of the tag (#379)", 
     await page.click("#cc-open");
     const row = (k) => names(`tr:has(> td > [data-del-tag="devices.0|${k}"]) :is(input, select, button)`);
     const cols = (of) => ["Area", "Address", "Type", "Word order", "Scale", "Units", "Writable"].map((l) => `${l} of ${of}`);
-    assert.deepEqual(await row(1), ["Name of tag 2", ...cols("Setpoint"), "More of Setpoint (3)", "Remove the tag Setpoint"]);
+    assert.deepEqual(await row(1), ["Name of tag 2", ...cols("Setpoint"), "More (3) of Setpoint", "Remove the tag Setpoint"]);
     assert.equal(await page.getByRole("button", { name: "Remove the tag Setpoint", exact: true }).count(), 1, "the computed name");
     // the names follow a new name; an empty name gives the number
     await page.fill('[data-p="devices.0.tags.1.name"]', "");
-    assert.deepEqual(await row(1), ["Name of tag 2", ...cols("tag 2"), "More of tag 2 (3)", "Remove the tag 2"]);
+    assert.deepEqual(await row(1), ["Name of tag 2", ...cols("tag 2"), "More (3) of tag 2", "Remove the tag 2"]);
     // the name of More follows the count of the details row
     await page.click(more("devices.0", 1));
     await page.fill(tg("devices.0", 1, "deadband"), "0.5");
     await waitText(more("devices.0", 1), /^▾ More \(4\)$/, "attached");
-    assert.equal(await page.getAttribute(more("devices.0", 1), "aria-label"), "More of tag 2 (4)");
+    assert.equal(await page.getAttribute(more("devices.0", 1), "aria-label"), "More (4) of tag 2");
     // the numbers follow the removal of a row above
     await page.click('[data-del-tag="devices.0|0"]');
-    assert.deepEqual(await row(0), ["Name of tag 1", ...cols("tag 1"), "More of tag 1 (4)", "Remove the tag 1"]);
+    assert.deepEqual(await row(0), ["Name of tag 1", ...cols("tag 1"), "More (4) of tag 1", "Remove the tag 1"]);
+});
+
+test("the bar names a field of a tag, of its details row and of a parameter with its label, not with the name of its row (#379)", async () => {
+    await open();
+    await tab("config");
+    for (const [edit, re] of [
+        [(j) => { j.devices[0].tags[1].deadband = -1; }, /^1 error: Meter1 · Setpoint · Deadband(?! of)/],
+        [(j) => { j.device_types[0].params[1].type = "int8"; }, /^1 error: Type \S.* · Rated kW · Type(?! of)/],
+        [(j) => { j.device_types[0].params[1].name = ""; }, /^1 error: Type \S.* · Parameter(?! of)/],
+    ]) {
+        await tab("json");
+        const j0 = await rawJson();
+        await editJson(edit);
+        await check();
+        assert.match(await page.textContent("#msg"), re);
+        await editJson((j) => Object.assign(j, j0));
+    }
 });
 
 test("after several draws each card has one tag table, and its fields work (#332)", async () => {

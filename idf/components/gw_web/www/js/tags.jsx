@@ -83,14 +83,14 @@ function TagRow({ base, k }) {
         const on = TAPPLY[f](t) || has[f], first = on && !nl && NL.includes(f);
         if (first) nl = true;
         /* plain calls, not components: the row already draws again at each change of these values */
-        return Field({ path: p(f), label: l, help: h, cls: [on ? "" : "hidden", first ? "nl" : ""].filter(Boolean).join(" "), ...TK[f],
+        return Field({ path: p(f), label: l, aria: `${l} of ${of}`, lbl: l, help: h, cls: [on ? "" : "hidden", first ? "nl" : ""].filter(Boolean).join(" "), ...TK[f],
             ph: f === "write_min" || f === "write_max" ? ph : TK[f].ph, children: f === "bit_width" && bitHint(p) });
     });
     return <>
         <tr>
-            {TCOL.map(([f, l]) => { const c = TK[f]; return <td class={c.kind === "bool" ? "chk" : undefined}><Control path={p(f)} {...c} aria={f === "name" ? `Name of tag ${k + 1}` : `${l} of ${of}`} /></td>; })}
+            {TCOL.map(([f, l]) => { const c = TK[f]; return <td class={c.kind === "bool" ? "chk" : undefined}><Control path={p(f)} {...c} aria={f === "name" ? `Name of tag ${k + 1}` : `${l} of ${of}`} lbl={l} /></td>; })}
             <td>
-                <button type="button" class="more" data-more={key} aria-label={`More of ${of}${cnt ? ` (${cnt})` : ""}`} aria-expanded={String(open)} aria-controls={id} onClick={() => setDet(key, !open)}>
+                <button type="button" class="more" data-more={key} aria-label={`More${cnt ? ` (${cnt})` : ""} of ${of}`} aria-expanded={String(open)} aria-controls={id} onClick={() => setDet(key, !open)}>
                     {`${open ? "▾" : "▸"} More${cnt ? ` (${cnt})` : ""}`}
                 </button>
                 <button type="button" data-del-tag={key} aria-label={`Remove the tag ${nm ?? k + 1}`}>x</button>
