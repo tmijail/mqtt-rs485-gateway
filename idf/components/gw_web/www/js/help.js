@@ -10,7 +10,10 @@ import { xpl } from "./store.js";
    (the timer of the pointer) and xskip (a focus that must not open) are part of the behaviour. */
 const XPL=()=>document.getElementById("xpl");
 const st=()=>xpl.peek();
-let xt=0,xskip=null;
+let xt=0,xskip=null,xtap=false;
+/* the focus goes back to the (?) button @p b; xskip: that focus does not open the explainer again. A
+   focus that does not arrive (b inert or not in the page) leaves no xskip (#403) */
+function back(b){xskip=b;b.focus();if(document.activeElement!==b)xskip=null}
 /** The button of the open explainer, or null */
 export const xbtn=()=>st()&&st().b;
 export const narrow=()=>matchMedia("(max-width:600px)").matches;
@@ -31,15 +34,19 @@ export function xOpen(b,pin){
  const x=st(),sh=narrow(),p=(!!x&&x.pin)||!!pin||sh;
  /* the open explainer of this button: a new state only when pin or the sheet changes */
  if(!x||x.pin!==p||x.sheet!==sh){btn(b,true);xpl.value={b,pin:p,sheet:sh,left:x?x.left:null,top:x?x.top:null}}
- xPos();if(sh&&pin)XPL().querySelector(".x").focus();
+ xPos();
+ if(sh&&pin)XPL().querySelector(".x").focus();
+ /* #403: a sheet that a resize makes a popup hides Close (a popup has no Close): the focus in it, or on
+    the body after a tap on its text (xtap), goes back to the (?) button, so that Esc and Tab start there */
+ else if(x?.sheet&&!sh){const a=document.activeElement;if(inXpl(a)||(a===document.body&&xtap))back(b)}
 }
 /** #334: after a new draw of the Status tab: the popup follows its (?) button, and it closes when
  *  the button went away (for example the writes refused of a device at 0). */
 export function xSync(){const b=xbtn();if(!b)return;if(b.isConnected)xPos();else xClose(false)}
-function xClose(back){
+function xClose(again){
  clearTimeout(xt);const x=st();if(!x)return;
- btn(x.b,false);xpl.value=null;
- if(back&&x.b.isConnected){xskip=x.b;x.b.focus()}
+ btn(x.b,false);xpl.value=null;xtap=false;
+ if(again&&x.b.isConnected)back(x.b)
 }
 const qiOf=e=>e.target.closest?e.target.closest("button.qi"):null;
 const inXpl=n=>!!XPL()&&XPL().contains(n);
@@ -49,8 +56,9 @@ export function init(){
 document.addEventListener("click",e=>{const b=qiOf(e);
  if(b){if(xbtn()===b&&st().pin)xClose(false);else xOpen(b,true);return}
  if(e.target.closest&&e.target.closest("#xpl .x")){xClose(true);return}
- /* a tap on the scrim of the sheet closes it and gives the focus back to its (?) button (#375) */
- const x=st();if(x&&!inXpl(e.target))xClose(x.sheet)});
+ /* a tap on the scrim of the sheet closes it and gives the focus back to its (?) button (#375); a tap
+    in the explainer puts the focus on the body (#403: xtap) */
+ const x=st();if(x&&!inXpl(e.target))xClose(x.sheet);else if(x)xtap=true});
 document.addEventListener("keydown",e=>{const x=st();if(!x)return;
  /* Esc in the sheet gives the focus back also when a tap on its text put it on the body (#375) */
  if(e.key==="Escape"){xClose(x.sheet||inXpl(document.activeElement));e.preventDefault()}
