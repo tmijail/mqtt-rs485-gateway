@@ -1931,6 +1931,8 @@ test("a stored value of a wrong type tells its type and the action at its field;
     assert.deepEqual(await box('[data-p="network.dhcp"]'), [false, true, "tn-network.dhcp"]);
     assert.deepEqual(await box('[data-p="devices.0.enabled"]'), [false, true, "tn-devices.0.enabled"]);
     assert.deepEqual(await box(lio("di", 1, "inv")), [false, true, "tn-local_io.di.1.invert"]);
+    // #377: the note describes the checkbox of web.https, not its warning, which does not show
+    assert.deepEqual(await box('[data-p="web.https"]'), [false, true, "tn-web.https"]);
     assert.doesNotMatch(await page.textContent("#f-dev [data-dev=\"0\"] .tsum"), /disabled/, "the text \"no\" is not \"disabled\"");
     assert.equal(await page.locator("#lw-web\\.https").count(), 0, "no HTTP warning for the text \"false\": the note of the field tells it");
     await noChanges();
@@ -2092,6 +2094,12 @@ test("a device and the web UI with an enabled of a wrong type show neither on no
     await page.click(dv(0, "enabled"));
     assert.deepEqual(await state(), [true, false, true]);
     assert.deepEqual(await typeNotes(["devices.0.enabled", "web.enabled"]), { "devices.0.enabled": null, "web.enabled": ["fwarn", BOOL373(0)] });
+    // #377: the note describes the checkbox of web.enabled; after a click on and a click off, its warning
+    assert.equal(await page.getAttribute('[data-p="web.enabled"]', "aria-describedby"), "tn-web.enabled");
+    await page.click('[data-p="web.enabled"]');
+    await page.click('[data-p="web.enabled"]');
+    assert.equal(await page.locator('[id="lw-web.enabled"]').count(), 1);
+    assert.equal(await page.getAttribute('[data-p="web.enabled"]', "aria-describedby"), "lw-web.enabled");
 });
 
 test("a note of a wrong type and another note of the same key both show (#373)", async () => {
@@ -2450,6 +2458,31 @@ test("the warnings of web.enabled and web.https show at their fields while they 
     await tab("config");
     assert.deepEqual(await page.$$eval("#f-web .lwarn", (ws) => ws.map((w) => w.id)), ["lw-web.https"]);
     assert.deepEqual(await desc(), [null, "lw-web.https"], "after a new draw");
+    // #377: a change in the JSON tab changes the descriptions
+    await editJson((j) => { j.web.enabled = false; j.web.https = true; });
+    assert.deepEqual(await desc(), ["lw-web.enabled", null], "after an edit in the JSON tab");
+});
+
+test("a stored web.enabled and web.https of false describe their checkboxes at the load; an error of a check describes the checkbox while it shows (#377)", async () => {
+    await open({ config: fullWith((d) => { d.web.enabled = false; d.web.https = false; }) });
+    await tab("config");
+    const by = (p) => page.getAttribute(`[data-p="${p}"]`, "aria-describedby");
+    assert.deepEqual([await by("web.enabled"), await by("web.https")], ["lw-web.enabled", "lw-web.https"], "no click: the stored values");
+    assert.equal(await page.locator('#f-web .lwarn').count(), 2);
+    // an error of a check at web.https: it describes the checkbox, and the element exists
+    await page.route((u) => u.pathname === "/api/config" && u.search === "?dry_run=1", (r) => r.fulfill({
+        status: 400, contentType: "application/json", body: JSON.stringify({ error: "web.https: an error", path: "web.https" }),
+    }));
+    await page.fill('[data-p="mqtt.keepalive_s"]', "31");
+    assert.equal(await check(), false);
+    const e = page.locator('[data-p="web.https"] ~ .ferr');
+    await e.waitFor();
+    assert.equal(await by("web.https"), await e.getAttribute("id"), "the error first");
+    assert.equal(await page.locator(`[id="${await by("web.https")}"]`).count(), 1);
+    assert.equal(await page.getAttribute('[data-p="web.https"]', "aria-invalid"), "true");
+    assert.equal(await page.locator('[id="lw-web.https"]').count(), 1, "the warning stays");
+    assert.equal(await by("web.enabled"), "lw-web.enabled");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("the hint of Update from MQTT follows the group and the Edge Node of Sparkplug, also from the JSON tab (#223, #328)", async () => {
