@@ -2644,6 +2644,37 @@ test("a device prefix that is not a text shows the note of a wrong type, and the
     assert.equal((await rawJson()).sparkplug.device_prefix, "acme");
 });
 
+/* #396: the badge counts the errors and the notes of a wrong type of a card together, and only the
+   notes that show: a note in a tag row of a closed card counts, a note in a detail field of a tag
+   that does not apply (.fld.hidden) does not. A draw from the JSON tab updates the counts. */
+test("the header of a card counts its errors and its notes of a wrong type together, only the notes that show (#396)", async () => {
+    await open({ config: fullWith((d) => {
+        d.network.dhcp = "no"; d.network.hostname = 5; d.network.ipv6.slaac = "yes"; d.ota.mqtt = {};
+        /* Voltage is a float32 tag: Length and Bit offset do not apply, and an empty text or list shows no value */
+        Object.assign(d.devices[0].tags[0], { units: 5, length: [], bit_offset: " " });
+    }) });
+    await tab("config");
+    const sums = await fieldSums();
+    assert.equal(sums.v6, "On · SLAAC ? · 2001:db8::50", "SLAAC of a wrong type in an enabled IPv6");
+    assert.equal(sums.ota, "Update from MQTT: ? · CA ca.pem", "an object is not on");
+    assert.deepEqual(await badge396("net"), ["2 warnings", "ebadge w"]);
+    // the notes of the detail fields that do not apply are in the page, but not counted
+    assert.equal(await page.locator('.fld.hidden [id="tn-devices.0.tags.0.length"], .fld.hidden [id="tn-devices.0.tags.0.bit_offset"]').count(), 2);
+    await page.click(COLL("dev"));
+    await page.locator("#f-dev").waitFor({ state: "hidden" });
+    assert.deepEqual(await badge396("dev"), ["1 warning", "ebadge w"], "a closed card: only the note of Units of the tag row");
+    // a draw from the JSON tab: a new note counts, a corrected value removes its count
+    assert.deepEqual(await badge396("web"), ["", "ebadge hidden"]);
+    await editJson((j) => { j.web.https = "no"; j.devices[0].tags[0].units = "V"; });
+    assert.deepEqual(await badge396("web"), ["1 warning", "ebadge w"]);
+    assert.deepEqual(await badge396("dev"), ["", "ebadge hidden"]);
+    // a check: an error and a warning in one card, in the color of the errors
+    await check();
+    await page.locator(".ferr").first().waitFor({ state: "attached" });
+    assert.equal(await page.textContent("#msg"), "1 error: Network (Ethernet) · Hostname · Go to the field");
+    assert.deepEqual(await badge396("net"), ["1 error · 1 warning", "ebadge"]);
+});
+
 test("the hint of Update from MQTT follows the group and the Edge Node of Sparkplug, also from the JSON tab (#223, #328)", async () => {
     await open();
     await tab("config");
