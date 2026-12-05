@@ -6966,6 +6966,9 @@ async function waitPolls(n) {
 }
 /** The button of DO @p n; openIo(): open the page and wait for the first draw of the DO buttons. */
 const doBtn = (n) => `#st-io button[data-do="${n}"]`;
+/** Wait until the button of DO @p n is idle again: the page removes its aria-disabled (#376) at the
+ *  answer of the poll after its request, and that answer can come after the message (#395). */
+const doIdle = (n) => page.waitForFunction((s) => !document.querySelector(s).hasAttribute("aria-disabled"), doBtn(n));
 async function openIo() { await open(); await page.locator(doBtn(4)).waitFor(); }
 /** A click on the button of DO @p n, and OK in its dialog @p title. */
 async function confirmDo(n, title) { await page.click(doBtn(n)); await (await dialog(title)).click(); }
@@ -6997,10 +7000,8 @@ test("the Status tab shows the values as text: a name, a tag value, a rule mode 
     assert.equal(await page.locator("#hname").textContent(), '<b>x</b>&amp;"');
     assert.equal(await page.locator("#st-mb b, #st-io img, #hname b").count(), 0);
     assert.equal(await page.evaluate(() => window.__xss), undefined);
-    // #395: the button stays busy (#376) until the answer of the poll after the request, which can
-    // come after the message (under load); wait for that draw, up to the timeout of Playwright
-    await page.waitForFunction(() => !document.querySelector('#st-io button[data-do="4"]').hasAttribute("aria-disabled"));
-    assert.equal(await page.isDisabled('#st-io button[data-do="4"]'), false, "the next poll draws the button again");
+    await doIdle(4);
+    assert.equal(await page.isDisabled(doBtn(4)), false, "the next poll draws the button again");
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
@@ -7129,7 +7130,7 @@ test("a DO button is disabled while its request runs, and enabled after its answ
     assert.equal(await page.isDisabled(doBtn(2)), false, "only the button of the request");
     hold.release();
     await page.locator("#st-io").getByText("DO 4 is on.").waitFor();
-    await page.waitForFunction((s) => !document.querySelector(s).hasAttribute("aria-disabled"), b4);
+    await doIdle(4);
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
@@ -7259,11 +7260,11 @@ test("two DO requests at the same time keep their two buttons disabled until eac
     assert.deepEqual([await page.isDisabled(doBtn(4)), await page.isDisabled(doBtn(2))], [true, true]);
     holds[4].release();
     await page.locator("#st-io").getByText("DO 4 is on.").waitFor();
-    await page.waitForFunction((b) => !document.querySelector(b).disabled, doBtn(4));
+    await doIdle(4);
     assert.equal(await page.isDisabled(doBtn(2)), true, "the request of DO 2 still runs");
     holds[2].release();
     await page.locator("#st-io").getByText("DO 2 is off.").waitFor();
-    await page.waitForFunction((b) => !document.querySelector(b).disabled, doBtn(2));
+    await doIdle(2);
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
