@@ -156,10 +156,12 @@ const Ota = () => <>
     <OtaCa />
 </>;
 
-/* #221: the warnings of web.enabled and web.https at their fields while they are off (#193) */
-function WebWarn({ p, children }) {
-    /* #373: not for a value of a wrong type (shownOf gives null): the note of the field tells it */
-    return shownOf(p, "bool", null, true) === false ? <span class="lwarn" id={`lw-${p}`}>{children}</span> : null;
+/* #221: web.enabled and web.https, with their warning at the field while they are off (#193). #377:
+   the warning is then the description of the checkbox (aria-describedby), as a hint */
+function WebBool({ p, children, ...f }) {
+    /* #373: no warning for a value of a wrong type (shownOf gives null): the note of the field tells it */
+    const off = shownOf(p, "bool", null, true) === false, id = `lw-${p}`;
+    return <Field path={p} kind="bool" def {...f} hid={off ? id : undefined}>{off && <span class="lwarn" id={id}>{children}</span>}</Field>;
 }
 /* #194: the second field of a new web password, while the password field has a new value. It
    is empty again when it shows again. save.jsx examines the two values before a save (same194);
@@ -174,12 +176,8 @@ function Pw2() {
     </div>;
 }
 const Web = () => <>
-    <Field path="web.enabled" label="Enabled" kind="bool" def help="webon">
-        <WebWarn p="web.enabled">After the restart, the web UI stops. To turn it on again, push the BOOT button for 2 to 10 s (1 beep). <a href={WEBOFF} target="_blank" rel="noopener">How to turn it on again</a></WebWarn>
-    </Field>
-    <Field path="web.https" label="HTTPS" kind="bool" def help="https">
-        <WebWarn p="web.https">Plain HTTP: the password and the configuration go over the network as clear text.</WebWarn>
-    </Field>
+    <WebBool p="web.enabled" label="Enabled" help="webon">After the restart, the web UI stops. To turn it on again, push the BOOT button for 2 to 10 s (1 beep). <a href={WEBOFF} target="_blank" rel="noopener">How to turn it on again</a></WebBool>
+    <WebBool p="web.https" label="HTTPS" help="https">Plain HTTP: the password and the configuration go over the network as clear text.</WebBool>
     <Field path="web.https_port" label="HTTPS port" kind="int" ph="443" />
     <Field path="web.port" label="HTTP port" kind="int" help="http" ph="80" />
     <Field path="web.username" label="User" kind="str" />

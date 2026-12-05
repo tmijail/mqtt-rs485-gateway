@@ -2442,6 +2442,27 @@ test("the warnings of web.enabled and web.https show at their fields while they 
     assert.deepEqual(await page.$$eval("#f-web .lwarn", (ws) => ws.map((w) => w.id)), ["lw-web.https"]);
 });
 
+test("a warning of web.enabled or web.https is the description of its checkbox while it shows (#377)", async () => {
+    await open();
+    await tab("config");
+    // the aria-describedby of the two checkboxes, and the ids that exist in the page
+    const desc = () => page.evaluate(() => ["web.enabled", "web.https"].map((p) => {
+        const d = document.getElementById(`i-${p}`).getAttribute("aria-describedby");
+        return d && document.getElementById(d) ? d : d && `${d} (no element)`;
+    }));
+    assert.deepEqual(await desc(), [null, null], "on: no description");
+    await page.uncheck('[data-p="web.enabled"]');
+    assert.deepEqual(await desc(), ["lw-web.enabled", null], "Enabled off: its warning");
+    await page.uncheck('[data-p="web.https"]');
+    assert.deepEqual(await desc(), ["lw-web.enabled", "lw-web.https"], "HTTPS off: its warning");
+    await page.check('[data-p="web.enabled"]');
+    assert.deepEqual(await desc(), [null, "lw-web.https"], "Enabled on again: no description");
+    // a new draw of the form keeps the description of a key that is off
+    await tab("json");
+    await tab("config");
+    assert.deepEqual(await desc(), [null, "lw-web.https"], "after a new draw");
+});
+
 test("the hint of Update from MQTT follows the group and the Edge Node of Sparkplug, also from the JSON tab (#223, #328)", async () => {
     await open();
     await tab("config");

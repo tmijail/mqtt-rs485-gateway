@@ -167,7 +167,7 @@ The rules of the modules:
 - The row of the primary broker shows the typed text of an int field (`typedOf()` of `store.js`), as the summaries do (`textNow()`).
 - Store & forward compares its controls with the document of the last draw of the form (`refOf()` of `store.js`). When the controls agree with it, the key gets its stored value again. Thus the form alone gives no change.
 - `renderForms()` removes the notes of the components.
-- A part of a card that is not a field reads the signals too (#328). The hint of **Update from MQTT** follows `sparkplug.group_id` and `sparkplug.edge_node_id`. The warnings of `web.enabled` and `web.https` show while their value is off. The second field of a new web password shows while `web.password` has a new value.
+- A part of a card that is not a field reads the signals too (#328). The hint of **Update from MQTT** follows `sparkplug.group_id` and `sparkplug.edge_node_id`. The warnings of `web.enabled` and `web.https` show while their value is off. While a warning shows, it is the description of its checkbox (`aria-describedby`, #377). The second field of a new web password shows while `web.password` has a new value.
 - The state of the Wi-Fi scan (#208) is a signal of `fieldcards.jsx`. Thus the list stays when the form draws again. A click on a network puts its SSID into the field and sends an input event, as a typed value.
 - The second field of the web password has no `data-p`. `note191()` puts its note into the store under its id, `i-pw2`.
 - The list of the PEM files and the HTTPS certificate are signals of `files.jsx`. A load or a removal of a file changes each file field and the card **Certificates** at once.
