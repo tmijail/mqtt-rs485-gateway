@@ -1684,7 +1684,17 @@ test("at a phone width Tab and Shift+Tab stay in the explainer sheet; Esc gives 
     assert.deepEqual(await state(), [true, y0], "Tab after a tap on the text: the focus on Close");
     await page.keyboard.press("Escape");
     await page.locator(XPL).waitFor({ state: "hidden" });
-    assert.equal(await page.evaluate(() => document.activeElement.dataset.x), "slhost", "Esc: the focus goes back to the (?) button");
+    assert.equal(await hasFocus(HOST), true, "Esc: the focus goes back to the (?) button");
+    // Esc after a tap on the text, and a tap on the scrim, also give the focus back
+    for (const how of ["Esc", "scrim"]) {
+        await page.keyboard.press("Enter");
+        await page.locator(XPL).waitFor();
+        await page.click("#xpl-b p");
+        if (how === "Esc") await page.keyboard.press("Escape");
+        else await page.mouse.click(195, 40);
+        await page.locator(XPL).waitFor({ state: "hidden" });
+        assert.equal(await hasFocus(HOST), true, `${how} after a tap on the text: the focus goes back to the (?) button`);
+    }
 });
 
 // Before #375 the Tab moved the focus to the next field and the focusin closed the sheet
@@ -1724,9 +1734,8 @@ test("at a desktop width Tab and Shift+Tab leave a pinned explainer and close it
     }
 });
 
-// A guard: the trap of #375 is only for a pinned sheet; a focus popup that a resize makes a sheet
-// closes when the focus leaves its (?) button, as before
-test("a focus explainer that a resize makes a sheet: Tab moves the focus on and closes it (#375)", async () => {
+// #375: a sheet is a modal dialog, also a focus popup that a resize makes a sheet: it is pinned
+test("a focus explainer that a resize makes a sheet keeps the focus; Esc gives it back (#375)", async () => {
     await open();
     await tab("config");
     await page.focus('[data-p="syslog.host"]');
@@ -1736,8 +1745,11 @@ test("a focus explainer that a resize makes a sheet: Tab moves the focus on and 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForFunction(() => document.getElementById("xpl").classList.contains("sheet"));
     await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => document.activeElement.matches("#xpl.sheet:not(.hidden) .x")), true,
+        "Tab: the sheet stays open and the focus goes to Close");
+    await page.keyboard.press("Escape");
     await page.locator(XPL).waitFor({ state: "hidden" });
-    assert.equal(await hasFocus('[data-p="syslog.host"]'), true, "Tab: the focus goes to the next field");
+    assert.equal(await hasFocus(HOST), true, "Esc: the focus goes back to the (?) button");
 });
 
 test("a click pins the explainer; the pointer on it keeps it open; a second click closes it (#190, #312)", async () => {
