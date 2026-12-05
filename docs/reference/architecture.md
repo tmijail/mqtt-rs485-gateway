@@ -151,7 +151,9 @@ The rules of the modules:
 - Preact draws at once, thus a module that reads the DOM after a change finds the result.
 - A button whose request runs is disabled with `aria-disabled="true"` and `aria-busy="true"`, not with `disabled` (#376). Thus it keeps the focus, and a dialog gives the focus back to it. Its handler ignores a click while the request runs. `setBusy()` of `core.js` and `busyAttrs()` of `ui.jsx` set the two attributes. These buttons do this:
     - **Find networks**, and **Read** of **Modbus test read**;
-    - the DO buttons, **Identify** and **Format the card**;
+    - the DO buttons;
+    - **Identify**, from the click to the answer, and then for the time of the identification (#400). A refused answer while the last poll gives a running identification shows its time;
+    - **Format the card**, from the click to the answer, also during its confirmation, and then while the format runs (#400). A poll of the status in this time does not end the busy state. After the answer 202, a poll gives the state of the format before the busy state of the request ends. The two requests have the time limit of a read, so that a lost answer does not keep a button busy for good (`api()` of `core.js`, `limit`);
     - OK of a dialog during its action;
     - **Save and restart**. It is disabled from the click to the answer, also during its confirmation (#290). A control that goes away after its action does not keep the focus yet (#398). A live region gives the result of **Find networks** and of **Read**.
 - While a transfer locks the install area of the card **Firmware** (`inert`), the focus in it goes to the lock text. At the end, the focus goes back to its control, or to **Install** (#376). The page does not move a focus that is not in the area. When the box of a refusal goes, the focus on its button goes to the button of the action (**Install**, or **Restart into the other slot**). **Restart into the other slot** is disabled with `aria-disabled`, so it keeps the focus while the gateway restarts.

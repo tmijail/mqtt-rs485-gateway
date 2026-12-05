@@ -8222,6 +8222,132 @@ test("Identify and Format the card keep the focus while their action runs (#376)
     assert.deepEqual([await focusId(), await page.isDisabled("#sd-fmt")], ["sd-fmt", true]);
 });
 
+/* #400: Identify and Format the card are busy from the click to the answer of their request (a slow
+   gateway: the route answers only on release), also when a status poll comes in this time */
+test("Identify and Format the card are busy from the click to the answer; a click in this time does nothing (#400)", async () => {
+    await open();
+    let hold = deferred(), ids = 0;
+    const held = (status, json) => async (r) => { ids++; await hold.p; await r.fulfill({ status, contentType: "application/json", body: JSON.stringify(json) }); };
+    await page.route("**/api/identify", held(500, { error: "no" }));
+    await page.focus("#ident");
+    await page.keyboard.press("Enter");
+    await until(() => ids === 1, "the identify request");
+    assert.deepEqual([await focusId(), await busyOf("#ident")], ["ident", BUSY376], "busy from the click");
+    await page.keyboard.press("Enter");
+    await page.click("#ident", { force: true });
+    await settle();
+    assert.equal(ids, 1, "a second Enter or click sends nothing");
+    hold.release();
+    await page.locator("#id-msg.bad").getByText("Not started (500): no").waitFor();
+    assert.deepEqual(await busyOf("#ident"), IDLE376, "a refused identify ends the busy state");
+    await page.unroute("**/api/identify");
+    // a slow start: busy during the request, then for the time left, with no idle state between
+    // (each change of aria-busy keeps its old value); a poll with the time in this time changes nothing
+    await page.$eval("#ident", (e) => {
+        window.idBusy = [];
+        new MutationObserver((ms) => ms.forEach((m) => window.idBusy.push(m.oldValue)))
+            .observe(e, { attributes: true, attributeFilter: ["aria-busy"], attributeOldValue: true });
+    });
+    hold = deferred(); ids = 0;
+    await page.route("**/api/identify", held(202, { ok: true, identify_left_s: 2 }));
+    await page.keyboard.press("Enter");
+    await until(() => ids === 1, "the second identify request");
+    assert.deepEqual(await busyOf("#ident"), BUSY376, "busy during the request of a start");
+    const sti = fixture("GET /api/status");
+    mock.answer("GET /api/status", { ...sti, identify_left_s: 7 });
+    await page.waitForResponse("**/api/status");
+    await settle();
+    assert.deepEqual([await focusId(), await busyOf("#ident"), ids], ["ident", BUSY376, 1], "busy at a poll with the time during the request");
+    hold.release();
+    await page.locator("#id-msg").getByText("The LED blinks and the buzzer beeps on the gateway: 2 s left.").waitFor();
+    mock.answer("GET /api/status", sti);
+    assert.deepEqual(await busyOf("#ident"), BUSY376, "the answer 202 keeps the busy state for the time left");
+    await page.locator("#id-msg").getByText("For 10 s, the status LED blinks and the buzzer beeps.").waitFor();
+    assert.deepEqual(await busyOf("#ident"), IDLE376, "the end of the time ends the busy state");
+    const seq = await page.evaluate(() => window.idBusy);
+    assert.equal(seq[0], null, "the click makes the button busy");
+    assert.deepEqual(seq.slice(1).filter((v) => v !== "true"), [], `no idle state between the click and the end of the time: ${JSON.stringify(seq)}`);
+    await page.unroute("**/api/identify");
+    // a refused answer while the last poll gives a running identification (another client): its time, not "Not started"
+    hold = deferred(); ids = 0;
+    await page.route("**/api/identify", held(500, { error: "no" }));
+    await page.keyboard.press("Enter");
+    await until(() => ids === 1, "the third identify request");
+    mock.answer("GET /api/status", { ...sti, identify_left_s: 2 });
+    await page.waitForResponse("**/api/status");
+    mock.answer("GET /api/status", sti);
+    hold.release();
+    await page.locator("#id-msg").getByText(/The LED blinks and the buzzer beeps on the gateway: [12] s left\./).waitFor();
+    assert.deepEqual(await busyOf("#ident"), BUSY376, "busy for the time of the running identification");
+    await page.locator("#id-msg").getByText("For 10 s, the status LED blinks and the buzzer beeps.").waitFor();
+    await page.unroute("**/api/identify");
+    // Format the card: busy during its confirmation and its request, also at a poll of the status
+    const st = fixture("GET /api/status");
+    st.card = { state: "mounted", name: "SD16", size_mb: 15193, fat: "FAT32", cluster: 32768, free_mb: 15000 };
+    mock.answer("GET /api/status", st);
+    await page.locator("#sd-fmt").waitFor();
+    await page.focus("#sd-fmt");
+    await page.keyboard.press("Enter");
+    await page.locator("#dlg[open]").waitFor();
+    assert.deepEqual(await busyOf("#sd-fmt"), BUSY376, "busy during the confirmation");
+    await page.click("#dlg-no");
+    assert.deepEqual([await focusId(), await busyOf("#sd-fmt")], ["sd-fmt", IDLE376], "Cancel ends the busy state");
+    await page.keyboard.press("Enter");
+    await page.locator("#dlg[open]").waitFor();
+    await page.keyboard.press("Escape");
+    await page.locator("#dlg[open]").waitFor({ state: "detached" });
+    // the close event of the dialog ends ask() after the open attribute goes: wait for it, at most 5 s
+    await page.waitForFunction(() => !document.querySelector("#sd-fmt").hasAttribute("aria-busy"), null, { timeout: 5000 });
+    assert.deepEqual([await focusId(), await busyOf("#sd-fmt")], ["sd-fmt", IDLE376], "Esc ends the busy state");
+    hold = deferred(); ids = 0;
+    await page.route("**/api/card/format*", held(202, { ok: true }));
+    await page.keyboard.press("Enter");
+    await page.fill("#dlg-i", "FORMAT");
+    await page.click("#dlg-ok");
+    await until(() => ids === 1, "the format request");
+    // the answer of the next poll of the status, and its draw
+    await page.waitForResponse("**/api/status");
+    await settle();
+    assert.deepEqual([await focusId(), await busyOf("#sd-fmt")], ["sd-fmt", BUSY376], "busy at a poll during the request");
+    await page.keyboard.press("Enter");
+    await page.click("#sd-fmt", { force: true });
+    await settle();
+    assert.deepEqual([ids, await page.locator("#dlg[open]").count()], [1, 0], "a click during the request opens no dialog");
+    // the answer 202: busy until a poll gives the state of the format (here running), with no idle state
+    mock.answer("GET /api/status", { ...st, card_format: { state: "running", elapsed_s: 0 } });
+    await page.$eval("#sd-fmt", (e) => {
+        window.fmtBusy = [];
+        new MutationObserver(() => window.fmtBusy.push(e.getAttribute("aria-busy"))).observe(e, { attributes: true, attributeFilter: ["aria-busy"] });
+    });
+    hold.release();
+    await page.locator("#sd-msg").getByText("Format started").waitFor();
+    await waitText("#st-sd", /formatting/);
+    await settle();
+    assert.deepEqual([await busyOf("#sd-fmt"), await page.evaluate(() => window.fmtBusy.filter((v) => v !== "true"))], [BUSY376, []],
+        "busy after the answer 202 until the poll gives the format, and then while it runs");
+    mock.answer("GET /api/status", st);
+    await page.locator("#sd-fmt:not([aria-busy])").waitFor();
+    // a refused request while a format runs (another client started it): the format keeps the busy state,
+    // and the end of the format ends it
+    await page.unroute("**/api/card/format*");
+    hold = deferred(); ids = 0;
+    await page.route("**/api/card/format*", held(409, { error: "a format runs" }));
+    await page.keyboard.press("Enter");
+    await page.fill("#dlg-i", "FORMAT");
+    await page.click("#dlg-ok");
+    await until(() => ids === 1, "the second format request");
+    st.card_format = { state: "running", elapsed_s: 1 };
+    mock.answer("GET /api/status", st);
+    await waitText("#st-sd", /formatting/);
+    hold.release();
+    await page.locator("#sd-msg.bad").getByText("Not formatted (409): a format runs").waitFor();
+    assert.deepEqual([await focusId(), await busyOf("#sd-fmt")], ["sd-fmt", BUSY376], "a refused answer keeps the busy state of the format that runs");
+    mock.answer("GET /api/status", { ...st, card_format: { state: "done", elapsed_s: 3 } });
+    await page.locator("#sd-rst").waitFor();
+    assert.deepEqual(await busyOf("#sd-fmt"), IDLE376, "the end of the format ends the busy state");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 test("the card Firmware does not move a focus that it did not move, and a forced install from the box keeps the place (#376)", async () => {
     await openFw({ ...fwW0(), phase: "testing", state: "testing e2e-v2", trial: true, trial_left_s: 25, running: "e2e-v2" });
     await page.locator("#fw-lock:not(.hidden)").waitFor();
