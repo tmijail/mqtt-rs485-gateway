@@ -107,7 +107,7 @@ The web UI page is one HTML file with ES modules, in [`idf/components/gw_web/www
 | Module (`www/js/`) | Function |
 |---|---|
 | `core.js` | The shared state (`cfg`, `tab`), the value lists of `gw_config.c` and the REST client `api()` |
-| `help.js` | The behaviour of the one explainer (#190): hover, focus, click, Esc, the phone sheet and the position. The phone sheet is a modal dialog (#375): Tab and Shift+Tab stay in it, and Esc and a tap on the scrim give the focus back to the (?) button. When a wider window makes the sheet a popup, the focus in it, or on the body after a tap on its text, goes back to the (?) button (#403) |
+| `help.js` | The behaviour of the one explainer (#190): hover, focus, click, Esc, the phone sheet and the position. The phone sheet is a modal dialog (#375): Tab and Shift+Tab stay in it, and Esc and a tap on the scrim give the focus back to the (?) button. A wider window can make the sheet a popup. Then the focus goes to the (?) button, also from the body after a tap on the text (#403) |
 | `helptext.js` | The texts of the explainers (`HELP`). It imports nothing |
 | `dialog.jsx` | The one `<dialog>` of the confirmations (#192, #193). `ask()` takes the content as Preact nodes (#387) |
 | `cards.js` | The cards of the Configuration tab that open and close (#222), the count of the errors and of the notes of a wrong type of a card (#396), and the summaries |

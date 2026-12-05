@@ -521,11 +521,12 @@ async function pageWidth() {
 }
 /** Discard, and OK in its confirmation: the title gives the number of changes of the bar. */
 async function discard() {
-    const n = (await page.textContent("#b-chg")).match(/^\d+ changes?/)[0];
+    const n = (await page.textContent("#b-chg")).match(/^\d+ changes?/);
     await page.click("#b-disc");
+    const ok = await dialog(n ? `Discard the ${n[0]}?` : "Discard the changes?");
     // OK reads the saved configuration and then draws the form again: wait for that answer and the draw
     const got = page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === "/api/config");
-    await (await dialog(`Discard the ${n}?`)).click();
+    await ok.click();
     await got;
     await settle();
 }
@@ -1840,6 +1841,20 @@ test("a sheet that becomes a popup two times: the focus on the (?) button stays,
     await page.mouse.click(1200, 850);
     await page.locator(XPL).waitFor({ state: "hidden" });
     assert.equal(await page.getAttribute(HOST, "aria-expanded"), "false", "a click outside closes the popup");
+});
+
+// A guard: a focus on the body moves only after a tap in the sheet, not for a popup of the pointer (hover)
+test("a popup of the pointer that becomes a sheet and a popup again does not take the focus from the body (#403)", async () => {
+    await open();
+    await tab("config");
+    await page.evaluate(() => document.activeElement.blur());
+    await page.hover(HOST);
+    await page.locator(XPL).waitFor();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForFunction(() => document.getElementById("xpl").classList.contains("sheet"));
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.waitForFunction(() => !document.getElementById("xpl").classList.contains("sheet"));
+    assert.equal(await page.evaluate(() => document.activeElement === document.body), true, "the focus stays on the body");
 });
 
 // The Status tab draws its (?) buttons at each poll (#334): the focus stays on the same button
