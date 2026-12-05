@@ -37,6 +37,12 @@ export function withType(ns, t, id, t0 = t) {
     if (i >= 0) return ns.map((n, k) => (k === i ? { ...n, text: t0 } : n));
     return t ? [...ns, { text: t, cls: "wrn", id }] : ns;
 }
+/** #379: the name of a row of a list for the names of its controls: @p nm, the name @p v without the
+ *  spaces at its ends (null when it is empty or not a text), and @p of, that name or "@p word <k+1>". */
+export function rowName(v, word, k) {
+    const nm = (typeof v === "string" && v.trim()) || null;
+    return { nm, of: nm ?? `${word} ${k + 1}` };
+}
 /** #376: the attributes of a button whose request runs (setBusy() of core.js, for a component). */
 export const busyAttrs = (on) => (on ? { "aria-disabled": "true", "aria-busy": "true" } : {});
 /** #353: the control @p children with the notes @p ns (noteAttrs(), @p cls its classes) and the

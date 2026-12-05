@@ -10,7 +10,7 @@ import { useComputed } from "@preact/signals";
 import { $ } from "./core.js";
 import { ccApply, ccSt, plur, typeOpen, typeSave } from "./cards.js";
 import { keyOf, notesOf, refOf, textOf } from "./store.js";
-import { Control, Field, mount, Notes, noteAttrs, Qi, RowHead, rowApply, rowOf } from "./ui.jsx";
+import { Control, Field, mount, Notes, noteAttrs, Qi, RowHead, rowApply, rowName, rowOf } from "./ui.jsx";
 import { TagTable, tblUpd } from "./tags.jsx";
 import { dtNames, dtNamesDrawn, PMAX, ptype, PTYPES } from "./types.js";
 
@@ -85,7 +85,7 @@ function Params({ j }) {
    "Remove the parameter 2"). The name field always has the number ("Name of parameter 2") */
 function Param({ j, k }) {
     const p = (f) => `device_types.${j}.params.${k}.${f}`, [ty, known] = ptype(keyOf(p("type")).value);
-    const v = keyOf(p("name")).value, nm = typeof v === "string" && v.trim() ? v.trim() : null, of = nm ?? `parameter ${k + 1}`;
+    const { nm, of } = rowName(keyOf(p("name")).value, "parameter", k);
     return <div class="prow">
         <label><span class="pl">Parameter</span><Control path={p("name")} kind="str" ml={39} aria={`Name of parameter ${k + 1}`} /></label>
         <label><span class="pl">Type</span><Control path={p("type")} kind="sel" opts={PTYPES} aria={`Type of ${of}`} /></label>

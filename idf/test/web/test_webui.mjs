@@ -2813,8 +2813,9 @@ test("the levels of the device prefix are a group; each x has the number of its 
     await tab("config");
     const g = page.getByRole("group", { name: "Device prefix (location)", exact: true });
     assert.equal(await g.count(), 1, "the group has the heading as its name, without the (?) button");
-    assert.deepEqual(await g.locator("[data-del-lvl]").evaluateAll((bs) => bs.map((b) => [b.type, b.getAttribute("aria-label"), b.title])),
-        [["button", "Remove the level 1", "Remove the level 1"], ["button", "Remove the level 2", "Remove the level 2"]]);
+    assert.deepEqual(await names("[data-del-lvl]"), ["Remove the level 1", "Remove the level 2"]);
+    assert.deepEqual(await g.locator("[data-del-lvl]").evaluateAll((bs) => bs.map((b) => [b.type, b.title === b.getAttribute("aria-label")])),
+        [["button", true], ["button", true]], "not a submit button; the tooltip is the name");
     await page.click("[data-add-lvl]");
     assert.equal(await g.getByRole("button", { name: "Remove the level 3", exact: true }).count(), 1, "a new level");
     await page.click('[data-del-lvl="0"]');
@@ -3382,29 +3383,27 @@ test("Load a file… of a file field loads the PEM file and selects it (#221, #3
 const PF = "#pf";
 const pfRows = () => page.$$eval("#pf .pf-t tr", (rs) => rs.slice(1).map((r) => [...r.cells].map((c) => c.textContent)));
 
+/** The PEM files of the mock and an unused CA spare.pem */
+const FILES_SPARE = () => ({ ...FILES0(), files: [...FILES0().files, { ...newCa, name: "spare.pem" }], count: 4 });
 test("Replace and Remove of a PEM file have its name; Remove of a file in use keeps the focus and gives its reason (#379)", async () => {
-    const files = { ...FILES0(), files: [...FILES0().files, { ...newCa, name: "spare.pem" }], count: 4 };
-    await openFiles({ files });
+    await openFiles({ files: FILES_SPARE() });
     assert.deepEqual(await names("#pf .pf-t [data-pfrep], #pf .pf-t [data-pfrm]"), ["Replace ca.pem", "Remove ca.pem", "Replace gw01.crt", "Remove gw01.crt",
         "Replace gw01.key", "Remove gw01.key", "Replace spare.pem", "Remove spare.pem"]);
     const rm = page.locator("#pf .pf-t").getByRole("button", { name: "Remove ca.pem", exact: true });
-    assert.deepEqual(await rm.evaluate((b) => [b.disabled, b.getAttribute("aria-disabled"), b.getAttribute("aria-describedby"),
-        document.getElementById(b.getAttribute("aria-describedby")).textContent.startsWith("You cannot remove a file that the saved configuration uses.")]),
-    [false, "true", "pf-note", true], "a file in use: aria-disabled and its reason");
-    // Tab reaches it, and a click or Enter opens no dialog
+    assert.deepEqual([await rm.getAttribute("aria-disabled"), await rm.getAttribute("aria-describedby"), await rm.evaluate((b) => b.disabled)],
+        ["true", "pf-note", false], "a file in use: aria-disabled and its reason");
+    assert.match(await page.textContent("#pf-note"), /^You cannot remove a file that the saved configuration uses\./);
+    // Tab reaches it, and Enter opens no dialog (ask() of pfRemove opens it at once)
     await page.focus('#pf .pf-t [data-pfrep="ca.pem"]');
     await page.keyboard.press("Tab");
     assert.equal(await hasFocus('#pf .pf-t [data-pfrm="ca.pem"]'), true, "Tab reaches Remove of a file in use");
     await page.keyboard.press("Enter");
-    await rm.click({ force: true });
-    await page.waitForTimeout(100);
     assert.equal(await page.locator("#dlg[open]").count(), 0, "no dialog for a file in use");
     assert.equal(await page.getAttribute('#pf .pf-t [data-pfrm="spare.pem"]', "aria-disabled"), null, "an unused file");
 });
 
 test("the card Certificates lists the PEM files; Remove asks first and removes an unused file (#221, #330)", async () => {
-    const extra = { ...newCa, name: "spare.pem" };
-    let files = { ...FILES0(), files: [...FILES0().files, extra], count: 4 };
+    let files = FILES_SPARE();
     await openFiles({ files });
     assert.deepEqual(await pfRows(), [
         ["ca.pem", "CA certificate", "CN=ACME Plant Root CA", "2034-03-01", "MQTT · CA fileFirmware updates · CA file", "Replace Remove"],
@@ -4869,6 +4868,19 @@ test("Remove device and Remove type close the open details rows (#332)", async (
     assert.equal(await page.isVisible("#det-device_types-0-1"), false);
 });
 
+test("the controls of a tag row have the name or the number of the tag (#379)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-open");
+    const row = (k) => names(`tr:has(> td > [data-del-tag="devices.0|${k}"]) :is(input, select, button)`);
+    const cols = (of) => ["Area", "Address", "Type", "Word order", "Scale", "Units", "Writable"].map((l) => `${l} of ${of}`);
+    assert.deepEqual(await row(1), ["Name of tag 2", ...cols("Setpoint"), "More of Setpoint (3)", "Remove the tag Setpoint"]);
+    assert.equal(await page.getByRole("button", { name: "Remove the tag Setpoint", exact: true }).count(), 1, "the computed name");
+    // the names follow a new name; an empty name gives the number
+    await page.fill('[data-p="devices.0.tags.1.name"]', "");
+    assert.deepEqual(await row(1), ["Name of tag 2", ...cols("tag 2"), "More of tag 2 (3)", "Remove the tag 2"]);
+});
+
 test("after several draws each card has one tag table, and its fields work (#332)", async () => {
     await open();
     await tab("config");
@@ -5063,8 +5075,7 @@ test("the controls of a parameter row have the name or the number of the paramet
     const row = (k) => names(`[data-p^="device_types.0.params.${k}."], [data-del-par="0|${k}"]`);
     assert.deepEqual(await row(0), ["Name of parameter 1", "Type of Model", "Default of Model", "Remove the parameter Model"]);
     assert.deepEqual(await row(1), ["Name of parameter 2", "Type of Rated kW", "Default of Rated kW", "Remove the parameter Rated kW"]);
-    assert.equal(await page.getByRole("button", { name: "Remove the parameter Rated kW", exact: true }).count(), 1, "the computed name");
-    assert.equal(await page.getByRole("textbox", { name: "Name of parameter 2", exact: true }).count(), 1);
+    assert.equal(await page.getByRole("textbox", { name: "Name of parameter 2", exact: true }).count(), 1, "the computed name");
     // the names follow a new name; an empty name gives the number
     await page.fill(pp(0, 1, "name"), " Power ");
     assert.deepEqual(await row(1), ["Name of parameter 2", "Type of Power", "Default of Power", "Remove the parameter Power"]);

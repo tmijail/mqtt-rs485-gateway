@@ -182,7 +182,7 @@ function Files() {
     const rp = (f) => <button type="button" data-pfrep={f.name} aria-label={`Replace ${f.name}`} onClick={() => pfDialog(f)}>Replace</button>;
     const rm = (f) => { const off = (f.used_by || []).length > 0 || !known;
         return <button type="button" class="danger" data-pfrm={f.name} aria-label={`Remove ${f.name}`} aria-disabled={off ? "true" : undefined} aria-describedby={off ? "pf-note" : undefined}
-            onClick={() => { if (!off) pfRemove(f.name); }}>Remove</button>; };
+            onClick={off ? undefined : () => pfRemove(f.name)}>Remove</button>; };
     return <>
         {!fs ? <p class="mut">The gateway did not send the list of the files.</p> : !fs.length ? <p class="mut">There are no PEM files in the gateway.</p> : <>
             <div class="tbox pf-t"><table><colgroup><col /><col /><col /><col /><col /><col /></colgroup><tbody>

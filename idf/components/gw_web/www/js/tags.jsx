@@ -10,7 +10,7 @@ import { batch, useComputed } from "@preact/signals";
 import { useLayoutEffect, useRef } from "preact/hooks";
 import { AREA, TYPE, WO } from "./core.js";
 import { keyOf, notesOf, shownOf, sig, textOf } from "./store.js";
-import { Control, Field, Notes, noteAttrs, Qi } from "./ui.jsx";
+import { Control, Field, Notes, noteAttrs, Qi, rowName } from "./ui.jsx";
 
 const TCOL = [["name", "Tag", "tag"], ["area", "Area", "area"], ["address", "Address", "addr"], ["type", "Type", "type_t"], ["word_order", "Word order", "wo"], ["scale", "Scale", "scale"], ["units", "Units", "units"], ["writable", "Writable", "wr"]];
 const TDET = [["offset", "Offset", "offs"], ["deadband", "Deadband", "db"], ["eng_low", "Eng. low", "englo"], ["eng_high", "Eng. high", "enghi"], ["write_min", "Write min", "wmin"], ["write_max", "Write max", "wmax"], ["bit_offset", "Bit offset", "bit"], ["bit_width", "Bit width", "bitw"], ["length", "Length (registers)", "len"], ["scan", "Scan", "scan"]];
@@ -75,6 +75,9 @@ function TagRow({ base, k }) {
     /* the fields of the details row with a value; a select always shows one */
     const has = Object.fromEntries(TDET.map(([f]) => { const v = shown(p(f), f); return [f, typeof v === "string" && v.trim() !== ""]; }));
     const cnt = TDET.filter(([f]) => has[f]).length, ph = shown(p("writable"), "writable") !== false ? "no limit" : "writable only";
+    /* #379: the controls of the row have the name of the tag in their names ("Address of Flow"), or its
+       number while it has no name; the name field always has the number ("Name of tag 2") */
+    const { nm, of } = rowName(keyOf(p("name")).value, "tag", k);
     let nl = false;
     const det = TDET.map(([f, l, h]) => {
         const on = TAPPLY[f](t) || has[f], first = on && !nl && NL.includes(f);
@@ -85,12 +88,12 @@ function TagRow({ base, k }) {
     });
     return <>
         <tr>
-            {TCOL.map(([f, l]) => { const c = TK[f]; return <td class={c.kind === "bool" ? "chk" : undefined}><Control path={p(f)} {...c} aria={l} /></td>; })}
+            {TCOL.map(([f, l]) => { const c = TK[f]; return <td class={c.kind === "bool" ? "chk" : undefined}><Control path={p(f)} {...c} aria={f === "name" ? `Name of tag ${k + 1}` : `${l} of ${of}`} /></td>; })}
             <td>
-                <button type="button" class="more" data-more={key} aria-expanded={String(open)} aria-controls={id} onClick={() => setDet(key, !open)}>
+                <button type="button" class="more" data-more={key} aria-label={`More of ${of}${cnt ? ` (${cnt})` : ""}`} aria-expanded={String(open)} aria-controls={id} onClick={() => setDet(key, !open)}>
                     {`${open ? "▾" : "▸"} More${cnt ? ` (${cnt})` : ""}`}
                 </button>
-                <button data-del-tag={key} aria-label="Remove the tag">x</button>
+                <button type="button" data-del-tag={key} aria-label={`Remove the tag ${nm ?? k + 1}`}>x</button>
             </td>
         </tr>
         <tr class={open ? "det" : "det hidden"} id={id}><td colSpan={9}><div class="dgrid">{det}</div></td></tr>
