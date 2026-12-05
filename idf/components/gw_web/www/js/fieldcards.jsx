@@ -165,7 +165,7 @@ function WebBool({ p, text, children, say, ...f }) {
     /* #373: no warning for a value of a wrong type (shownOf gives null): the note of the field tells it */
     const off = shownOf(p, "bool", null, true) === false, id = `lw-${p}`;
     return <Field path={p} kind="bool" def {...f} hid={off ? id : undefined} onUser={(on) => say(on ? "" : text)}>
-        {off && <span class="lwarn" id={id}>{text}{children && " "}{children}</span>}</Field>;
+        {off && <span class="lwarn" id={id}>{text}{children}</span>}</Field>;
 }
 /* #194: the second field of a new web password, while the password field has a new value. It
    is empty again when it shows again. save.jsx examines the two values before a save (same194);
@@ -186,7 +186,7 @@ function Web() {
     return <>
     <span class="vh" id="web-said" role="status">{said}</span>
     <WebBool p="web.enabled" label="Enabled" help="webon" say={say} text="After the restart, the web UI stops. To turn it on again, push the BOOT button for 2 to 10 s (1 beep).">
-        <a href={WEBOFF} target="_blank" rel="noopener">How to turn it on again</a></WebBool>
+        {" "}<a href={WEBOFF} target="_blank" rel="noopener">How to turn it on again</a></WebBool>
     <WebBool p="web.https" label="HTTPS" help="https" say={say} text="Plain HTTP: the password and the configuration go over the network as clear text." />
     <Field path="web.https_port" label="HTTPS port" kind="int" ph="443" />
     <Field path="web.port" label="HTTP port" kind="int" help="http" ph="80" />

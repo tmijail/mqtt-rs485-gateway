@@ -2535,26 +2535,26 @@ test("two notes and the hint of a field: the first note, then the hint; without 
     assert.equal(await page.getAttribute(o, "aria-describedby"), "tn-ota.mqtt h-otamqtt", "after a new draw");
 });
 
-const WEBOFF409 = "After the restart, the web UI stops. To turn it on again, push the BOOT button for 2 to 10 s (1 beep).";
-const HTTP409 = "Plain HTTP: the password and the configuration go over the network as clear text.";
 test("a change of Enabled or HTTPS by the user puts its warning in a live region; a load and an edit in the JSON tab do not (#409)", async () => {
     await open({ config: fullWith((d) => { d.web.https = false; }) });
     await tab("config");
-    const said = () => page.evaluate(() => { const r = document.getElementById("web-said"); return [r.getAttribute("role"), r.textContent]; });
-    assert.deepEqual(await said(), ["status", ""], "the load: an empty region, also with the warning of HTTPS");
-    assert.equal(await page.locator('[id="lw-web.https"]').count(), 1);
+    const said = () => page.textContent("#web-said");
+    assert.equal(await page.getAttribute("#web-said", "role"), "status");
+    assert.equal(await said(), "", "the load: an empty region, also with the warning of HTTPS");
+    const http = await page.textContent('[id="lw-web.https"]');
     // the keyboard: Space clears Enabled
     await page.focus('[data-p="web.enabled"]');
     await page.keyboard.press("Space");
-    assert.deepEqual(await said(), ["status", WEBOFF409], "Enabled off: its warning, without the text of the link");
+    assert.equal(await said(), "After the restart, the web UI stops. To turn it on again, push the BOOT button for 2 to 10 s (1 beep).",
+        "Enabled off: its warning, without the text of the link");
     assert.equal(await page.getAttribute('[data-p="web.enabled"]', "aria-describedby"), "lw-web.enabled", "the description of #406 stays");
     await page.check('[data-p="web.https"]');
-    assert.deepEqual(await said(), ["status", ""], "HTTPS on: the region is empty");
+    assert.equal(await said(), "", "HTTPS on: the region is empty");
     await page.uncheck('[data-p="web.https"]');
-    assert.deepEqual(await said(), ["status", HTTP409], "HTTPS off: its warning");
+    assert.equal(await said(), http, "HTTPS off: its warning");
     // an edit in the JSON tab draws the form again: an empty region, the warnings at their fields
     await editJson((j) => { j.web.enabled = false; j.web.https = false; });
-    assert.deepEqual(await said(), ["status", ""], "after an edit in the JSON tab");
+    assert.equal(await said(), "", "after an edit in the JSON tab");
     assert.equal(await page.locator("#f-web .lwarn").count(), 2);
 });
 
