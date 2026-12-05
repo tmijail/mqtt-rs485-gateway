@@ -27,7 +27,8 @@ export function xPos(){
 export function xOpen(b,pin){
  clearTimeout(xt);
  if(st()&&st().b!==b)xClose(false);
- const x=st(),sh=narrow(),p=(!!x&&x.pin)||!!pin;
+ /* #375: a sheet is a modal dialog, so it is always pinned (also a popup that a resize makes a sheet) */
+ const x=st(),sh=narrow(),p=(!!x&&x.pin)||!!pin||sh;
  /* the open explainer of this button: a new state only when pin or the sheet changes */
  if(!x||x.pin!==p||x.sheet!==sh){btn(b,true);xpl.value={b,pin:p,sheet:sh,left:x?x.left:null,top:x?x.top:null}}
  xPos();if(sh&&pin)XPL().querySelector(".x").focus();
@@ -48,8 +49,15 @@ export function init(){
 document.addEventListener("click",e=>{const b=qiOf(e);
  if(b){if(xbtn()===b&&st().pin)xClose(false);else xOpen(b,true);return}
  if(e.target.closest&&e.target.closest("#xpl .x")){xClose(true);return}
- if(st()&&!inXpl(e.target))xClose(false)});
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&st()){xClose(inXpl(document.activeElement));e.preventDefault()}});
+ /* a tap on the scrim of the sheet closes it and gives the focus back to its (?) button (#375) */
+ const x=st();if(x&&!inXpl(e.target))xClose(x.sheet)});
+document.addEventListener("keydown",e=>{const x=st();if(!x)return;
+ /* Esc in the sheet gives the focus back also when a tap on its text put it on the body (#375) */
+ if(e.key==="Escape"){xClose(x.sheet||inXpl(document.activeElement));e.preventDefault()}
+ /* #375: the open sheet is a modal dialog: Tab and Shift+Tab keep the focus on Close, its only
+    control (the texts have no links), also from the body after a tap on its text. Without this,
+    the focus left the sheet and the focusin below closed it */
+ else if(e.key==="Tab"&&x.sheet){e.preventDefault();XPL().querySelector(".x").focus()}});
 document.addEventListener("focusin",e=>{const b=qiOf(e);
  if(b){if(xskip===b)xskip=null;else if(!narrow()&&!(st()&&st().pin))xOpen(b,false);return}
  if(st()&&!inXpl(e.target))xClose(false)});
