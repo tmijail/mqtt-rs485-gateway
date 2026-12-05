@@ -167,6 +167,9 @@ export function setFwW(w){fwW.value=w;
 export function init(){
 mount($("#fw-run-s"),<RunS />);mount($("#fw-last"),<Last />);mount($("#fw-panel"),<Panel />);mount($("#fw-ref"),<Refused />);
 effect(fwSync);
+/* #376: a focus that the user moves away from the visible lock text is not given back at the end of
+   the transfer (fwSync hides the text first, then the focus goes: that is not a move of the user) */
+$("#fw-lock").addEventListener("focusout",()=>{if(!$("#fw-lock").classList.contains("hidden"))fwFocus=null});
 document.querySelectorAll("#fw-card [data-src]").forEach(b=>{b.onclick=()=>{fwSrcSet(b.dataset.src);(b.dataset.src==="url"?$("#fw-url"):$("#fw-fpick")).focus()};
  b.onkeydown=e=>{if(e.key.startsWith("Arrow")){e.preventDefault();const o=$(`#fw-card [data-src="${b.dataset.src==="url"?"file":"url"}"]`);fwSrcSet(o.dataset.src);o.focus()}}});
 $("#fw-fpick").onclick=()=>$("#fw-file").click();

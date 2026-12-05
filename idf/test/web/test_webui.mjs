@@ -7803,7 +7803,6 @@ test("the card Firmware does not move a focus that it did not move, and a forced
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-/** The busy state of the button @p sel: [aria-disabled, aria-busy, disabled, the opacity of its style]. */
 /** The busy state of the button @p sel: [aria-disabled, aria-busy, disabled, it looks disabled (opacity)]. */
 const busyOf = (sel) => page.$eval(sel, (e) => [e.getAttribute("aria-disabled"), e.getAttribute("aria-busy"), e.disabled, getComputedStyle(e).opacity !== "1"]);
 const BUSY376 = ["true", "true", false, true], IDLE376 = [null, null, false, false];
@@ -8123,6 +8122,30 @@ test("a forced restart into the other slot from the box, with no source chosen, 
     await page.locator("#fw-lock").waitFor({ state: "hidden" });
     await settle();
     assert.equal(await focusId(), "fw-other", "the focus ends on Restart into the other slot, not on the body");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+/* the user moves the focus away from the lock text during a transfer: the end of the transfer does
+   not move it back (fails before the code review of #376) */
+test("the end of a transfer does not move a focus that the user moved away from the lock text (#376)", async () => {
+    await openFw(fwW0());
+    const hold = deferred();
+    await page.route("**/api/firmware", async (r) => {
+        if (r.request().method() !== "POST") return r.fallback();
+        await hold.p;
+        await r.fulfill({ status: 500, json: { error: "flash write failed" } });
+    });
+    await page.click('#fw-card [data-src="file"]');
+    await page.setInputFiles("#fw-file", { name: "gw.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(4096, 0xe9) });
+    await page.focus("#fw-go");
+    await page.keyboard.press("Enter");
+    await (await dialog("Install gw.bin?")).click();
+    await page.locator("#fw-lock:not(.hidden)").waitFor();
+    assert.equal(await focusId(), "fw-lock");
+    await page.evaluate(() => document.activeElement.blur());
+    hold.release();
+    await waitText("#fw-msg", /flash write failed/);
+    assert.equal(await focusId(), "BODY", "the focus stays where the user put it");
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
