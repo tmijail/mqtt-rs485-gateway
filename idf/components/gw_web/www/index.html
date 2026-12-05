@@ -24,8 +24,9 @@ button.pri{background:var(--acc);border-color:var(--acc);color:#fff}button.sel{b
 /* dark theme: white text on the light blue --acc has a contrast of 2.4:1; dark text has 7.3:1 (WCAG AA: 4.5:1) */
 @media (prefers-color-scheme:dark){button.pri{color:var(--bg)}}
 /* a disabled button looks disabled (for example "Remove type" of a type that devices use, #213) */
-/* #376: a button whose request runs keeps the focus: aria-disabled and aria-busy, not disabled */
-button:disabled,button[aria-busy=true],#fw-other[aria-disabled=true]{opacity:.45;cursor:default}
+/* #376: a button that is not possible now but keeps the focus: aria-disabled, not disabled (a busy
+   button also has aria-busy). The rows of the Wi-Fi networks have their own look */
+button:disabled,button[aria-disabled=true]:not(.net){opacity:.45;cursor:default}
 /* a text for a screen reader only (a live region) */
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line)}

@@ -83,10 +83,10 @@ async function runTest(fn) {
     assert.deepEqual(s.mock ? [...s.mock.unknown] : [], [], "requests to routes that the mock does not know");
 }
 
-/** Wait until @p ok() is true (a state of the test process, not of the page), at most @p ms. */
 /** The id of the element with the focus (or its tag), and true when @p sel has the focus. */
 const focusId = () => page.evaluate(() => document.activeElement.id || document.activeElement.tagName);
 const hasFocus = (sel) => page.evaluate((s) => document.activeElement === document.querySelector(s), sel);
+/** Wait until @p ok() is true (a state of the test process, not of the page), at most @p ms. */
 async function until(ok, what, ms = 5000) {
     for (const end = Date.now() + ms; !ok();) {
         if (Date.now() > end) assert.fail(`timeout: ${what}`);
@@ -7730,7 +7730,7 @@ test("Install keeps the place of the focus during an upload and after a refusal 
     await page.route("**/api/firmware", async (r) => {
         if (r.request().method() !== "POST") return r.fallback();
         await hold.p;
-        await r.fulfill({ status: 409, json: { error: "pre-flight check: image e2e-v9 refused: NVS format 3 (this firmware reads 2); force installs it into recovery mode" } });
+        await r.fulfill({ status: 409, json: { error: nvsRef("e2e-v9") } });
     });
     await page.click('#fw-card [data-src="file"]');
     await page.setInputFiles("#fw-file", { name: "gw.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(4096, 0xe9) });
@@ -7782,7 +7782,7 @@ test("the card Firmware does not move a focus that it did not move, and a forced
     let posts = 0;
     await page.route("**/api/firmware**", async (r) => {
         if (r.request().method() !== "POST") return r.fallback();
-        if (++posts === 1) return r.fulfill({ status: 409, json: { error: "pre-flight check: image e2e-v9 refused: NVS format 3 (this firmware reads 2); force installs it into recovery mode" } });
+        if (++posts === 1) return r.fulfill({ status: 409, json: { error: nvsRef("e2e-v9") } });
         await hold.p;
         return r.fulfill({ status: 500, json: { error: "flash write failed" } });
     });
@@ -7804,8 +7804,9 @@ test("the card Firmware does not move a focus that it did not move, and a forced
 });
 
 /** The busy state of the button @p sel: [aria-disabled, aria-busy, disabled, the opacity of its style]. */
-const busyOf = (sel) => page.$eval(sel, (e) => [e.getAttribute("aria-disabled"), e.getAttribute("aria-busy"), e.disabled, getComputedStyle(e).opacity]);
-const BUSY376 = ["true", "true", false, "0.45"], IDLE376 = [null, null, false, "1"];
+/** The busy state of the button @p sel: [aria-disabled, aria-busy, disabled, it looks disabled (opacity)]. */
+const busyOf = (sel) => page.$eval(sel, (e) => [e.getAttribute("aria-disabled"), e.getAttribute("aria-busy"), e.disabled, getComputedStyle(e).opacity !== "1"]);
+const BUSY376 = ["true", "true", false, true], IDLE376 = [null, null, false, false];
 
 /* #376: a click with the mouse on a busy button (force: Playwright waits for an enabled button)
    does nothing, the button looks disabled, and its busy state goes after the answer. This test
@@ -7850,7 +7851,7 @@ test("a mouse click on a busy button does nothing; the button looks disabled unt
     await page.fill('[data-p="mqtt.keepalive_s"]', "31");
     await page.click("#b-save");
     await until(() => dries === 1, "the dry run");
-    assert.deepEqual(await busyOf("#b-save"), ["true", "true", false, "0.7"]);
+    assert.deepEqual(await busyOf("#b-save"), BUSY376);
     await page.click("#b-save", { force: true });
     dry.release();
     await saveDialog();
@@ -7946,12 +7947,12 @@ test("Save and restart keeps the focus through the dry run, its confirmation and
    busy state. The poll of Format the card ends its busy state. This test fails before #376. */
 test("Identify refused with the time left, and the end of the format, end the busy state of their buttons (#376)", async () => {
     await open();
-    const ans = [{ status: 409, json: { error: "busy", identify_left_s: 2 } }, { status: 409, json: { error: "the board has no LED" } }];
+    const ans = [{ status: 409, json: { error: "busy", identify_left_s: 1 } }, { status: 409, json: { error: "the board has no LED" } }];
     let ids = 0;
     await page.route("**/api/identify", (r) => r.fulfill(ans[ids++]));
     await page.focus("#ident");
     await page.keyboard.press("Enter");
-    await page.locator("#id-msg").getByText("The LED blinks and the buzzer beeps on the gateway: 2 s left.").waitFor();
+    await page.locator("#id-msg").getByText("The LED blinks and the buzzer beeps on the gateway: 1 s left.").waitFor();
     assert.deepEqual([await focusId(), await busyOf("#ident")], ["ident", BUSY376]);
     await page.click("#ident", { force: true });
     await page.locator("#id-msg").getByText("For 10 s, the status LED blinks and the buzzer beeps.").waitFor();
@@ -8004,12 +8005,11 @@ test("OK of a dialog during its action: a mouse click sends nothing, and Cancel 
     await page.locator("#dlg[open]").waitFor({ state: "detached" });
     await page.click("#wc-new");
     await dialog("Make a new self-signed certificate?");
-    const okState = () => page.$eval("#dlg-ok", (e) => [e.getAttribute("aria-disabled"), e.getAttribute("aria-busy"), e.disabled]);
-    assert.deepEqual(await okState(), [null, null, false], "OK of the next dialog is not busy");
+    assert.deepEqual(await busyOf("#dlg-ok"), IDLE376, "OK of the next dialog is not busy");
     hold.release();
     await waitText("#pf-msg", /^a\.pem loaded\./);
     await settle();
-    assert.deepEqual(await okState(), [null, null, false], "the late answer does not change OK of the next dialog");
+    assert.deepEqual(await busyOf("#dlg-ok"), IDLE376, "the late answer does not change OK of the next dialog");
     await page.click("#dlg-no");
 });
 
@@ -8058,9 +8058,7 @@ test("a forced download from the box that is refused at once gives the focus to 
         }
         return r.fulfill({ status: 500, json: { error: "no memory" } });
     });
-    await page.click('#fw-card [data-src="url"]');
-    await page.fill("#fw-url", "https://srv.example/fw/e2e-v9.bin");
-    await page.click("#fw-go");
+    await download("https://srv.example/fw/e2e-v9.bin");
     await (await dialog("Download and install the image?")).click();
     await page.locator("#fw-ref:not(.hidden)").waitFor();
     await page.focus("#fw-rgo");
@@ -8095,8 +8093,8 @@ test("Restart into the other slot keeps the focus while the gateway restarts (#3
     await waitText("#fw-msg", /^Restarting into the other slot…$/);
     await page.locator("#fw-lock:not(.hidden)").waitFor();
     await settle();
-    assert.deepEqual([await focusId(), await page.getAttribute("#fw-other", "aria-disabled"), await page.$eval("#fw-other", (e) => e.disabled)],
-        ["fw-other", "true", false], "the focus stays on the button, which is aria-disabled and not disabled");
+    assert.deepEqual([await focusId(), ...await busyOf("#fw-other")], ["fw-other", "true", null, false, true],
+        "the focus stays on the button, which is aria-disabled (not disabled) and looks disabled");
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
