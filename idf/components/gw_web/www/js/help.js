@@ -42,6 +42,8 @@ function xClose(back){
 }
 const qiOf=e=>e.target.closest?e.target.closest("button.qi"):null;
 const inXpl=n=>!!XPL()&&XPL().contains(n);
+/* the controls of the explainer that Tab reaches (now only Close: the texts have no links) */
+const TABBABLE="a[href],button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex=\"-1\"])";
 
 /* the wiring of the elements of this part: main.js calls it once, in the order of the page */
 export function init(){
@@ -49,7 +51,12 @@ document.addEventListener("click",e=>{const b=qiOf(e);
  if(b){if(xbtn()===b&&st().pin)xClose(false);else xOpen(b,true);return}
  if(e.target.closest&&e.target.closest("#xpl .x")){xClose(true);return}
  if(st()&&!inXpl(e.target))xClose(false)});
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&st()){xClose(inXpl(document.activeElement));e.preventDefault()}});
+document.addEventListener("keydown",e=>{const x=st();if(!x)return;
+ if(e.key==="Escape"){xClose(inXpl(document.activeElement));e.preventDefault()}
+ /* #375: the sheet is a modal dialog: Tab and Shift+Tab from its last or first control go round in
+    it. Without this, the focus left the sheet and the focusin below closed it */
+ else if(e.key==="Tab"&&x.sheet&&inXpl(document.activeElement)){const f=[...XPL().querySelectorAll(TABBABLE)],i=f.indexOf(document.activeElement);
+  if(e.shiftKey?i<=0:i===f.length-1){e.preventDefault();f[e.shiftKey?f.length-1:0].focus()}}});
 document.addEventListener("focusin",e=>{const b=qiOf(e);
  if(b){if(xskip===b)xskip=null;else if(!narrow()&&!(st()&&st().pin))xOpen(b,false);return}
  if(st()&&!inXpl(e.target))xClose(false)});

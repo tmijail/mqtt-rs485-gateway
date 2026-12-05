@@ -1660,6 +1660,30 @@ test("at a phone width the explainer is a sheet; Close and Esc give the focus ba
     assert.equal(await page.evaluate(() => document.querySelector(".scrim").classList.contains("hidden")), false);
 });
 
+test("at a phone width Tab and Shift+Tab stay in the explainer sheet; Esc gives the focus back (#375)", async () => {
+    await open();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await tab("config");
+    const b = page.locator('#f-syslog button.qi[data-x="slhost"]');
+    await b.scrollIntoViewIfNeeded();
+    await b.focus();
+    await page.keyboard.press("Enter");
+    await page.locator(XPL).waitFor();
+    const y0 = await page.evaluate(() => scrollY);
+    const at = () => page.evaluate(() => [document.getElementById("xpl").classList.contains("sheet"), document.activeElement.closest("#xpl") !== null,
+        document.activeElement.getAttribute("aria-label")]);
+    assert.deepEqual(await at(), [true, true, "Close"], "Enter opens the sheet with the focus on Close");
+    for (const k of ["Tab", "Tab", "Shift+Tab", "Shift+Tab"]) {
+        await page.keyboard.press(k);
+        assert.equal(await xplOpen(), true, `${k}: the sheet stays open`);
+        assert.deepEqual(await at(), [true, true, "Close"], `${k}: the focus stays on Close`);
+    }
+    assert.equal(await page.evaluate(() => scrollY), y0, "the page does not scroll");
+    await page.keyboard.press("Escape");
+    await page.locator(XPL).waitFor({ state: "hidden" });
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.x), "slhost", "Esc: the focus goes back to the (?) button");
+});
+
 test("a click pins the explainer; the pointer on it keeps it open; a second click closes it (#190, #312)", async () => {
     await open();
     await tab("config");
