@@ -8226,18 +8226,18 @@ test("Identify and Format the card keep the focus while their action runs (#376)
    gateway: the route answers only on release), also when a status poll comes in this time */
 test("Identify and Format the card are busy from the click to the answer; a click in this time does nothing (#400)", async () => {
     await open();
-    let release, ids = 0;
-    const held = (status, json) => (r) => { ids++; release = () => r.fulfill({ status, contentType: "application/json", body: JSON.stringify(json) }); };
+    let hold = deferred(), ids = 0;
+    const held = (status, json) => async (r) => { ids++; await hold.p; await r.fulfill({ status, contentType: "application/json", body: JSON.stringify(json) }); };
     await page.route("**/api/identify", held(500, { error: "no" }));
     await page.focus("#ident");
     await page.keyboard.press("Enter");
-    await until(() => release, "the identify request");
+    await until(() => ids === 1, "the identify request");
     assert.deepEqual([await focusId(), await busyOf("#ident")], ["ident", BUSY376], "busy from the click");
     await page.keyboard.press("Enter");
     await page.click("#ident", { force: true });
     await settle();
     assert.equal(ids, 1, "a second Enter or click sends nothing");
-    release();
+    hold.release();
     await page.locator("#id-msg.bad").getByText("Not started (500): no").waitFor();
     assert.deepEqual(await busyOf("#ident"), IDLE376, "a refused identify ends the busy state");
     await page.unroute("**/api/identify");
@@ -8252,21 +8252,21 @@ test("Identify and Format the card are busy from the click to the answer; a clic
     assert.deepEqual(await busyOf("#sd-fmt"), BUSY376, "busy during the confirmation");
     await page.click("#dlg-no");
     assert.deepEqual([await focusId(), await busyOf("#sd-fmt")], ["sd-fmt", IDLE376], "Cancel ends the busy state");
-    release = null; ids = 0;
+    hold = deferred(); ids = 0;
     await page.route("**/api/card/format*", held(202, { ok: true }));
     await page.keyboard.press("Enter");
     await page.fill("#dlg-i", "FORMAT");
     await page.click("#dlg-ok");
-    await until(() => release, "the format request");
-    const polls = mock.requests.filter((x) => x.path === "/api/status").length;
-    await until(() => mock.requests.filter((x) => x.path === "/api/status").length > polls, "a poll of the status", 10000);
+    await until(() => ids === 1, "the format request");
+    // the answer of the next poll of the status, and its draw
+    await page.waitForResponse("**/api/status");
     await settle();
     assert.deepEqual([await focusId(), await busyOf("#sd-fmt")], ["sd-fmt", BUSY376], "busy at a poll during the request");
     await page.keyboard.press("Enter");
     await page.click("#sd-fmt", { force: true });
     await settle();
     assert.deepEqual([ids, await page.locator("#dlg[open]").count()], [1, 0], "a click during the request opens no dialog");
-    release();
+    hold.release();
     await page.locator("#sd-msg").getByText("Format started").waitFor();
     assert.deepEqual(await busyOf("#sd-fmt"), IDLE376, "the answer ends the busy state (the poll of the format gives it again)");
 });

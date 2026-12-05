@@ -80,7 +80,7 @@ $("#settime").onclick=async()=>{const r=await api("POST","/api/time",JSON.string
 $("#rebirth").onclick=async()=>{const r=await api("POST","/api/rebirth"),m=$("#rb-msg");m.textContent=r.status===202?"NBIRTH and every DBIRTH requested.":`No rebirth (${r.status}): ${(r.json||{}).error||""}`;m.className=r.status===202?"ok":"bad"};
 $("#sd-rst").onclick=async()=>{if(!await ask(RST))return;const r=await api("POST","/api/restart");sdmsg(r.status===202?"Restarting…":`Not restarted (${r.status}): ${(r.json||{}).error||""}`,r.status===202?"":"bad")};
 /* #400: Identify is busy from the click to the answer; after a start, idShow() keeps it busy for the time left */
-$("#ident").onclick=async()=>{const b=$("#ident");if(isBusy(b))return;setBusy(b,true);let r;try{r=await api("POST","/api/identify")}finally{if(!r)setBusy(b,false)}const j=r.json||{};
+$("#ident").onclick=async()=>{const b=$("#ident");if(isBusy(b))return;setBusy(b,true);const r=await api("POST","/api/identify"),j=r.json||{};
  if(r.status===202||(r.status===409&&j.identify_left_s))idShow(j.identify_left_s||10);else{setBusy(b,false);const m=$("#id-msg");m.className="bad";m.textContent=`Not started (${r.status}): ${j.error||""}`}};
 $("#rr-restart").onclick=async()=>{if(!await ask(RST))return;const r=await api("POST","/api/restart");rrmsg(r.status===202?"Restarting…":`Not restarted (${r.status}): ${(r.json||{}).error||""}`,r.status===202?"":"bad")};
 $("#rr-safe").onclick=async()=>{const ap=apOf();if(!await ask({title:"Restart into safe mode?",action:"Restart into safe mode",danger:true,fact:who(),
