@@ -37,6 +37,12 @@ export function withType(ns, t, id, t0 = t) {
     if (i >= 0) return ns.map((n, k) => (k === i ? { ...n, text: t0 } : n));
     return t ? [...ns, { text: t, cls: "wrn", id }] : ns;
 }
+/** #379: the name of a row of a list for the names of its controls: @p nm, the name @p v without the
+ *  spaces at its ends (null when it is empty or not a text), and @p of, that name or "@p word <k+1>". */
+export function rowName(v, word, k) {
+    const nm = (typeof v === "string" && v.trim()) || null;
+    return { nm, of: nm ?? `${word} ${k + 1}` };
+}
 /** #376: the attributes of a button whose request runs (setBusy() of core.js, for a component). */
 export const busyAttrs = (on) => (on ? { "aria-disabled": "true", "aria-busy": "true" } : {});
 /** #353: the control @p children with the notes @p ns (noteAttrs(), @p cls its classes) and the
@@ -59,18 +65,19 @@ export const sameNum = (t, v) => (t.trim() === "" ? v == null : Number(t) === v 
  * The control of the key @p path, with the rules of the form (rule() of store.js): kind "str",
  * "pw", "int", "num", "bool" or "sel". An int or num field keeps its typed text (typedOf). @p def: the default of the parser (a bool, or the default option
  * of a sel). @p opts: the options of a sel. @p ml: the byte limit, @p ph: the placeholder,
- * @p aria: the accessible name of a control without a label, @p desc: the id of its description
+ * @p aria: the accessible name of a control without a label, @p lbl: its short label for the error
+ * bar when @p aria also names its row (data-l, where191() of save.jsx, #379), @p desc: the id of its description
  * (a note replaces it). The IPv4 normalization (#226) is ip4Blur() of ip4.js: it sets the value
  * and sends an input event.
  */
-export function Control({ path, kind, opts, def, ml, ph, aria, desc, anyType }) {
+export function Control({ path, kind, opts, def, ml, ph, aria, lbl, desc, anyType }) {
     const v = keyOf(path).value;
     /* the value at the mount: a sel shows a refused value as "(invalid value)" */
     const first = useRef(v).current;
     /* #373: a stored value of a wrong type (an input always writes the type of the control);
        @p anyType: no such note (the type of the key is not known) */
     const ns = withType(notesOf(path).value, !anyType && typeNote(v, kind), `tn-${path}`, !anyType && typeNote(first, kind));
-    const a = { id: `i-${path}`, "data-p": path, "data-k": kind, "aria-label": aria, "aria-describedby": desc };
+    const a = { id: `i-${path}`, "data-p": path, "data-k": kind, "aria-label": aria, "data-l": lbl, "aria-describedby": desc };
     let c;
     if (kind === "bool") {
         /* #373: a stored value that is not true or false shows as neither (indeterminate) */

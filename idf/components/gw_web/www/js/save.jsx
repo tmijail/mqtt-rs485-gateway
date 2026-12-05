@@ -66,7 +66,8 @@ function where191(el){
  else if(p[0]==="device_types"&&p[1]!==undefined){w.push(`Type ${textNow(`device_types.${p[1]}.name`)||+p[1]+1}`);if(p[2]==="tags"&&p[3]!==undefined)w.push(textNow(`device_types.${p[1]}.tags.${p[3]}.name`)||`Tag ${+p[3]+1}`);
   if(p[2]==="params"&&p[3]!==undefined&&p[4]!=="name")w.push(textNow(`device_types.${p[1]}.params.${p[3]}.name`)||`Parameter ${+p[3]+1}`)}
  else{const h=el.closest(".card"),h2=h&&h.querySelector("h2");if(h&&h.dataset.t)w.push(h.dataset.t);else if(h2)w.push(lbl191(h2))}
- let l=el.getAttribute("aria-label")||"",f;
+ /* #379: data-l, the short label of a control whose aria-label also names its row ("Address of Flow") */
+ let l=el.dataset.l||el.getAttribute("aria-label")||"",f;
  if(!l&&el.id&&(f=document.querySelector(`label[for="${el.id}"]`)))l=f.textContent;
  if(!l&&(f=el.closest("label")))l=f.firstChild&&f.firstChild.nodeType===3?f.firstChild.textContent:f.textContent;
  if(!l&&(f=el.closest("td"))&&el.closest("table"))l=lbl191(el.closest("table").rows[0].cells[f.cellIndex]);
