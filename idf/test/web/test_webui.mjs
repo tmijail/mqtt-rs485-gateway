@@ -6997,6 +6997,9 @@ test("the Status tab shows the values as text: a name, a tag value, a rule mode 
     assert.equal(await page.locator("#hname").textContent(), '<b>x</b>&amp;"');
     assert.equal(await page.locator("#st-mb b, #st-io img, #hname b").count(), 0);
     assert.equal(await page.evaluate(() => window.__xss), undefined);
+    // #395: the button stays busy (#376) until the answer of the poll after the request, which can
+    // come after the message (under load); wait for that draw, up to the timeout of Playwright
+    await page.waitForFunction(() => !document.querySelector('#st-io button[data-do="4"]').hasAttribute("aria-disabled"));
     assert.equal(await page.isDisabled('#st-io button[data-do="4"]'), false, "the next poll draws the button again");
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
