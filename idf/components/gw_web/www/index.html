@@ -25,7 +25,7 @@ button.pri{background:var(--acc);border-color:var(--acc);color:#fff}button.sel{b
 @media (prefers-color-scheme:dark){button.pri{color:var(--bg)}}
 /* a disabled button looks disabled (for example "Remove type" of a type that devices use, #213) */
 /* #376: a button whose request runs keeps the focus: aria-disabled and aria-busy, not disabled */
-button:disabled,button[aria-busy=true]{opacity:.45;cursor:default}
+button:disabled,button[aria-busy=true],#fw-other[aria-disabled=true]{opacity:.45;cursor:default}
 /* a text for a screen reader only (a live region) */
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line)}

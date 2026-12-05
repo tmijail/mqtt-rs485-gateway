@@ -92,15 +92,15 @@ function fwSync(){
  /* #376: the focus in the install area goes to the lock text while the area is inert, and back to
     its control (or Install) at the end: a keyboard user keeps the place */
  const inst=$("#fw-inst"),lk=$("#fw-lock"),was=inst.inert,a=document.activeElement;
- /* the focus in the area, or on the body after the box of a refusal went (its button starts the
-    forced transfer): only then the page moves it, and gives it back at the end */
- if(lock&&!was&&(inst.contains(a)||(fwFocus&&a===document.body))){fwFocus=inst.contains(a)?a:$("#fw-go");lk.focus()}
+ /* only a focus in the area: the page moves it, and gives it back at the end */
+ if(lock&&!was&&inst.contains(a)){fwFocus=a;lk.focus()}
  inst.inert=!!lock;
  if(!lock&&was){if(fwFocus&&(a===lk||a===document.body)){const t=fwFocus.isConnected&&!fwFocus.disabled?fwFocus:$("#fw-go");if(!t.disabled)t.focus()}fwFocus=null}
  /* the actions with a restart */
  const zo=!empty,zp=!!w.cfg_prev_restore&&rec;
  $("#fw-zone").classList.toggle("hidden",!(zo||zp));$("#fw-z-other").classList.toggle("hidden",!zo);$("#fw-z-prev").classList.toggle("hidden",!zp);
- const ob=$("#fw-other");ob.textContent=`Restart into ${other}`;ob.disabled=!w.can_boot_other;
+ /* #376: aria-disabled, not disabled: the button keeps the focus when the restart starts */
+ const ob=$("#fw-other");ob.textContent=`Restart into ${other}`;if(w.can_boot_other)ob.removeAttribute("aria-disabled");else ob.setAttribute("aria-disabled","true");
  $("#fw-other-p").textContent=w.trial?`Possible after the trial. Then you can go back to ${other} in ${w.other_slot}.`:w.other_state==="invalid"?`${other} in ${w.other_slot} cannot start: its verification failed.`:`Go back to ${other} in ${w.other_slot}. The gateway does a pre-flight check, then restarts into ${other} on trial. A reset during the trial goes back to the running image.`;
  if(zp)$("#fw-prev-p").textContent=`The configuration of ${w.cfg_prev.version} (${fwDate(w.cfg_prev.saved)}) replaces the stored configuration. Then the gateway restarts.`;
 }
@@ -117,10 +117,11 @@ function Refused() {
  return <><h3>{`The pre-flight check refused ${what} (${ver})`}</h3><ul>{why.split("; ").map((x)=><li>{cap1(x)}</li>)}</ul><p>{`You can ${act==="Install into recovery mode"?"install the image":"start the image"} in recovery mode. In recovery mode the gateway does not poll and does not connect to MQTT: only the network and this page operate. Then change or restore the configuration.`}</p>{/NVS/.test(why)&&<p class="warn"><b>Caution:</b> Do not install this image unless you accept the loss of the secrets. The image cannot read the NVS of this firmware, and it can erase it.</p>}<div class="row"><button class="danger" id="fw-rgo" onClick={()=>go(ver,why)}>{act}</button><button id="fw-rno" onClick={()=>fwref()}>Cancel</button></div></>;
 }
 /* #193: the confirmation of a forced install (into recovery mode) */
-async function fwForce(title,action,what,ver,er,go){
+async function fwForce(title,action,what,ver,er,go,tg){
  if(!await ask({title,action,danger:true,fact:`${what} · the pre-flight check refused it`,body:<><p>The gateway installs the image although the pre-flight check refused it. The image then must only reach recovery mode: no polling and no MQTT.</p>{/NVS/.test(er)&&<p class="warnline"><b>Caution:</b>{` Do not continue unless you accept the loss of the secrets. ${ver} cannot read the NVS of this firmware, and it can erase it.`}</p>}</>}))return;
- /* #376: the box goes; the focus on its button goes back to Install at the end of the transfer */
- if($("#fw-ref").contains(document.activeElement))fwFocus=$("#fw-go");
+ /* #376: the box goes; the focus on its button goes to @p tg, the button of the action (Install, or
+    Restart into the other slot) */
+ if($("#fw-ref").contains(document.activeElement))tg.focus();
  fwref();go()}
 const fwmsg=(t,c)=>{const m=$("#fw-msg");m.textContent=t;m.className=c||"mut"};
 /* the SHA-256 field: its error below it (#191), in place of the hint */
@@ -150,16 +151,16 @@ function fwUpload(f,sha,force){fwref();fwShaErr("");fwmsg("");fwUp.value={name:f
  x.onload=()=>{fwUp.value=null;let j={};try{j=JSON.parse(x.responseText)||{}}catch(e){}const er=j.error||"";
   if(x.status===200)fwmsg("Image installed: restarting into the new version.","ok");
   else if(x.status===422)fwShaErr("The file has another SHA-256. Examine the file (or the URL) and the SHA-256.");
-  else if(!(x.status===409&&fwref(er,f.name,"Install into recovery mode",(v,r)=>fwForce(`Install ${v} into recovery mode?`,"Install into recovery mode",f.name,v,r,()=>fwUpload(f,sha,true)))))fwmsg(`Refused (${x.status}): ${er}`,"bad");
+  else if(!(x.status===409&&fwref(er,f.name,"Install into recovery mode",(v,r)=>fwForce(`Install ${v} into recovery mode?`,"Install into recovery mode",f.name,v,r,()=>fwUpload(f,sha,true),$("#fw-go")))))fwmsg(`Refused (${x.status}): ${er}`,"bad");
   poll(true)};
  x.send(f)}
 async function fwother(force){const r=await api("POST","/api/firmware/other"+(force?"?force=1":"")),er=(r.json||{}).error||"";
- if(r.status===202)fwmsg("Restarting into the other slot…","ok");else if(!(r.status===409&&fwref(er,"the image of the other slot","Restart into recovery mode",(v,x)=>fwForce(`Restart into ${v} in recovery mode?`,"Restart into recovery mode",`${v} in ${(fwW.peek()||{}).other_slot||"the other slot"}`,v,x,()=>fwother(true)))))fwmsg(`Not restarted (${r.status}): ${er}`,"bad")}
+ if(r.status===202)fwmsg("Restarting into the other slot…","ok");else if(!(r.status===409&&fwref(er,"the image of the other slot","Restart into recovery mode",(v,x)=>fwForce(`Restart into ${v} in recovery mode?`,"Restart into recovery mode",`${v} in ${(fwW.peek()||{}).other_slot||"the other slot"}`,v,x,()=>fwother(true),$("#fw-other")))))fwmsg(`Not restarted (${r.status}): ${er}`,"bad")}
 /* the poll (status.jsx): a new answer of GET /api/firmware. #192: a download of this page that the
    pre-flight check refused gets the box, with a button that sends it again with force */
 export function setFwW(w){fwW.value=w;
  if(fwPend&&w.phase==="failed"&&FWREF.test(w.detail||"")){const d=fwPend;fwPend=null;
-  fwref(w.detail,d.url.split("/").pop()||d.url,"Install into recovery mode",(v,er)=>fwForce(`Install ${v} into recovery mode?`,"Install into recovery mode",d.url,v,er,()=>fwDownload(d.url,d.sha,true)))}
+  fwref(w.detail,d.url.split("/").pop()||d.url,"Install into recovery mode",(v,er)=>fwForce(`Install ${v} into recovery mode?`,"Install into recovery mode",d.url,v,er,()=>fwDownload(d.url,d.sha,true),$("#fw-go")))}
  else if(fwPend&&w.phase!=="downloading"&&w.phase!=="restarting")fwPend=null}
 
 /* the wiring of the elements of this part: main.js calls it once, in the order of the page */
@@ -187,5 +188,5 @@ $("#fw-go").onclick=async()=>{fwref();const sha=fwShaRead();
    body:<><p>{`This page uploads the image into ${slot}. The gateway verifies it, then restarts into it. The MQTT hosts get the NDEATH.`}</p>{trial}</>}))fwUpload(f,sha,false)}};
 // issue #146: in recovery mode, the configuration from before the update replaces the stored one
 $("#fw-prev").onclick=async()=>{const c=(fwW.peek()||{}).cfg_prev||{};if(!await ask({title:"Restore the configuration from before the update?",action:"Restore and restart",danger:true,fact:`${c.version||""} · ${fwDate(c.saved)}`,body:<p>The configuration from before the update replaces the stored configuration. Then the gateway restarts.</p>}))return;const r=await api("POST","/api/config?restore_prev=1");fwmsg(r.status===200?"Configuration restored: restarting…":`Not restored (${r.status}): ${(r.json||{}).error||""}`,r.status===200?"ok":"bad")};
-$("#fw-other").onclick=async()=>{const w=fwW.peek()||{},v=w.other||"the other slot";fwref();if(await ask({title:`Restart into ${v}?`,action:`Restart into ${v}`,danger:true,fact:`${v} in ${w.other_slot||""} · ${FWOS[w.other_state]||w.other_state||""}`,body:<p>{`The image of the other slot runs on trial. A reset during the trial goes back to ${w.running||"this firmware"}. The MQTT hosts get the NDEATH.`}</p>}))fwother(false)};
+$("#fw-other").onclick=async()=>{const w=fwW.peek()||{},v=w.other||"the other slot";if(!w.can_boot_other)return;fwref();if(await ask({title:`Restart into ${v}?`,action:`Restart into ${v}`,danger:true,fact:`${v} in ${w.other_slot||""} · ${FWOS[w.other_state]||w.other_state||""}`,body:<p>{`The image of the other slot runs on trial. A reset during the trial goes back to ${w.running||"this firmware"}. The MQTT hosts get the NDEATH.`}</p>}))fwother(false)};
 }
