@@ -2820,6 +2820,10 @@ test("the levels of the device prefix are a group; each x has the number of its 
     assert.equal(await g.getByRole("button", { name: "Remove the level 3", exact: true }).count(), 1, "a new level");
     await page.click('[data-del-lvl="0"]');
     assert.deepEqual(await names("[data-del-lvl]"), ["Remove the level 1", "Remove the level 2"], "the numbers follow a removal");
+    // a new draw of the levels from the JSON tab gives the numbers again
+    await editJson((j) => { j.sparkplug.device_prefix = "a:b:c"; });
+    assert.deepEqual(await names("[data-del-lvl]"), ["Remove the level 1", "Remove the level 2", "Remove the level 3"]);
+    assert.equal(await g.getByRole("button", { name: "Remove the level 3", exact: true }).count(), 1, "in the group after a new draw");
 });
 
 test("the device prefix: + level, the levels with text go into the document, x removes a level (#172, #329)", async () => {
@@ -3400,6 +3404,25 @@ test("Replace and Remove of a PEM file have its name; Remove of a file in use ke
     await page.keyboard.press("Enter");
     assert.equal(await page.locator("#dlg[open]").count(), 0, "no dialog for a file in use");
     assert.equal(await page.getAttribute('#pf .pf-t [data-pfrm="spare.pem"]', "aria-disabled"), null, "an unused file");
+});
+
+test("the phone list of the PEM files has the same names; without the saved configuration each Remove gives its reason (#379)", async () => {
+    await openFiles({ files: { ...FILES_SPARE(), config_known: false } });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator("#pf .pf-l").waitFor();
+    assert.deepEqual(await names("#pf .pf-l [data-pfrep], #pf .pf-l [data-pfrm]"), ["Replace ca.pem", "Remove ca.pem", "Replace gw01.crt", "Remove gw01.crt",
+        "Replace gw01.key", "Remove gw01.key", "Replace spare.pem", "Remove spare.pem"]);
+    assert.equal(await page.getByRole("button", { name: "Remove spare.pem", exact: true }).count(), 1, "the computed name; the table is hidden");
+    // the gateway cannot read the saved configuration: also Remove of an unused file has aria-disabled and the reason
+    assert.deepEqual(await page.$$eval("#pf [data-pfrm]", (bs) => bs.map((b) => [b.disabled, b.getAttribute("aria-disabled"), b.getAttribute("aria-describedby")])),
+        Array(8).fill([false, "true", "pf-note"]), "the table and the phone list");
+    assert.match(await page.textContent("#pf-note"), / The gateway cannot read the saved configuration, so it removes no file\.$/);
+    await page.focus('#pf .pf-l [data-pfrep="spare.pem"]');
+    await page.keyboard.press("Tab");
+    assert.equal(await hasFocus('#pf .pf-l [data-pfrm="spare.pem"]'), true, "Tab reaches Remove in the phone list");
+    await page.keyboard.press("Enter");
+    assert.equal(await page.locator("#dlg[open]").count(), 0, "no dialog");
+    assert.equal(await hasFocus('#pf .pf-l [data-pfrm="spare.pem"]'), true, "the focus stays");
 });
 
 test("the card Certificates lists the PEM files; Remove asks first and removes an unused file (#221, #330)", async () => {
@@ -4879,6 +4902,14 @@ test("the controls of a tag row have the name or the number of the tag (#379)", 
     // the names follow a new name; an empty name gives the number
     await page.fill('[data-p="devices.0.tags.1.name"]', "");
     assert.deepEqual(await row(1), ["Name of tag 2", ...cols("tag 2"), "More of tag 2 (3)", "Remove the tag 2"]);
+    // the name of More follows the count of the details row
+    await page.click(more("devices.0", 1));
+    await page.fill(tg("devices.0", 1, "deadband"), "0.5");
+    await waitText(more("devices.0", 1), /^▾ More \(4\)$/, "attached");
+    assert.equal(await page.getAttribute(more("devices.0", 1), "aria-label"), "More of tag 2 (4)");
+    // the numbers follow the removal of a row above
+    await page.click('[data-del-tag="devices.0|0"]');
+    assert.deepEqual(await row(0), ["Name of tag 1", ...cols("tag 1"), "More of tag 1 (4)", "Remove the tag 1"]);
 });
 
 test("after several draws each card has one tag table, and its fields work (#332)", async () => {
