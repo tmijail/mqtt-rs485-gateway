@@ -2550,7 +2550,7 @@ test("a change of Enabled or HTTPS by the user puts its warning in a live region
     await page.keyboard.press("Space");
     assert.equal(await said(), WEBOFF409,
         "Enabled off: its warning, without the text of the link");
-    assert.equal(await page.getAttribute('[data-p="web.enabled"]', "aria-describedby"), "lw-web.enabled", "the description of #406 stays");
+    assert.equal(await page.getAttribute('[data-p="web.enabled"]', "aria-describedby"), "lw-web.enabled", "the description of #377 stays");
     await page.check('[data-p="web.https"]');
     assert.equal(await said(), "", "HTTPS on: the region is empty");
     await page.uncheck('[data-p="web.https"]');
