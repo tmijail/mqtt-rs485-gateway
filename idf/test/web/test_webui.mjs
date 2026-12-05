@@ -1687,6 +1687,59 @@ test("at a phone width Tab and Shift+Tab stay in the explainer sheet; Esc gives 
     assert.equal(await page.evaluate(() => document.activeElement.dataset.x), "slhost", "Esc: the focus goes back to the (?) button");
 });
 
+// Before #375 the Tab moved the focus to the next field and the focusin closed the sheet
+test("a pinned explainer that a resize makes a sheet: Tab from its (?) button goes to Close; Close gives the focus back (#375)", async () => {
+    await open();
+    await tab("config");
+    await page.click(HOST);
+    await page.locator(XPL).waitFor();
+    assert.equal(await hasFocus(HOST), true, "the click puts the focus on the (?) button");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForFunction(() => document.getElementById("xpl").classList.contains("sheet"));
+    assert.equal(await hasFocus(HOST), true, "the resize does not move the focus");
+    const onClose = () => page.evaluate(() => document.activeElement.matches("#xpl.sheet:not(.hidden) .x"));
+    await page.keyboard.press("Tab");
+    assert.equal(await onClose(), true, "Tab: the sheet stays open and the focus goes to Close");
+    await page.keyboard.press("Shift+Tab");
+    assert.equal(await onClose(), true, "Shift+Tab: the sheet stays open and the focus stays on Close");
+    await page.click("#xpl .x");
+    await page.locator(XPL).waitFor({ state: "hidden" });
+    assert.deepEqual(await page.evaluate(() => [document.activeElement.dataset.x, document.activeElement.getAttribute("aria-expanded")]),
+        ["slhost", "false"], "Close: the focus goes back to the (?) button");
+});
+
+// A guard: the trap of #375 is only for the sheet, the desktop popup is not a dialog
+test("at a desktop width Tab and Shift+Tab leave a pinned explainer and close it (#375)", async () => {
+    await open();
+    await tab("config");
+    for (const [k, away] of [["Tab", true], ["Shift+Tab", false]]) {
+        await page.click(HOST);
+        await page.locator(XPL).waitFor();
+        assert.equal(await hasFocus(HOST), true, "the click pins the popup with the focus on the (?) button");
+        await page.keyboard.press(k);
+        await page.locator(XPL).waitFor({ state: "hidden" });
+        assert.equal(await page.evaluate(() => document.activeElement.closest("#xpl") === null && document.activeElement.dataset.x !== "slhost"), true,
+            `${k}: the focus goes to another control of the page`);
+        if (away) assert.equal(await hasFocus('[data-p="syslog.host"]'), true, "Tab: the focus goes to the next field");
+    }
+});
+
+// A guard: the trap of #375 is only for a pinned sheet; a focus popup that a resize makes a sheet
+// closes when the focus leaves its (?) button, as before
+test("a focus explainer that a resize makes a sheet: Tab moves the focus on and closes it (#375)", async () => {
+    await open();
+    await tab("config");
+    await page.focus('[data-p="syslog.host"]');
+    await page.keyboard.press("Shift+Tab");
+    await page.locator(XPL).waitFor();
+    assert.equal(await hasFocus(HOST), true, "Shift+Tab: the focus on the (?) button opens its popup");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForFunction(() => document.getElementById("xpl").classList.contains("sheet"));
+    await page.keyboard.press("Tab");
+    await page.locator(XPL).waitFor({ state: "hidden" });
+    assert.equal(await hasFocus('[data-p="syslog.host"]'), true, "Tab: the focus goes to the next field");
+});
+
 test("a click pins the explainer; the pointer on it keeps it open; a second click closes it (#190, #312)", async () => {
     await open();
     await tab("config");
