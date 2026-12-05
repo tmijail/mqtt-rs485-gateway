@@ -302,6 +302,17 @@ Rules that tests and fixes must respect:
 - No build in `main` may burn an eFuse on the board (#133). This rule stays until the work on the optional owner profile (#255) starts. A Kconfig option that burns eFuses (`CONFIG_SECURE_BOOT`, `CONFIG_SECURE_FLASH_ENC_ENABLED`, `CONFIG_SECURE_DISABLE_ROM_DL_MODE`, `CONFIG_SECURE_ENABLE_SECURE_ROM_DL_MODE`, `CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK`, `CONFIG_BOOT_ROM_LOG_ALWAYS_OFF`/`_ON_GPIO_*`, `CONFIG_NVS_ENCRYPTION` with the HMAC scheme) can appear only in a QEMU overlay. The host test `check_efuse_options` examines `sdkconfig.defaults` and each overlay that is not for QEMU. When you change this list, change the list in `idf/test/host/check_efuse_options.cmake` and `REFUSED_OPTIONS` in `idf/tools/release/make_manifest.py` too (#279: a release never has such a build).
 - Signing keys for tests are generated into build or scratch dirs (e.g. `build-qemu/e2e_signing_key.pem`) and are never committed.
 
+### Post-quantum cryptography and trust anchors (#413)
+
+The NSA advisory PP-26-4956 (2026-12-02) asks for a fast move to post-quantum cryptography. The gateway does not have to obey CNSA 2.0, but new work must not make the move more difficult:
+- Do not put a CA certificate, a public key or a certificate fingerprint in the code. Each trust anchor is a file that the owner can change from the web UI (`mqtt.tls.ca_file`, `ota.ca_file`). The ESP-IDF CA bundle is only the fallback when the file is empty.
+- Do not fix an algorithm, a key size or a TLS group in code, a stored format or a protocol of the gateway. Take them from the library or the configuration, so that a post-quantum algorithm can replace them.
+- Keep TLS 1.3 on (`CONFIG_MBEDTLS_SSL_PROTO_TLS1_3`). A post-quantum key exchange (ML-KEM) needs it. Keep TLS 1.2 for brokers without TLS 1.3.
+- A new signature check (OTA image, configuration, update manifest) is part of #255: do not add one before #255 starts. The ROM of the ESP32-S3 verifies RSA-3072 only, so a post-quantum signature must be a second check (LMS or ML-DSA), with the key of the owner.
+- Use AES-256 and SHA-256 or stronger for new symmetric cryptography and hashes.
+- A post-quantum handshake uses more internal RAM: measure it with the #80 checks before you enable it.
+- Examine a new security library or bootloader for its license (the project is MIT and permits commercial use), the support of the ESP32-S3, and its compatibility with the OTA and rollback of ESP-IDF. #413 examined microtun-boot and refused it for these reasons.
+
 ## Conventions
 
 - Commits reference issues with `Fixes #N` or `Refs #N`. Feature and fix branches are merged into `main` with `--no-ff`.
