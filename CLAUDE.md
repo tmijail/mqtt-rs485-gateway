@@ -284,7 +284,7 @@ This single large file runs every scenario. It:
 - asserts on the console log, the shell, MQTT payloads and HTTP responses.
 
 Rules that tests and fixes must respect:
-- Only known emulator faults are retried: QEMU process death, or the image-check PIF panic. Firmware failure lines (Guru Meditation, assert, task_wdt, CORRUPT HEAP, stack overflow) and hangs are never retried.
+- Only known emulator faults are retried: QEMU process death, the image-check PIF panic, or the PIF panic of the parked core (#430). Firmware failure lines (Guru Meditation, assert, task_wdt, CORRUPT HEAP, stack overflow) and hangs are never retried.
 - Discarded attempts are recorded in `results.json` (`retries`, `remeasured`).
 - The OTA scenarios run single-threaded TCG (`E2E_TCG_THREAD=auto`), because MTTCG crashes QEMU under load (#242, #243). This makes them 2–7× slower with PSRAM.
 - The PSRAM variant is the main variant (#135). Its full run has every scenario except the scenarios of the two other variants. Put a new scenario that depends on memory in the PSRAM variant.
