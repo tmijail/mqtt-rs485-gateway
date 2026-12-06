@@ -4049,6 +4049,24 @@ test("the summary of the card Certificates after Load a file… of a file field 
     await waitText(OSUM, /^Update from MQTT: on · CA new-ca\.pem$/, "attached");
 });
 
+/* #427: an answer of the upload after the debounce of the last click (150 ms): the summary of the
+   closed card shows the new file all the same. Without the fix of #427 this test fails */
+test("the summary of a closed card shows the file of Load a file… of a field after a late answer (#427)", async () => {
+    await openFiles();
+    let files = FILES0();
+    const h = deferred();
+    await filesRoute(() => files, async (q) => { await h.p; files = withNew(q.get("name")); return { status: 201, body: { file: { ...newCa, name: q.get("name") } } }; });
+    // evidence of the debounce: each input, change or click empties the summary first (capture);
+    // before the answer only the debounce of the last event draws it again, with the earlier file
+    await page.evaluate((s) => ["input", "change", "click"].forEach((t) => document.addEventListener(t, () => { document.querySelector(s).textContent = ""; }, true)), OSUM);
+    try {
+        await choose('[data-load="ota.ca_file"]', "new-ca.pem");
+        await waitText(OSUM, /^Update from MQTT: on · CA ca\.pem$/, "attached");
+    } finally { h.release(); }
+    await waitText("#ota-msg", /shows it/);
+    await waitText(OSUM, /^Update from MQTT: on · CA new-ca\.pem$/, "attached");
+});
+
 test("a field load that ends in the JSON tab writes the key into the JSON text and keeps the other edits (#330)", async () => {
     await openFiles();
     let files = FILES0();
