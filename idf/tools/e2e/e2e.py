@@ -776,7 +776,9 @@ OTA_RX = re.compile(r"esp_https_ota: |fw: downloading firmware|fw: receiving a f
 PERIPHERALS = (0x60000000, 0x600FFFFF)   # ESP32-S3 peripheral address space
 SYSTIMER = (0x60023000, 0x60023FFF)      # issue #430: the SYSTIMER registers (tick ISR of a core)
 FW_RX = re.compile(r"\bfw: ")
-PARK_RX = re.compile(r"\bfw: parking core 1\b")
+# the lines of a park (#111, #112): known_panic() and the park scenarios
+PARK_RX = re.compile(r"fw: parking core 1 \(")
+RESUMED_RX = re.compile(r"fw: core 1 resumed after (\d+) ms")
 # Functions resolved from the ELF (load_symbols): the loops where a core waits (waiti), for the
 # hang dump's analysis (diagnostic only: a silence is never repeated)
 WAITING = ("park_loop", "esp_cpu_wait_for_intr")
@@ -905,16 +907,17 @@ def known_panic(exception, excvaddr, before):
     PC in IRAM and no such line (the tick ISR at a trial image's start, seen only with heap
     poisoning) is a firmware failure, like any other PIF fault (the RS485 ISR and mask_port are
     IRAM code that writes peripherals).
-    Issue #430 (decision of the product owner, 2026-12-06): the same fault of the parked core, its
-    tick ISR on SYSTIMER in park_loop(), before the first line of the upload: only at a SYSTIMER
-    address, and only when the last "fw:" line before the panic is "parking core 1" (no "core 1
-    resumed" after it: core 1 is parked for a flash operation)."""
+    Issue #430 (decision of the product owner, 2026-12-06): the same fault of the parked core (its
+    tick ISR on SYSTIMER in park_loop()) during an open park: the last "fw:" line is "parking core
+    1", for example before the first line of an upload."""
     if exception != "LoadStorePIFAddrError" or not PERIPHERALS[0] <= excvaddr <= PERIPHERALS[1]:
         return None
     if any(OTA_RX.search(ln) for ln in before):
         return f"LoadStorePIFAddrError at 0x{excvaddr:08x} (peripheral) during an image write or check"
-    fw = [ln for ln in before if FW_RX.search(ln)]
-    if SYSTIMER[0] <= excvaddr <= SYSTIMER[1] and fw and PARK_RX.search(fw[-1]):
+    if not SYSTIMER[0] <= excvaddr <= SYSTIMER[1]:
+        return None
+    last_fw = next((ln for ln in reversed(before) if FW_RX.search(ln)), "")
+    if PARK_RX.search(last_fw):
         return f"LoadStorePIFAddrError at 0x{excvaddr:08x} (SYSTIMER) while core 1 is parked"
     return None
 
@@ -4562,8 +4565,6 @@ def fw_state(p):
     return m.string_value if m is not None else None
 
 
-PARK_RX = re.compile(r"fw: parking core 1 \(")
-RESUMED_RX = re.compile(r"fw: core 1 resumed after (\d+) ms")
 STORM_RX = re.compile(r"bus: console storm from core 1, line (\d+)")
 PARK_BOUND_RX = re.compile(r"fw: core 1 park (bound|refused)|fw: blocking IPC to core 1 while it")
 

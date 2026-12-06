@@ -120,7 +120,7 @@ The harness makes a distinction between emulator faults and firmware faults (#86
    - `EXCVADDR` is a SYSTIMER address (0x60023000–0x60023FFF).
    - In the same 40 lines, the last `fw:` line is `fw: parking core 1`. No `core 1 resumed` line comes after it.
 
-   This is the fault of item 2 before the first line of an upload: the tick ISR of core 1 in `park_loop()` reads SYSTIMER during the flash operation.
+   This is the fault of item 2 during a park of core 1, for example before the first line of an upload: the tick ISR of core 1 in `park_loop()` reads SYSTIMER during the flash operation.
 
 A PIF panic with the PC in IRAM and without these lines is a firmware fault. The ISR of the RS485 UART and `mask_port()` are also in IRAM and write to peripherals.
 
@@ -178,7 +178,7 @@ The QEMU build has `CONFIG_HEAP_POISONING_DISABLED`, so freed memory keeps its v
 
 The poisoning headers and canaries use more internal RAM. Without PSRAM, the #80 validation then answers 503, so this build is not in the main variants. For the same reason, `e2e-poison` runs FW-1 in the PSRAM variant: its checks save the configuration, and without PSRAM a save can get 503. `ota-park` and `ota-trial` save no configuration. `ota-wiring` saves the configuration and needs no PSRAM in the full E2E, so `e2e-poison` does not run it.
 
-CAUTION: Read the `uart0-*.log` files when `e2e-poison` fails. With heap poisoning, a `LoadStorePIFAddrError` of the core 1 tick on SYSTIMER can occur at the boot of a trial image, without an image write before it. The harness counts it as a firmware fault, and does not retry it.
+CAUTION: Read the `uart0-*.log` files when `e2e-poison` fails. With heap poisoning, a `LoadStorePIFAddrError` of the core 1 tick on SYSTIMER can occur at the boot of a trial image, without an image write before it and with no open park of core 1. The harness counts it as a firmware fault, and does not retry it (item 3 of the retry rules needs an open park).
 
 ### Self-tests of the harness
 
