@@ -7275,6 +7275,31 @@ test("two DO requests at the same time keep their two buttons disabled until eac
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
+/* #395: the message comes at the answer of POST /api/do, but the button stays busy until the answer of
+   the poll after it, so that a second click never uses the state from before the request */
+test("a DO button stays busy after its message until the poll after its answer, and then shows the state of that poll (#376, #395)", async () => {
+    await openIo();
+    const hold = deferred(), s = fixture("GET /api/status");
+    s.io.do = 10;   // DO 2 and DO 4 on
+    let answered = false, held = 0;
+    await page.route("**/api/do", async (r) => { const a = await r.fetch(); answered = true; await r.fulfill({ response: a }); });
+    await page.route("**/api/status", async (r) => {
+        if (!answered) return r.continue();
+        held++;
+        await hold.p;
+        await r.fulfill({ json: s });
+    });
+    await confirmDo(4, "Turn on DO 4?");
+    await page.locator("#st-io").getByText("DO 4 is on.").waitFor();
+    await until(() => held > 0, "the poll after the answer");
+    assert.deepEqual(await busyOf(doBtn(4)), BUSY376, "busy until the answer of the poll");
+    assert.equal(await page.textContent(doBtn(4)), "Turn on", "the state from before the request");
+    hold.release();
+    await doIdle(4);
+    assert.equal(await page.textContent(doBtn(4)), "Turn off", "idle with the state of the poll");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 /* Issue #334, part 2: the cards Firmware (#215), microSD card, Access point (#187) and Log (#199,
  * #200) move to Preact components. These tests examine the behaviour on main (fe84c1e): the move
  * must keep it. */
