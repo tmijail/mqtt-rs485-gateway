@@ -30,6 +30,8 @@ The trust anchor is the CA certificate with which the gateway examines the certi
 4. In the card **Certificates**, find each of these files in the list **Files for MQTT TLS and firmware updates**.
 5. Read the columns **Content**, **Subject** and **Valid until** of the file. The column **Used by** gives the fields that use it.
 
+![The card 'Certificates' of the Configuration tab. The section 'HTTPS certificate of this page' shows the self-signed certificate of the first boot: its source, subject, SANs, last day and SHA-256 fingerprint, with the buttons 'Load a certificate…' and 'Make a new self-signed certificate'. The section 'Files for MQTT TLS and firmware updates' lists ca.pem (used by MQTT · CA file and Firmware updates · CA file), gw01.crt (MQTT · Client certificate) and gw01.key (MQTT · Client key) with their content, subject and last day. Each file has Replace, and Remove is off because the configuration uses the file. Below: the button 'Load a file…'.](../images/certificates-card.png)
+
 | Field | Value | Trust anchor |
 |---|---|---|
 | **CA file** | The name of a file | Only the certificates of that file |
@@ -82,8 +84,14 @@ cat old-ca.pem new-ca.pem > ca-old-and-new.pem
 2. Click **Replace** in the row of the file.
 3. Click **Choose a file**. Select the file with the two CAs.
 4. Read the result of the examination in the dialog. Make sure that it gives the correct number of certificates, for example "2 CA certificates".
+
+   ![The dialog 'Replace ca.pem': the file ca-old-and-new.pem is chosen. The gateway examined the file: 2 CA certificates, the first one CN=E2E test CA, 'and 1 more'. The text says that the name stays ca.pem, and that the MQTT connection uses the new file after the next restart. It has the button 'Replace the file' and Cancel.](../images/ca-replace-dialog.png)
+
 5. Click **Replace the file**. The file keeps its name in the gateway, and the configuration does not change.
 6. Make sure that the row of the file shows the subject of the old CA and of the new CA.
+
+   ![The list 'Files for MQTT TLS and firmware updates' after the replace: ca.pem has the content '2 CA certificates', with the subjects CN=E2E test CA and CN=Plant CA 2027, O=Plant, each with its last day. The column 'Used by' gives MQTT · CA file and Firmware updates · CA file. Below the list, a message tells that ca.pem is replaced, and that MQTT uses the new file after the next restart.](../images/ca-two-certificates.png)
+
 7. If the column **Used by** shows "MQTT · CA file", click the tab **Status**.
 8. In the card **Restart and reset**, click **Restart**. Then click **Restart** in the confirmation.
 9. After the restart, make sure that MQTT is `connected` in the card **Network and MQTT**.
