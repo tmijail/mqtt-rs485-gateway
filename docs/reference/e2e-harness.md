@@ -80,7 +80,9 @@ The QEMU build sets `CONFIG_GW_FW_SELFCHECK_S=30`. The board keeps the default o
 | Modbus TCP client | A pymodbus client. slirp forwards `--mbtcp-port` (default 15502) to port 502 of the gateway. The connections come from 10.0.2.2, the only address in `allowed_clients` |
 | HTTPS clients | slirp forwards `127.0.0.1:18443` to port 443 (`--https-port`) and `127.0.0.1:18080` to port 80 (`--http-port`). The clients do not verify the self-signed certificate. They compare its fingerprint with the fingerprint on the console |
 | DNS client (#274) | slirp forwards UDP `127.0.0.1:15053` (`--dns-port`, `E2E_DNS_PORT`) to port 53 of the gateway: the DNS server of the captive portal. The harness makes the queries and reads the answers itself |
-| OTA image servers | An HTTPS server for the images of the FW-1 scenarios, each with a dedicated broker |
+| OTA image servers | An HTTPS server for the images of the FW-1 scenarios, each with a dedicated broker. It is behind a TLS tap |
+| TLS tap (#441) | A TCP relay (`TlsTap`) that keeps the first bytes of each direction. `tls_hello_info()` reads the key exchange from the clear handshake messages: the groups of the client, its key shares, a HelloRetryRequest and the selected group. Mbed TLS 4.1 has no public function for the negotiated group, so the firmware cannot log it |
+| Broker with one group (#441) | A TLS 1.3 server of the harness (`TlsTerminator`) with X25519 only, in front of the plain listener of the TLS mosquitto |
 
 The harness writes its own `config.json` into the image under test (`idf/tools/e2e/fs/config.json`: keepalive of 10 s, syslog to the receiver of the harness). For the configuration boots, it makes variants of the image with a different `storage` partition (with `littlefs-python`, the tool of the build) or with the partition erased. It reads the size limit from `CONFIG_GW_CONFIG_MAX_BYTES`. `run_e2e.sh` also passes the ELF and the IDF Python, to decode the core dumps with `esp_coredump`.
 
@@ -197,7 +199,7 @@ CAUTION: Read the `uart0-*.log` files when `e2e-poison` fails. With heap poisoni
 | `ota-failed` | A failed check before the death | No retry, fail |
 | `ota-panic` | A firmware `StoreProhibited` panic before the death | No retry, fail |
 
-`idf/tools/e2e/test_harness.py` runs without QEMU, in the `host-tests` job. It examines the known signatures and their negative cases, each firmware fault of the list above, the dump analysis, the retry rule and its limit, the handover between attempts, the #105 cleanup, the return of the Modbus slave, the port of the fake broker, the waits after a fault, the TCG mode, the upload progress wait and the RX frame window. It also examines the CI groups (refer to [Tests](tests.md#the-e2e-groups)). Extend it when you change that logic.
+`idf/tools/e2e/test_harness.py` runs without QEMU, in the `host-tests` job. It examines the known signatures and their negative cases, each firmware fault of the list above, the dump analysis, the retry rule and its limit, the handover between attempts, the #105 cleanup, the return of the Modbus slave, the port of the fake broker, the waits after a fault, the TCG mode, the upload progress wait, the RX frame window, and the reader of the TLS key exchange with real OpenSSL connections (#441). It also examines the CI groups (refer to [Tests](tests.md#the-e2e-groups)). Extend it when you change that logic.
 
 ## Memory thresholds
 

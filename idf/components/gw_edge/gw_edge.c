@@ -31,12 +31,14 @@
 #include "gw_status.h"
 #include "gw_sfcard.h"
 #include "gw_temp.h"
+#include "gw_tlsgroups.h"
 #include "gw_sfspill.h"
 #include "gw_storage.h"
 #include "esp_transport.h"
 #include "lwip/sockets.h"
 #include "mbedtls/asn1.h"
 #include "mbedtls/pk.h"
+#include "mbedtls/ssl.h"
 #include "mbedtls/x509_crt.h"
 #include "mqtt_client.h"
 #include "mqtt5_client.h"   /* after mqtt_client.h: it needs its types */
@@ -474,9 +476,12 @@ static int tls_verify(void *ctx, mbedtls_x509_crt *crt, int depth, uint32_t *fla
     return r;
 }
 
-/* crt_bundle_attach hook of esp-tls: the CA (file or bundle) and the verify callback above. */
+/* crt_bundle_attach hook of esp-tls: the CA (file or bundle), the verify callback above and
+ * the key exchange groups (issue #441: P-384 first, gw_tlsgroups.h). esp_tls_cfg_t has no field
+ * for the groups, and esp-tls calls this hook for each connection before the handshake. */
 static esp_err_t tls_attach(void *conf)
 {
+    mbedtls_ssl_conf_groups(conf, gw_tls_client_groups);
     if (s_cfg->mqtt.tls.ca_file[0] != '\0') {
         mbedtls_ssl_conf_ca_chain(conf, &s_ca_chain, NULL);
     } else {

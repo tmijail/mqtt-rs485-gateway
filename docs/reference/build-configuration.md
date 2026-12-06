@@ -14,7 +14,7 @@ The build reads `sdkconfig.defaults`, then the overlays of `SDKCONFIG_DEFAULTS` 
 
 | File | Build | What it sets |
 |---|---|---|
-| `sdkconfig.defaults` | All builds. Alone, it is the build for the board | The board (16 MB QIO flash, 8 MB octal PSRAM, `partitions.csv`), the task watchdog (REL-1), the core dump to flash, the RS485 UART ISR in IRAM (MB-2), the network stack on core 0, TLS 1.2 and 1.3 with dynamic buffers (MQTT-4, #80), MQTT 5 (MQTT-8), HTTPS (#64), the OTA rollback (FW-1), the microSD names without LFN (#122) and the stack of the IPC tasks (#295). No option burns an eFuse |
+| `sdkconfig.defaults` | All builds. Alone, it is the build for the board | The board (16 MB QIO flash, 8 MB octal PSRAM, `partitions.csv`), the task watchdog (REL-1), the core dump to flash, the RS485 UART ISR in IRAM (MB-2), the network stack on core 0, TLS 1.2 and 1.3 with dynamic buffers (MQTT-4, #80), the P-384 curve (#441), MQTT 5 (MQTT-8), HTTPS (#64), the OTA rollback (FW-1), the microSD names without LFN (#122) and the stack of the IPC tasks (#295). No option burns an eFuse |
 | `sdkconfig.qemu` | All QEMU builds | `CONFIG_GW_IO_SIMULATED`, OpenCores Ethernet, no PSRAM, DIO flash, no Wi-Fi, no RS485 hardware half-duplex mode. Also the spill of store & forward to LittleFS, a publish budget of 2 s (#59), `CONFIG_GW_FW_PARK_OTHER_CORE` (#107) and a self-check of 30 s (#233) |
 | `sdkconfig.qemu-psram` | QEMU with PSRAM, after `sdkconfig.qemu` | The octal PSRAM, software SHA and AES (the QEMU GDMA does not reach PSRAM, #85), 10 RX buffers of OpenCores Ethernet (#110) and a store & forward ring of 1 000 samples (#124) |
 | `sdkconfig.qemu-secure` | The secure QEMU build, after `sdkconfig.qemu` and `sdkconfig.qemu-psram` | The NVS encryption with the HMAC key in KEY5 (`CONFIG_NVS_ENCRYPTION`) and the signed OTA images without Secure Boot (`CONFIG_SECURE_SIGNED_APPS_NO_SECURE_BOOT`). No build for the board has these two functions (#133, #261) |
@@ -105,6 +105,8 @@ Thus an old `sdkconfig` can keep old values. The project has no installed gatewa
 |---|---|
 | `MBEDTLS_DYNAMIC_BUFFER` | An idle TLS session keeps no record buffers in internal RAM (#80). For a TLS 1.2 client of the HTTPS server, `gw_webtls.c` corrects these buffers (#291) |
 | `MBEDTLS_CUSTOM_MEM_ALLOC` | The mbedTLS allocations go to PSRAM (MQTT-4, #135) |
+| `MBEDTLS_SSL_PROTO_TLS1_3` | TLS 1.3. A post-quantum key exchange is possible only with TLS 1.3 (#413, #441) |
+| `MBEDTLS_ECP_DP_SECP384R1_ENABLED` | P-384, the first key exchange group of the TLS clients and of the HTTPS server. The HTTPS server has no X25519 and no P-256 (#441). Refer to [TLS key exchange](tls-key-exchange.md) |
 | `UART_ISR_IN_IRAM` | The UART releases the RS485 DE line also while the cache is off (MB-2) |
 | `ESP_TASK_WDT_EN`, `_INIT`, `_TIMEOUT_S`, `_PANIC`, `_CHECK_IDLE_TASK_CPU0`, `_CHECK_IDLE_TASK_CPU1` | The task watchdog on the critical tasks and the idle tasks (REL-1) |
 | `BOOTLOADER_APP_ROLLBACK_ENABLE` | A new image that does not confirm itself goes back to the earlier image (FW-1) |

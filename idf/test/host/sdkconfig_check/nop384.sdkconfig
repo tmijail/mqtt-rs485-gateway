@@ -1,0 +1,4 @@
+# An sdkconfig without the P-384 curve (issue #441: a required option)
+CONFIG_MBEDTLS_DYNAMIC_BUFFER=y
+CONFIG_MBEDTLS_SSL_PROTO_TLS1_3=y
+# CONFIG_MBEDTLS_ECP_DP_SECP384R1_ENABLED is not set

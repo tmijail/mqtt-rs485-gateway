@@ -647,6 +647,151 @@ class FakeBrokerPort(unittest.TestCase):
         c.close()
 
 
+class TlsKeyExchange(unittest.TestCase):
+    """Issue #441: tls_hello_info() reads the key exchange of TLS connections through TlsTap, with
+    real local OpenSSL clients and servers: the group of a TLS 1.3 key share, a HelloRetryRequest,
+    the ServerKeyExchange of TLS 1.2 and a refusal without a common group. TlsTerminator relays
+    the clear data."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        d = cls.d = pathlib.Path(cls.tmp.name)
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt",
+                        "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", str(d / "k.pem"),
+                        "-out", str(d / "c.pem"), "-subj", "/CN=e2e", "-days", "1"],
+                       check=True, capture_output=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def setUp(self):
+        self.before = len(e2e.RESOURCES)
+
+    def tearDown(self):
+        for r in e2e.RESOURCES[self.before:]:
+            r[1]()
+        del e2e.RESOURCES[self.before:]
+
+    def server(self, group=None, tls12=False):
+        """A TLS echo server on a free port; @group: its only key exchange group."""
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(self.d / "c.pem", self.d / "k.pem")
+        if group:
+            ctx.set_ecdh_curve(group)
+        if tls12:
+            ctx.maximum_version = ssl.TLSVersion.TLSv1_2
+        srv = socket.socket()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(2)
+        self.addCleanup(srv.close)
+
+        def run():
+            while True:
+                try:
+                    c, _ = srv.accept()
+                except OSError:
+                    return
+                try:
+                    t = ctx.wrap_socket(c, server_side=True)
+                    t.sendall(t.recv(100))
+                    t.close()
+                except (OSError, ssl.SSLError):
+                    c.close()
+        threading.Thread(target=run, daemon=True).start()
+        return srv.getsockname()[1]
+
+    def connect(self, port, group=None):
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        if group:
+            ctx.set_ecdh_curve(group)
+        with socket.create_connection(("127.0.0.1", port), timeout=5) as raw:
+            with ctx.wrap_socket(raw) as t:
+                t.sendall(b"ping")
+                return t.recv(100)
+
+    def hello(self, tap):
+        end = time.monotonic() + 5
+        while time.monotonic() < end:
+            h = tap.hellos()
+            if h and h[-1]["version"] is not None or h and h[-1]["alert"]:
+                return h[-1]
+            time.sleep(0.05)
+        return tap.hellos()[-1]
+
+    def test_key_share_accepted(self):
+        tap = e2e.TlsTap(self.server())
+        self.assertEqual(self.connect(tap.port), b"ping")
+        h = self.hello(tap)
+        self.assertEqual(h["version"], "1.3")
+        # OpenSSL 3.0: a share for its first group; 3.5: also one for X25519
+        self.assertEqual(len(h["shares"]), 1)
+        self.assertEqual(h["shares"][0][0], h["groups"][0])
+        self.assertIsNone(h["hrr"])
+        self.assertIn(h["group"], h["shares"][0])
+        self.assertIn("secp384r1", h["groups"])
+
+    def test_hello_retry_request(self):
+        tap = e2e.TlsTap(self.server("secp384r1"))
+        self.assertEqual(self.connect(tap.port), b"ping")
+        h = self.hello(tap)
+        self.assertEqual(h["hrr"], "secp384r1")
+        self.assertEqual(h["shares"][-1], ["secp384r1"])
+        self.assertEqual(len(h["shares"]), 2)
+        self.assertEqual(h["group"], "secp384r1")
+
+    def test_tls12_server_key_exchange(self):
+        tap = e2e.TlsTap(self.server("secp384r1", tls12=True))
+        self.assertEqual(self.connect(tap.port), b"ping")
+        h = self.hello(tap)
+        self.assertEqual((h["version"], h["group"], h["hrr"]), ("1.2", "secp384r1", None))
+
+    def test_no_common_group(self):
+        tap = e2e.TlsTap(self.server("secp384r1"))
+        with self.assertRaises((ssl.SSLError, OSError)):
+            self.connect(tap.port, "X25519")
+        h = self.hello(tap)
+        self.assertEqual(h["groups"], ["x25519"])
+        self.assertIsNone(h["group"])
+        self.assertEqual(h["alert"], (2, "handshake_failure"))
+
+    def test_terminator_one_group(self):
+        """A TlsTerminator with X25519 only in front of a plain echo server."""
+        srv = socket.socket()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(1)
+        self.addCleanup(srv.close)
+
+        def echo():
+            c, _ = srv.accept()
+            c.sendall(c.recv(100))
+            c.close()
+        threading.Thread(target=echo, daemon=True).start()
+        term = e2e.TlsTerminator(srv.getsockname()[1], self.d / "c.pem", self.d / "k.pem",
+                                 "X25519")
+        tap = e2e.TlsTap(term.port)
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        ctx.set_ecdh_curve("secp384r1")   # the client cannot use X25519: no common group
+        with self.assertRaises((ssl.SSLError, OSError)):
+            with socket.create_connection(("127.0.0.1", tap.port), timeout=5) as raw:
+                ctx.wrap_socket(raw).close()
+        self.assertEqual(self.connect(tap.port), b"ping")
+        h = self.hello(tap)
+        self.assertEqual((h["version"], h["group"]), ("1.3", "x25519"))
+
+    def test_garbage(self):
+        self.assertEqual(e2e.tls_hello_info(b"MQTT\x00\x04", b"")["groups"], [])
+        self.assertIsNone(e2e.tls_hello_info(b"\x16\x03\x01\x00\x05\x01\x00\x00\x01",
+                                             b"\x15\x03\x03\x00\x02\x02\x28")["group"])
+        self.assertEqual(e2e.tls_hello_info(b"", b"\x15\x03\x03\x00\x02\x02\x28")["alert"],
+                         (2, "handshake_failure"))
+
+
 class UploadProgress(unittest.TestCase):
     """Issue #115: a web upload waits as long as the gateway makes progress, and fails once it
     makes none for UPLOAD_STALL_S (or after UPLOAD_CAP_S in all), against a local TLS server."""

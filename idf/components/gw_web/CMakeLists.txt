@@ -110,3 +110,8 @@ if(CONFIG_MBEDTLS_DYNAMIC_BUFFER)
     target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=esp_mbedtls_free_rx_buffer"
                                                      "-u __wrap_esp_mbedtls_free_rx_buffer")
 endif()
+# Issue #441: the key exchange groups of the HTTPS server (P-384 first, without X25519 and P-256).
+# esp_https_server has no hook before the handshake; gw_webtls.c sets the groups of each server
+# configuration after mbedtls_ssl_config_defaults
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=mbedtls_ssl_config_defaults"
+                                                 "-u __wrap_mbedtls_ssl_config_defaults")

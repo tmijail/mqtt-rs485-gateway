@@ -73,6 +73,7 @@ The source is in [`idf/components/gw_core/src/`](https://github.com/tmijail/mqtt
 | | `gw_wpa` | SHA-1, PBKDF2-HMAC-SHA1, the PMK of the access point (the WPA2 key from the web password) and the rule of a WPA2 passphrase (NET-5, #187) |
 | | `gw_aplife` | The life of the access point: the stop on request, after the idle time and at the maximum time, and the end of the open period at a claim (NET-5, #187) |
 | | `gw_captive` | The captive portal of the access point (NET-5, #274): the DNS answer, the probe paths, the Host rule of the HTTP port and the template of the guide page |
+| | `gw_tlsgroups` | The key exchange groups of TLS: the list of the MQTT and OTA clients and the list of the HTTPS server, with P-384 first (#441). Refer to [TLS key exchange](tls-key-exchange.md) |
 | | `gw_rng` | The entropy sources of the random values: the SAR ADC source during the early boot, then the radio, and the order of the boot (#267). Refer to [Commissioning and secrets](commissioning-and-secrets.md#the-random-values) |
 | Network and time | `gw_netsel` | The active interface, Ethernet or Wi-Fi (NET-4), and the "no service" state of an interface (#57) |
 | | `gw_wifiown` | The users of the Wi-Fi driver (the station, the access point, a scan and the radio as the entropy source), and what the driver must do when a user starts or stops (#208, #267) |

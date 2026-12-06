@@ -148,6 +148,11 @@ MQTT-4, MQTT-5 and the memory checks of #80, #84 and #91.
 
 - **MQTT-4:** TLS 1.3 with the CA from LittleFS, and the name verified against the SAN. A wrong `server_name` and an expired certificate (#70) give a clear log line, and no session. A CA file that is not in LittleFS gives no connection attempt.
 - **MQTT-5:** mutual TLS 1.2 with a client certificate. Without the client certificate, the broker cuts the handshake.
+- **#441 (`GW12`):** the key exchange groups, read at the server side of each connection (a TCP relay of the harness reads the clear handshake messages):
+  - The MQTT client offers the client list (13 groups, P-384 first) with one P-384 key share. mosquitto selects P-384 without a HelloRetryRequest.
+  - The HTTPS server, with `openssl s_client`: a TLS 1.3 client with X25519 and P-384 and an X25519 key share gets a HelloRetryRequest for P-384, then P-384. A TLS 1.2 client gets P-384. A client with only X25519 or only P-256 gets no session. The default groups of OpenSSL must also give a session.
+  - The stacks of the web tasks after these handshakes (#110).
+  - A broker with X25519 only (a TLS server of the harness in front of the plain listener): the MQTT client gets a HelloRetryRequest for X25519 and connects again.
 - **#221:** PEM files loaded from the web UI, the limits, `DELETE /api/files/<name>`, and the check that the client key agrees with the client certificate.
 - **#80 (`GW29`):** the memory thresholds at the worst case (refer to [Memory thresholds](e2e-harness.md#memory-thresholds)), and the stacks of the web tasks (#110).
 - **#91:** the validated document prints into one block of its size.
@@ -210,6 +215,7 @@ Node `GW40`, with its own broker and HTTPS image server.
 - **#111:** a rejected web upload while the bus task floods the console: the parks of core 1 end, and the flood continues.
 - **#98:** a download cut at 300 000 bytes gives a `failed` state with the count, and no restart.
 - An update by NCMD with the CA from `ota.ca_file`: progress, `testing`, then `installed` by the self-check. After a power cut, the image stays.
+- **#441:** each connection of this download offers the client list (13 groups, P-384 first) with one P-384 key share, and the image server selects P-384 without a HelloRetryRequest. The download task logs the margin of its stack.
 
 ## FW-1 OTA by web upload
 
