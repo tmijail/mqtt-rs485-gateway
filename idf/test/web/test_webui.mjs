@@ -1041,7 +1041,12 @@ test("the poll of an action runs after the poll in progress", async () => {
     const on4 = page.locator('#st-io button[data-do="4"]');
     await on4.waitFor();
     hold = deferred();
-    await page.clock.runFor(2000);
+    // the first poll ends at the answer of GET /api/firmware, which can come after the draw of the
+    // buttons: an interval before that end sends no poll. Step the clock again until one comes
+    for (let i = 0; i < 10 && n < 2; i++) {
+        await page.clock.runFor(2000);
+        for (const end = Date.now() + 1000; n < 2 && Date.now() < end;) await new Promise((r) => setTimeout(r, 20));
+    }
     await until(() => n === 2, "a poll that waits");
     await on4.click();
     await (await dialog("Turn on DO 4?")).click();
