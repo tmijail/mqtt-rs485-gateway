@@ -499,8 +499,12 @@ async function save() {
 /**
  * Save and restart up to its confirmation, then Cancel: only the dry run of #290. An error of the
  * dry run stops before the confirmation. Returns true when the dry run accepts the document.
+ * It needs a change: with none, the bar closes 150 ms after the last input (#290, #421).
  */
 async function check() {
+    await page.locator("#b-save").waitFor({ timeout: 5000 }).catch((e) => {
+        throw new Error("check(): Save and restart is not visible: with no change the bar closes 150 ms after the last input (#290, #421)", { cause: e });
+    });
     await page.click("#b-save");
     const dlg = page.locator("#dlg[open]");
     await dlg.or(page.locator("#msg").getByText(/^(1 error: |Error \d+: )/)).first().waitFor();
@@ -514,6 +518,12 @@ async function check() {
     return false;
 }
 
+/** A change of another card (the shown keepalive + 1), so that check() has a change after a fix gives
+ *  the saved value again (#421). */
+async function otherChange() {
+    const k = '[data-p="mqtt.keepalive_s"]';
+    await page.fill(k, String(Number(await page.inputValue(k)) + 1));
+}
 /** The scroll width of the page after the layout of the next frame. */
 async function pageWidth() {
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
@@ -886,6 +896,7 @@ test("a list shows a value that the parser refuses as (invalid value), and keeps
     await tab("config");
     await check();
     await page.locator(`${sel} + .ferr`).waitFor();
+    await otherChange();
     // the option "(invalid value)" has the stored value too: select the item of the list by its text
     await page.selectOption(sel, { label: "5" });
     assert.equal(await check(), true, "the dry run accepts the document");
@@ -3274,6 +3285,7 @@ test("an error of store & forward shows at its control (#191, #221, #329)", asyn
     // #405: the error first, then the hint of the field
     assert.equal(await page.getAttribute(SF.kb, "aria-describedby"), `${await e.getAttribute("id")} sf-kb-h`);
     assert.match(await page.textContent("#msg"), /^1 error: Sparkplug · Space on the card \(KB\) · /);
+    await otherChange();
     await page.fill(SF.kb, "131072");
     assert.equal(await check(), true);
     assert.equal(await page.locator("#f-sf .ferr").count(), 0);
@@ -4772,6 +4784,7 @@ test("an error in Local I/O goes after a fix and a new dry run, and after a draw
     const D = lio("di", 0, "deb");
     await page.locator(`${D} ~ .ferr`).waitFor();
     assert.equal(await page.textContent(LIO_BADGE), "1 error");
+    await otherChange();
     await page.fill(D, "30");
     assert.equal(await check(), true, "the fixed document is valid");
     assert.equal(await page.locator("#lio-card .ferr").count(), 0);
