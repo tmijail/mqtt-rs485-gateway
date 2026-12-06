@@ -302,16 +302,18 @@ Rules that tests and fixes must respect:
 - No build in `main` may burn an eFuse on the board (#133). This rule stays until the work on the optional owner profile (#255) starts. A Kconfig option that burns eFuses (`CONFIG_SECURE_BOOT`, `CONFIG_SECURE_FLASH_ENC_ENABLED`, `CONFIG_SECURE_DISABLE_ROM_DL_MODE`, `CONFIG_SECURE_ENABLE_SECURE_ROM_DL_MODE`, `CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK`, `CONFIG_BOOT_ROM_LOG_ALWAYS_OFF`/`_ON_GPIO_*`, `CONFIG_NVS_ENCRYPTION` with the HMAC scheme) can appear only in a QEMU overlay. The host test `check_efuse_options` examines `sdkconfig.defaults` and each overlay that is not for QEMU. When you change this list, change the list in `idf/test/host/check_efuse_options.cmake` and `REFUSED_OPTIONS` in `idf/tools/release/make_manifest.py` too (#279: a release never has such a build).
 - Signing keys for tests are generated into build or scratch dirs (e.g. `build-qemu/e2e_signing_key.pem`) and are never committed.
 
-### Post-quantum cryptography and trust anchors (#413)
+### Cryptography and trust anchors (#413)
 
-The NSA advisory PP-26-4956 (2026-12-02) asks for a fast move to post-quantum cryptography. The gateway does not have to obey CNSA 2.0, but new work must not make the move more difficult:
-- Do not put a CA certificate, a public key or a certificate fingerprint in the code. Each trust anchor is a file that the owner can change from the web UI (`mqtt.tls.ca_file`, `ota.ca_file`). The ESP-IDF CA bundle is only the fallback when the file is empty.
-- Do not fix an algorithm, a key size or a TLS group in code, a stored format or a protocol of the gateway. Take them from the library or the configuration, so that a post-quantum algorithm can replace them.
-- Keep TLS 1.3 on (`CONFIG_MBEDTLS_SSL_PROTO_TLS1_3`). A post-quantum key exchange (ML-KEM) needs it. Keep TLS 1.2 for brokers without TLS 1.3.
-- A new signature check (OTA image, configuration, update manifest) is part of #255: do not add one before #255 starts. The ROM of the ESP32-S3 verifies RSA-3072 only, so a post-quantum signature must be a second check (LMS or ML-DSA), with the key of the owner.
-- Use AES-256 and SHA-256 or stronger for new symmetric cryptography and hashes.
-- A post-quantum handshake uses more internal RAM: measure it with the #80 checks before you enable it.
-- Examine a new security library or bootloader for its license (the project is MIT and permits commercial use), the support of the ESP32-S3, and its compatibility with the OTA and rollback of ESP-IDF. #413 examined microtun-boot and refused it for these reasons.
+The gateway does not have to obey CNSA 2.0. But new work must not make the move to post-quantum cryptography more difficult. Issue #413 has the inventory, the sources and the open decisions.
+- Use the cryptography of mbedTLS (PSA) and ESP-IDF. Do not add a new implementation of a cryptographic algorithm or protocol. Add a cryptographic library only after a decision of the product owner.
+- Do not put a TLS trust anchor (a CA certificate, a pinned key or a fingerprint) in the firmware. Each TLS trust anchor is a file that the owner can replace from the web UI (`mqtt.tls.ca_file`, `ota.ca_file`). The CA bundle of ESP-IDF is only the fallback when the file is empty.
+- When TLS is on, always examine the server certificate and the server name (MQTT-4), also for compatibility.
+- Where the code must select an algorithm or a key size (for example the P-256 key of the web certificate), keep the choice in one place (one function or one group of constants).
+- A new stored format or protocol that holds a public key, a certificate or a signature must identify its algorithm. Make its buffer and its limit large enough for post-quantum keys, certificates and signatures.
+- Keep TLS 1.3 (`CONFIG_MBEDTLS_SSL_PROTO_TLS1_3`): a post-quantum key exchange is possible only with it. Keep TLS 1.2 for servers without TLS 1.3. Remove a TLS version or a group only after a decision of the product owner. A hybrid group (classical and ML-KEM) needs a decision in #413.
+- With a future quantum computer, an attacker can decrypt TLS traffic that was recorded now.
+- Use SHA-256 or stronger for new hashes.
+- When you add or change a use of cryptography, add the change to the inventory of #413.
 
 ## Conventions
 
@@ -319,4 +321,5 @@ The NSA advisory PP-26-4956 (2026-12-02) asks for a fast move to post-quantum cr
 - When behaviour changes, update the documents in `docs/` (in STE): `docs/reference/known-limitations.md` has the known limitations, and `docs/reference/e2e-harness.md` the notes on the test environment. The root `README.md` changes only when a feature or the status of the project changes.
 - Do not put test results, check counts, durations or measured values (RAM, stack, payload sizes, times) in `docs/`: they change too fast (decision of the product owner, 2026-11-19). The documents give what a test examines, how to run it, its pass criterion and the limits. The results of a run go in the pull request description and the commit message, and the CI keeps them in the job summary and the artifacts.
 - Managed components are pinned with `==` in each `idf_component.yml` and hashed in `dependencies.lock`. Host-test dependencies (Unity, cJSON) are pinned by commit hash via FetchContent.
+- Examine the license of a new dependency: it must permit use in an MIT project, also commercial use. For a new component or library of the firmware, also examine its support of the ESP32-S3. Also examine its effect on the OTA, the rollback and the downgrade test (#148).
 - A change can update a managed component that writes data (`littlefs`) or ESP-IDF (the NVS format, `otadata`, the app descriptor, the partition table). Such a change must pass the downgrade test (#148). Run `E2E_DOWNGRADE_REF=<the last release> tools/e2e/run_e2e.sh --only downgrade` in the PSRAM variant and in the default variant (the configuration of the board; a run with `E2E_SECURE=1` is optional). Before the tag `v1.0`, use the commit before the change. The earlier image must start in normal mode with the same configuration and secrets. If it cannot, merge the change only when the pre-flight check refuses that downgrade (`nvs_format` and the LittleFS disk version in the capabilities block, `docs/reference/firmware-updates.md`).
