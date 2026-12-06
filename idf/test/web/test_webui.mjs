@@ -1028,9 +1028,10 @@ test("the poll of an action runs after the poll in progress", async () => {
     let n = 0, hold = null;
     await open(undefined, async (p) => {
         // #425: the clock stops before the load, so no poll of the interval comes while the test
-        // waits (a pause at a time read from the page could be in the past under load)
+        // waits. The installed clock runs, so the pause is one hour later: a stall of the test
+        // between the two calls cannot put it in the past
         await p.clock.install({ time: T425 });
-        await p.clock.pauseAt(T425 + 1);
+        await p.clock.pauseAt(T425 + 3600000);
         await p.route("**/api/status", async (r) => {
             n++;
             if (hold) await hold.p;
