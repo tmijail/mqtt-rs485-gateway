@@ -4850,6 +4850,44 @@ test("the results of a check go when the form gives the saved document again (#4
         [0, null, "", ""], "after the Status tab");
 });
 
+test("the saved document typed again in the JSON tab removes an error in the header of its card (#428)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-close");
+    // an error without a control: a static note after the header of Local I/O (q3 of #310), not a note of a component
+    await validateWith((j) => { j.local_io.fast_counters[0].di = 9; });
+    const H = '#tab-config .card.cc[data-cc="lio"] > h2.ch + .ferr';
+    await page.locator(H).waitFor();
+    assert.equal(await page.textContent(LIO_BADGE), "1 error");
+    // the saved document again in the JSON tab: no change, so the bar closes and the results of the check go
+    await tab("json");
+    await page.fill("#raw", JSON.stringify(exported(), null, 2));
+    await page.locator("#bar.hidden").waitFor({ state: "attached" });
+    assert.deepEqual([await page.locator(H).count(), await page.locator("#tab-config .ferr").count(), await page.textContent(LIO_BADGE), await page.textContent("#msg")],
+        [0, 0, "", ""], "in the JSON tab");
+    await tab("config");
+    assert.equal(await page.locator("#tab-config .ferr").count(), 0, "in the form");
+});
+
+test("the saved document again keeps the note of a wrong type and removes the error of the check (#373, #428)", async () => {
+    await open({ config: fullWith((d) => { d.syslog.port = "514"; }) });
+    await tab("config");
+    const P = '[data-p="syslog.port"]';
+    assert.deepEqual(await notesAt("syslog.port"), [["fwarn", NUM373("514")]], "the note of the draw");
+    // a change of another key; the check refuses the stored text, and the error has the text of the note
+    const K = '[data-p="mqtt.keepalive_s"]', k0 = await page.inputValue(K);
+    await otherChange();
+    assert.equal(await check(), false);
+    await page.locator(`${P} ~ .ferr`).waitFor();
+    assert.deepEqual(await notesAt("syslog.port"), [["ferr", NUM373("514")]], "the error of the check");
+    // the saved value of the other key again: the error goes, and the note of the stored value shows again
+    await page.fill(K, k0);
+    await page.locator("#bar.hidden").waitFor({ state: "attached" });
+    assert.deepEqual(await notesAt("syslog.port"), [["fwarn", NUM373("514")]], "the note of a wrong type stays");
+    assert.equal(await page.getAttribute(P, "aria-invalid"), null);
+    assert.equal(await page.getAttribute(P, "aria-describedby"), "tn-syslog.port");
+});
+
 test("an error in Local I/O goes after a fix and a new dry run, and after a draw of the form (#191, #331)", async () => {
     const D = await lioDebError();
     await otherChange();
