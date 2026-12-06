@@ -502,9 +502,10 @@ async function save() {
  * It needs a change: with none, the bar closes 150 ms after the last input (#290, #421).
  */
 async function check() {
-    await page.locator("#b-save").click({ timeout: 5000 }).catch((e) => {
+    await page.locator("#b-save").waitFor({ timeout: 5000 }).catch((e) => {
         throw new Error("check(): Save and restart is not visible: with no change the bar closes 150 ms after the last input (#290, #421)", { cause: e });
     });
+    await page.click("#b-save");
     const dlg = page.locator("#dlg[open]");
     await dlg.or(page.locator("#msg").getByText(/^(1 error: |Error \d+: )/)).first().waitFor();
     if (await dlg.isVisible()) {
@@ -517,8 +518,12 @@ async function check() {
     return false;
 }
 
-/** A change of another card, so that check() has a change after a fix gives the saved value again (#421). */
-const otherChange = () => page.fill('[data-p="mqtt.keepalive_s"]', "31");
+/** A change of another card (the shown keepalive + 1), so that check() has a change after a fix gives
+ *  the saved value again (#421). */
+async function otherChange() {
+    const k = '[data-p="mqtt.keepalive_s"]';
+    await page.fill(k, String(Number(await page.inputValue(k)) + 1));
+}
 /** The scroll width of the page after the layout of the next frame. */
 async function pageWidth() {
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
