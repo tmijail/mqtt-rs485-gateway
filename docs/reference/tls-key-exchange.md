@@ -34,6 +34,7 @@ The HTTPS server uses the server list.
 - **TLS 1.3:** The server takes the first key share of the client that is in the server list. When no key share is in the server list, the server sends a HelloRetryRequest. The HelloRetryRequest asks for the first group of the client list that is also in the server list. Thus the order of the client decides, not the order of the server.
 - **Browsers:** A browser sends a key share for X25519, and often one for X25519MLKEM768. Neither group is in the server list. Thus the server sends a HelloRetryRequest, and a client with P-384 before X448 and P-521 gets P-384.
 - **OpenSSL:** The default list of OpenSSL 3.0 to 3.5 has X448 before P-384. Thus `curl`, Python and `openssl s_client` get X448 with their default settings.
+- **X448 and the NSA advisory:** The NSA advisory (CNSA) accepts P-384 and P-521 for ECDH, not X448. X448 stays in the server list (decision of the product owner, 2026-12-06, #441). On the board, X448 costs the same time as P-384. Without X448, an OpenSSL client gets P-521, which is slower.
 - **TLS 1.2:** The server selects the first group of the server list that the client has.
 - **No common group:** A client with only X25519, only P-256 or only these two groups gets no session. The server closes the connection without a TLS alert. RFC 8446, section 4.1.1, asks for a `handshake_failure` or an `insufficient_security` alert. The cause is not known (Mbed TLS or `esp_https_server`, #446).
 
