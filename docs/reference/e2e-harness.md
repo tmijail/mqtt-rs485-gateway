@@ -112,16 +112,23 @@ The CI publishes the logs, `results.json`, `qemu-exits.txt`, the `fault-*.txt` d
 
 The harness makes a distinction between emulator faults and firmware faults (#86, #90, #92, #96). A thread examines each QEMU of the current scenario every half second.
 
-**Only two faults can cause a retry:**
+**Only these faults can cause a retry:**
 
 1. QEMU stopped by itself: a signal, an exit code, or a console that closed while the harness used it (`QemuGone`). This applies at any boot of any scenario, also before the harness connects the console.
 2. A `LoadStorePIFAddrError` panic with `EXCVADDR` in the peripheral space (0x60000000–0x600FFFFF), during a write or a verification of an app image. The evidence is a line from `esp_https_ota`, `esp_image`, `secure_boot_v2`, the download or the upload, in the 40 lines before. Only the lines after the first `app_main` line count.
+3. A `LoadStorePIFAddrError` panic of the parked core (#430, decision of the product owner). All of these conditions must be true:
+   - The panic is on core 1.
+   - `EXCVADDR` is a SYSTIMER address (0x60023000–0x60023FFF).
+   - In the same 40 lines, the last `fw:` line is `fw: parking core 1`. No `core 1 resumed` line comes after it.
+   - A frame of the backtrace is in `park_loop()`. The harness reads the address range of `park_loop()` from the ELF. Without the ELF symbols, this panic is not retried.
 
-A PIF panic with the PC in IRAM and without that line is a firmware fault. The ISR of the RS485 UART and `mask_port()` are also in IRAM and write to peripherals.
+   This is the fault of item 2 during a park of core 1, for example before the first line of an upload. The tick ISR of core 1 interrupts `park_loop()` and reads SYSTIMER during the flash operation.
+
+A PIF panic with the PC in IRAM and without these lines is a firmware fault. The ISR of the RS485 UART and `mask_port()` are also in IRAM and write to peripherals.
 
 The harness repeats the full scenario one time, for a maximum of two scenarios in each run (`MAX_RETRIES`). It does this only when all these conditions are true:
 
-- The first fault is one of the two faults above.
+- The first fault is one of the faults above.
 - No check of the attempt failed.
 - The console showed no firmware fault. These lines are firmware faults:
   - a `Guru Meditation Error` line with any reason, if it is not the known signature;
@@ -173,7 +180,7 @@ The QEMU build has `CONFIG_HEAP_POISONING_DISABLED`, so freed memory keeps its v
 
 The poisoning headers and canaries use more internal RAM. Without PSRAM, the #80 validation then answers 503, so this build is not in the main variants. For the same reason, `e2e-poison` runs FW-1 in the PSRAM variant: its checks save the configuration, and without PSRAM a save can get 503. `ota-park` and `ota-trial` save no configuration. `ota-wiring` saves the configuration and needs no PSRAM in the full E2E, so `e2e-poison` does not run it.
 
-CAUTION: Read the `uart0-*.log` files when `e2e-poison` fails. With heap poisoning, a `LoadStorePIFAddrError` of the core 1 tick on SYSTIMER can occur at the boot of a trial image, without an image write before it. The harness counts it as a firmware fault, and does not retry it.
+CAUTION: Read the `uart0-*.log` files when `e2e-poison` fails. With heap poisoning, a `LoadStorePIFAddrError` of the core 1 tick on SYSTIMER can occur at the boot of a trial image. It occurs without an image write before it and with no open park of core 1. The harness counts it as a firmware fault, and does not retry it. Item 3 of the retry rules needs an open park.
 
 ### Self-tests of the harness
 

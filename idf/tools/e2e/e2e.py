@@ -739,7 +739,7 @@ BOOT_RX = re.compile(r"^ESP-ROM:|^rst:0x")
 APP_RX = re.compile(r"main: rs485_spb_gateway .* reset reason")
 TRUSTED_RX = re.compile(r"secure_boot_v2: Take trusted digest key\(s\)")
 VERIFY_RX = re.compile(r"esp_image: Verifying image signature|secure_boot_v2: |esp_image: segment")
-GURU_RX = re.compile(r"Guru Meditation Error: Core\s+\d panic'ed \((.*)\)")
+GURU_RX = re.compile(r"Guru Meditation Error: Core\s+(\d) panic'ed \((.*)\)")
 EXCVADDR_RX = re.compile(r"EXCVADDR\s*:\s*0x([0-9a-fA-F]{8})")
 # Issue #96 round 3: firmware failures on the console; any of them in an attempt forbids its
 # retry (a Guru Meditation panic is one unless it matches the known emulator signature, and a
@@ -757,6 +757,7 @@ FAILURE_RX = [(re.compile(p), what) for p, what in (
 )]
 ABORT_RX = re.compile(r"abort\(\) was called")
 BACKTRACE_RX = re.compile(r"^Backtrace:")
+FRAME_RX = re.compile(r"\b0x([0-9a-fA-F]{8}):0x")   # the PC of each frame of a backtrace
 DELIBERATE_RX = re.compile(r"panic requested from the console")   # the shell's 'panic' command
 DELIBERATE_LINES = 20   # how far back an abort()/backtrace looks for it, on the same gateway
 # Issue #132: the shell's 'coredump' summary quotes the panic reason of the dump in flash
@@ -774,6 +775,11 @@ DUMP_SAVED_RX = re.compile(r"Core dump has been saved to flash")
 OTA_RX = re.compile(r"esp_https_ota: |fw: downloading firmware|fw: receiving a firmware upload|"
                     r"esp_image: |secure_boot_v2|esp_ota_ops: |fw: firmware .* rejected .*: back to")
 PERIPHERALS = (0x60000000, 0x600FFFFF)   # ESP32-S3 peripheral address space
+SYSTIMER = (0x60023000, 0x60023FFF)      # issue #430: the SYSTIMER registers (tick ISR of a core)
+FW_RX = re.compile(r"\bfw: ")
+# the lines of a park (#111, #112): known_panic() and the park scenarios
+PARK_RX = re.compile(r"fw: parking core 1 \(")
+RESUMED_RX = re.compile(r"fw: core 1 resumed after (\d+) ms")
 # Functions resolved from the ELF (load_symbols): the loops where a core waits (waiti), for the
 # hang dump's analysis (diagnostic only: a silence is never repeated)
 WAITING = ("park_loop", "esp_cpu_wait_for_intr")
@@ -907,6 +913,26 @@ def known_panic(exception, excvaddr, before):
     if not any(OTA_RX.search(ln) for ln in before):
         return None
     return f"LoadStorePIFAddrError at 0x{excvaddr:08x} (peripheral) during an image write or check"
+
+
+def park_panic(exception, excvaddr, before, core):
+    """Issue #430 (decision of the product owner, 2026-12-06): the fault of known_panic() on the
+    parked core, or None. Core 1 is in park_loop() for a flash operation (for example before the
+    first line of an upload), and its tick ISR reads SYSTIMER. Only a LoadStorePIFAddrError of core 1
+    at a SYSTIMER address, when the last "fw:" line of @before is "parking core 1" (the park is
+    open). The caller also needs a frame of park_loop() in the backtrace (park_frame())."""
+    if exception != "LoadStorePIFAddrError" or core != 1 or not SYSTIMER[0] <= excvaddr <= SYSTIMER[1]:
+        return None
+    last_fw = next((ln for ln in reversed(before) if FW_RX.search(ln)), "")
+    if not PARK_RX.search(last_fw):
+        return None
+    return f"LoadStorePIFAddrError at 0x{excvaddr:08x} (SYSTIMER) of core 1 in park_loop"
+
+
+def park_frame(backtrace):
+    """True when a frame of the backtrace line @backtrace is in park_loop() (SYMBOLS, from the ELF):
+    the interrupted code of the tick ISR. No symbols: False (no evidence, no retry)."""
+    return any(symbol_at(int(pc, 16)) == "park_loop" for pc in FRAME_RX.findall(backtrace))
 
 
 def hang_decision(regs):
@@ -1144,7 +1170,8 @@ class Gateway:
         self.last_rx = None          # time of the last byte from the console
         self.phase = "boot"          # "boot" from a reset until app_main logs, then "run"
         self.signature = None        # (time, text) of a known emulator panic seen on the console
-        self._panic = None           # (time, exception, line index) of a panic being read
+        self._panic = None           # (time, exception, line index, core) of a panic being read
+        self._park = None            # #430: (time, signature, line index) until its backtrace
         self.panics = []             # [time, what, known signature or None, line] (#96)
         self.app_line = None         # index of this boot's app_main line (#92 M1)
         self.boot_line = 0           # index of this boot's first line (its ROM banner, #256)
@@ -1248,8 +1275,13 @@ class Gateway:
         # issue #96 round 3: every firmware failure the console shows (see FAILURE_RX)
         m = GURU_RX.search(text)
         if m:
-            self._panic = (t, m.group(1), i)
-            self.panics.append([t, f"Guru Meditation ({m.group(1)})", None, i])
+            self._panic = (t, m.group(2), i, int(m.group(1)))
+            self.panics.append([t, f"Guru Meditation ({m.group(2)})", None, i])
+        if self._park and BACKTRACE_RX.search(text):
+            # #430: the park signature only with a frame of park_loop() in the backtrace
+            if i - self._park[2] <= 30 and park_frame(text):
+                self._known(*self._park)
+            self._park = None
         for rx, what in FAILURE_RX:
             if rx.search(text):
                 self.panics.append([t, what, None, i])
@@ -1265,14 +1297,15 @@ class Gateway:
             # issue #92 M1: only the app's lines of this boot (the bootloader prints esp_image)
             lo = max(self._panic[2] - 40, (self.app_line + 1) if self.app_line is not None
                      else self._panic[2])
-            sig = known_panic(self._panic[1], int(m.group(1), 16),
-                              [ln for _, ln in self.lines[lo:self._panic[2]]])
+            before = [ln for _, ln in self.lines[lo:self._panic[2]]]
+            excvaddr = int(m.group(1), 16)
+            sig = known_panic(self._panic[1], excvaddr, before)
             if sig:
-                for p in self.panics:
-                    if p[3] == self._panic[2]:
-                        p[2] = sig
-                if self.signature is None:
-                    self.signature = (self._panic[0], sig)
+                self._known(self._panic[0], sig, self._panic[2])
+            else:
+                sig = park_panic(self._panic[1], excvaddr, before, self._panic[3])
+                if sig:
+                    self._park = (self._panic[0], sig, self._panic[2])
             self._panic = None
         sim = self.args.simulate_qemu_death
         if sim in ("hang", "hang-mute") and not RETRIES and not SIMULATED and TRUSTED_RX.search(text):
@@ -1285,6 +1318,14 @@ class Gateway:
                                  daemon=True).start()
             else:
                 self.proc.send_signal(signal.SIGSTOP)
+
+    def _known(self, t, sig, i):
+        """The panic at line @i (time @t) is the known emulator panic @sig."""
+        for p in self.panics:
+            if p[3] == i:
+                p[2] = sig
+        if self.signature is None:
+            self.signature = (t, sig)
 
     def _excused(self, i):
         """An abort() or a backtrace at line @i that is not a firmware failure: the shell's
@@ -4552,8 +4593,6 @@ def fw_state(p):
     return m.string_value if m is not None else None
 
 
-PARK_RX = re.compile(r"fw: parking core 1 \(")
-RESUMED_RX = re.compile(r"fw: core 1 resumed after (\d+) ms")
 STORM_RX = re.compile(r"bus: console storm from core 1, line (\d+)")
 PARK_BOUND_RX = re.compile(r"fw: core 1 park (bound|refused)|fw: blocking IPC to core 1 while it")
 

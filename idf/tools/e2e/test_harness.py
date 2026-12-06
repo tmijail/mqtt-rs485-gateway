@@ -91,6 +91,39 @@ class Signatures(unittest.TestCase):
         self.assertIn("LoadStorePIFAddrError at 0x6002306c", g.signature[1])
         self.assertEqual([], g.unknown_panics())
 
+    def test_park_panic_on_systimer_is_known(self):
+        # issue #430: core 1 parked for the flash operation of an upload, its tick ISR on SYSTIMER,
+        # the interrupted frame in park_loop (SYMS: 0x40380010), before the first line of the upload
+        # (CI run 47592250243); PANIC is a core 1 panic at SYSTIMER (0x6002306c)
+        bt = ["", "Backtrace: 0x4037c264:0x3fc935f0 0x40377acf:0x3fc93610 0x40380010:0x3fcdedf0"]
+        boot = ["I (293) fw: parking core 1 (bus task stopped)", "I (296) fw: core 1 resumed after 0 ms",
+                "I (1248) fw: firmware 0.1.0+g895de8ad in ota_0; updates by URL trust the public root CAs",
+                "chip     temperature not available (no sensor reading)"]
+        park = "gw> I (21759) fw: parking core 1 (bus task stopped)"
+        g = FakeGateway()
+        g.feed([APP] + boot + [park] + PANIC + bt)
+        self.assertIsNotNone(g.signature)
+        self.assertIn("LoadStorePIFAddrError at 0x6002306c (SYSTIMER) of core 1 in park_loop", g.signature[1])
+        self.assertEqual([], g.unknown_panics())
+        cases = {"no park line": [APP] + boot[2:] + PANIC + bt,
+                 "the park ended": [APP] + boot[:2] + PANIC + bt,
+                 "the park ended, then a new boot line": [APP] + boot + PANIC + bt,
+                 "another fw line after the park": [APP] + boot + [park, "W (21760) fw: boot-loop counter 1 (was 0)"] + PANIC + bt,
+                 "not SYSTIMER": [APP] + boot + [park] + [ln.replace("0x6002306c", "0x60038014") for ln in PANIC] + bt,
+                 "core 0": [APP] + boot + [park] + [ln.replace("Core  1 panic", "Core  0 panic") for ln in PANIC] + bt,
+                 "no frame of park_loop": [APP] + boot + [park] + PANIC
+                 + ["", "Backtrace: 0x4037c264:0x3fc935f0 0x40377acf:0x3fc93610"],
+                 # the context is the 40 lines before the Guru line: an older park line is not seen
+                 "the park line before the context": [APP] + boot + [park]
+                 + [f"W ({21800 + n}) buzzer: alarm 'device offline': 1 beep(s) every 10 s" for n in range(40)]
+                 + PANIC + bt}
+        for name, lines in cases.items():
+            with self.subTest(name):
+                g = FakeGateway()
+                g.feed(lines)
+                self.assertIsNone(g.signature)
+                self.assertIn("Guru Meditation (LoadStorePIFAddrError)", [p[1] for p in g.unknown_panics()])
+
     def test_iram_panic_without_an_image_check_is_the_firmwares(self):
         # round 3: the PIF fault with an IRAM PC (the tick ISR at a trial image's start, or the
         # RS485 ISR, mask_port) and no image write or check before it is a firmware failure
