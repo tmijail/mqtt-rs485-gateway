@@ -4809,12 +4809,112 @@ test("the summary of the closed card Local I/O follows the JSON tab and Discard 
     await waitText(LIO_SUM, /^8 DI · 8 DO · 1 rule · 1 fast counter$/, "attached");
 });
 
-test("an error in Local I/O goes after a fix and a new dry run, and after a draw of the form (#191, #331)", async () => {
+/* #428 (decision of the product owner, 2026-12-06): when the form gives the saved document again, the
+   results of the last check go: the note at the field, aria-invalid, the count of the card header and the
+   message of the bar. While the form has changes, a note stays until the next check (#310) */
+/** Open the page, and check a document with DI 1 · Debounce 99999 (saved: 30): its error shows at the
+ *  field and in the header of Local I/O. Returns the selector of the field. */
+async function lioDebError() {
     await open();
     await validateWith((j) => { j.local_io.di[0].debounce_ms = 99999; });
     const D = lio("di", 0, "deb");
     await page.locator(`${D} ~ .ferr`).waitFor();
     assert.equal(await page.textContent(LIO_BADGE), "1 error");
+    return D;
+}
+test("the results of a check go when the form gives the saved document again (#428)", async () => {
+    const D = await lioDebError();
+    // a change that is not the saved value: the note stays (#310)
+    await page.fill(D, "31");
+    await waitText("#b-chg", /^1 change, not saved$/);
+    assert.equal(await page.locator(`${D} ~ .ferr`).count(), 1, "a note stays while the form has changes");
+    assert.equal(await page.getAttribute(D, "aria-invalid"), "true");
+    // the saved value again (30): no change, so the bar closes and the results of the check go
+    await page.fill(D, "30");
+    await page.locator("#bar.hidden").waitFor({ state: "attached" });
+    assert.equal(await page.locator("#tab-config .ferr").count(), 0, "no note of the check");
+    assert.equal(await page.getAttribute(D, "aria-invalid"), null);
+    assert.equal(await page.textContent(LIO_BADGE), "");
+    assert.equal(await page.textContent("#msg"), "");
+    // a later change and a check give the result of the new document only
+    await page.fill(D, "99999");
+    assert.equal(await check(), false);
+    await page.locator(`${D} ~ .ferr`).waitFor();
+    assert.equal(await page.textContent(LIO_BADGE), "1 error");
+    // the saved value again, then the Status tab before the debounce (150 ms), in one task of the page,
+    // and back: the results go too
+    await page.$eval(D, (e) => {
+        e.value = "30";
+        e.dispatchEvent(new Event("input", { bubbles: true }));
+        document.querySelector('nav button[data-tab="status"]').click();
+    });
+    await tab("config");
+    await page.locator("#bar.hidden").waitFor({ state: "attached" });
+    assert.deepEqual([await page.locator("#tab-config .ferr").count(), await page.getAttribute(D, "aria-invalid"), await page.textContent(LIO_BADGE), await page.textContent("#msg")],
+        [0, null, "", ""], "after the Status tab");
+});
+
+test("the saved document typed again in the JSON tab removes an error in the header of its card (#428)", async () => {
+    await open();
+    await tab("config");
+    await page.click("#cc-close");
+    // an error without a control: a static note after the header of Local I/O (q3 of #310), not a note of a component
+    await validateWith((j) => { j.local_io.fast_counters[0].di = 9; });
+    const H = '#tab-config .card.cc[data-cc="lio"] > h2.ch + .ferr';
+    await page.locator(H).waitFor();
+    assert.equal(await page.textContent(LIO_BADGE), "1 error");
+    // the saved document again in the JSON tab: no change, so the bar closes and the results of the check go
+    await tab("json");
+    await page.fill("#raw", JSON.stringify(exported(), null, 2));
+    await page.locator("#bar.hidden").waitFor({ state: "attached" });
+    assert.deepEqual([await page.locator(H).count(), await page.locator("#tab-config .ferr").count(), await page.textContent(LIO_BADGE), await page.textContent("#msg")],
+        [0, 0, "", ""], "in the JSON tab");
+    await tab("config");
+    assert.equal(await page.locator("#tab-config .ferr").count(), 0, "in the form");
+});
+
+test("the saved document again keeps the note of a wrong type and removes the error of the check (#373, #428)", async () => {
+    await open({ config: fullWith((d) => { d.syslog.port = "514"; }) });
+    await tab("config");
+    const P = '[data-p="syslog.port"]';
+    assert.deepEqual(await notesAt("syslog.port"), [["fwarn", NUM373("514")]], "the note of the draw");
+    // a change of another key; the check refuses the stored text, and the error has the text of the note
+    const K = '[data-p="mqtt.keepalive_s"]', k0 = await page.inputValue(K);
+    await otherChange();
+    assert.equal(await check(), false);
+    await page.locator(`${P} ~ .ferr`).waitFor();
+    assert.deepEqual(await notesAt("syslog.port"), [["ferr", NUM373("514")]], "the error of the check");
+    // the saved value of the other key again: the error goes, and the note of the stored value shows again
+    await page.fill(K, k0);
+    await page.locator("#bar.hidden").waitFor({ state: "attached" });
+    assert.deepEqual(await notesAt("syslog.port"), [["fwarn", NUM373("514")]], "the note of a wrong type stays");
+    assert.equal(await page.getAttribute(P, "aria-invalid"), null);
+    assert.equal(await page.getAttribute(P, "aria-describedby"), "tn-syslog.port");
+});
+
+/* #428, code review: the saved document again removes only the results of the check of the form, not
+   the error of the SHA-256 field of the card Firmware (Status tab) */
+test("the saved document again keeps the error of the SHA-256 field of the Status tab (#428)", async () => {
+    await open();
+    await page.click('#fw-card [data-src="file"]');
+    await page.setInputFiles("#fw-file", { name: "gw.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(4096, 0xe9) });
+    await page.fill("#fw-sha", "xyz");
+    await page.click("#fw-go");
+    await waitText("#fw-sha-e", /^Give 64 hexadecimal characters/);
+    await tab("config");
+    const D = lio("di", 0, "deb");
+    await page.fill(D, "31");
+    await waitText("#b-chg", /^1 change, not saved$/);
+    await page.fill(D, "30");
+    await page.locator("#bar.hidden").waitFor({ state: "attached" });
+    await tab("status");
+    assert.deepEqual([await page.$eval("#fw-sha", (e) => e.classList.contains("err")), await page.getAttribute("#fw-sha", "aria-invalid"), await page.getAttribute("#fw-sha", "aria-describedby")],
+        [true, "true", "fw-sha-e"], "the error of the field stays");
+    assert.match(await page.textContent("#fw-sha-e"), /^Give 64 hexadecimal characters/);
+});
+
+test("an error in Local I/O goes after a fix and a new dry run, and after a draw of the form (#191, #331)", async () => {
+    const D = await lioDebError();
     await otherChange();
     await page.fill(D, "30");
     assert.equal(await check(), true, "the fixed document is valid");

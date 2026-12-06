@@ -51,8 +51,10 @@ function card191(path){const p=String(path||"").replace(/\[(\d+)\]/g,".$1").spli
 function at191(path){const e=fld191(path);if(e)return [e,true];const i=item191(path)||card191(path);return [i,false]}
 function bare191(m,path){m=String(m||"");if(path&&m.startsWith(path+": "))m=m.slice(path.length+2);return m.charAt(0).toUpperCase()+m.slice(1)}
 /* #312: a note of a component goes into the store (store.js), and the component shows it */
-function clear191(){document.querySelectorAll(".ferr,.fwarn").forEach(e=>{if(!owned(e))e.remove()});
- document.querySelectorAll(".err,.wrn").forEach(e=>{if(owned(e))return;e.classList.remove("err","wrn");e.removeAttribute("aria-invalid");e.removeAttribute("aria-describedby")});clearNotes();ccBadge()}
+/* #428: not the Status tab, which has its own errors (the SHA-256 of the card Firmware) */
+const own191=e=>owned(e)||e.closest("#tab-status");
+function clear191(){document.querySelectorAll(".ferr,.fwarn").forEach(e=>{if(!own191(e))e.remove()});
+ document.querySelectorAll(".err,.wrn").forEach(e=>{if(own191(e))return;e.classList.remove("err","wrn");e.removeAttribute("aria-invalid");e.removeAttribute("aria-describedby")});clearNotes();ccBadge()}
 function note191(el,text,cls){if(owned(el)){addNote(el.dataset.p||el.dataset.perr||el.id,text,cls);ccReveal(el);ccBadge();return}
  /* #373, #396: the "Expected …" error of a static container whose component shows a note of a wrong type
     (tn-<key>): the error tells the stored type and the action, and the note hides while it shows (CSS, ccBadge) */
@@ -129,7 +131,7 @@ export async function save290(){
   if(!j2.ok){busy(false);clear191();err290(r2,j2);return}
   base191=JSON.parse(b);pin290=true;setTimeout(()=>location.reload(),15000);
   msg("Saved. The gateway restarts; this page loads again in 15 s.","ok");
- }finally{busy(pin290,"");upd191()}
+ }finally{busy(pin290,"");upd191(true)}
 }
 /* #290: Discard loads the saved configuration again into the forms and the editor */
 export async function discard290(){const n=doc191()===undefined?-1:ndiff191(base191,doc191());if(!n)return;
@@ -148,13 +150,18 @@ function doc191(){
  if(tab==="json"){try{return JSON.parse($("#raw").value)}catch(e){return undefined}}
  return cfg;
 }
-export function upd191(){
+/* #428: the bar showed at the last upd191() of the form (not the Status tab, which only hides it) */
+let shown191=false;
+/** @p keep: the end of a save keeps the results of its check (an input within the debounce can give
+    the saved document again before the save starts) */
+export function upd191(keep){
  const bar=$("#bar");if(tab==="status"){bar.classList.add("hidden");return}
  if(base191===null)return;
  const d=doc191(),n=d===undefined?-1:ndiff191(base191,d),on=n!==0||pin290||busy290||rec290();
- /* #290: no change, no bar; the result of a save or of a failed load stays (pin290) */
- if(!on&&!bar.classList.contains("hidden")){msg("");$("#msg").title=""}
- bar.classList.toggle("hidden",!on);$("#b-disc").disabled=!n||busy290;
+ /* #290: no change, no bar; the result of a save or of a failed load stays (pin290). #428 (decision of
+    the product owner): the form is the saved document again, so the results of the last check go too */
+ if(!on&&shown191&&!keep){msg("");$("#msg").title="";clear191()}
+ shown191=on;bar.classList.toggle("hidden",!on);$("#b-disc").disabled=!n||busy290;
  {const s=document.createElement("span"),[c,t,x]=n?["dot","",n<0?"JSON not valid, not saved":`${n} change${n>1?"s":""}, not saved`]:rec290()?["mut","Recovery mode: no change",""]:[];
   s.className=c||"";s.textContent=t||"";$("#b-chg").replaceChildren(...[c&&s,x].filter(Boolean))}
 }
