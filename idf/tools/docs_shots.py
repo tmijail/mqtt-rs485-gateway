@@ -702,6 +702,40 @@ def pem_replace(page):
     choose(page, "k", "gw01-2027.key", pki["client.key"].read_bytes())
 
 
+def old_and_new_ca():
+    """#444: a CA file with the old CA and the new CA, for the shots of
+    docs/how-to/change-the-ca-of-a-server.md: the CA of the E2E PKI (a new one of e2e.make_pki: the
+    gateway does not compare it with ca.pem) and a second CA with a P-384 key. Returns bytes."""
+    d = pathlib.Path(tempfile.mkdtemp(prefix="docs-newca-"))
+    pki = e2e.make_pki(d)
+
+    def ossl(*a):
+        subprocess.run(["openssl", *a], cwd=d, check=True, capture_output=True)
+
+    ossl("ecparam", "-name", "secp384r1", "-genkey", "-noout", "-out", "new.key")
+    ossl("req", "-x509", "-new", "-key", "new.key", "-sha384", "-days", "3650", "-subj",
+         "/CN=Plant CA 2027/O=Plant", "-out", "new.pem")
+    return pki["ca.pem"].read_bytes() + (d / "new.pem").read_bytes()
+
+
+def ca_replace(page):
+    """#444: Replace ca.pem in the card Certificates with a file that has the old CA and the new
+    CA: the dialog after the dry run of the gateway (no replace)."""
+    certificates_card(page)
+    page.click('#certs .pf-t [data-pfrep="ca.pem"]')
+    choose(page, "f", "ca-old-and-new.pem", old_and_new_ca())
+
+
+def ca_replaced(page):
+    """#444: the list of the PEM files after the replace of ca.pem with the two CAs. The replace
+    changes the state "pem": this is its last shot."""
+    ca_replace(page)
+    page.wait_for_selector("#pf-ex .exam b.ok")
+    page.click("#dlg-ok")
+    page.wait_for_selector("#pf-msg:has-text('ca.pem replaced')")
+    page.evaluate("document.querySelector('#certs .tsec').scrollIntoView()")
+
+
 def make_plant_pki():
     """#205: a plant CA and a web certificate of the plant for this gateway (gw01: DNS:gw01.local,
     as the self-signed certificate of the first boot), with openssl. e2e.make_web_pki makes a
@@ -1325,6 +1359,21 @@ SHOTS = [
              "that the names stay gw01.crt and gw01.key, and that the MQTT connection uses the "
              "new files after the next restart. It has the button 'Replace the files' and "
              "Cancel."),
+    # #444: docs/how-to/change-the-ca-of-a-server.md
+    Shot("ca-replace-dialog", "pem", DESKTOP, "/", actions=[ca_replace],
+         wait="#pf-ex .exam b.ok",
+         alt="The dialog 'Replace ca.pem': the file ca-old-and-new.pem is chosen. The gateway "
+             "examined the file: 2 CA certificates, the first one CN=E2E test CA, 'and 1 more'. "
+             "The text says that the name stays ca.pem, and that the MQTT connection uses the "
+             "new file after the next restart. It has the button 'Replace the file' and Cancel."),
+    # the last shot of the state "pem": the replace of ca.pem changes the state
+    Shot("ca-two-certificates", "pem", DESKTOP, "/", actions=[ca_replaced],
+         element="#certs .tsec", wait="#pf-msg:has-text('ca.pem replaced')",
+         alt="The list 'Files for MQTT TLS and firmware updates' after the replace: ca.pem has "
+             "the content '2 CA certificates', with the subjects CN=E2E test CA and CN=Plant CA "
+             "2027, O=Plant, each with its last day. The column 'Used by' gives MQTT · CA file "
+             "and Firmware updates · CA file. Below the list, a message tells that ca.pem is "
+             "replaced, and that MQTT uses the new file after the next restart."),
     # #206: docs/reference/configuration.md (the state "named": the section gateway)
     Shot("gateway-name", "named", DESKTOP, "/", actions=[gateway_card], wait="#f-gw input",
          alt="The top of the Configuration tab. The header shows 'Pump panel 2 · Plant 2, hall B', "

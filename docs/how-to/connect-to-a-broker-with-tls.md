@@ -55,3 +55,7 @@ If the message says that the file is already in the gateway, give the file anoth
 2. In the card **Network and MQTT**, make sure that MQTT is `connected`.
 
 If MQTT stays `disconnected`, read the log of the gateway. It gives the cause of each failed TLS connection, for example a name that the certificate does not have, or an expired certificate.
+
+## When the CA of the broker changes
+
+Load the new CA into the gateway before the broker gets its new certificate. Refer to [Change the CA of a broker or of the image server](change-the-ca-of-a-server.md). That procedure also applies to a broker with a certificate of a public CA, when the public CA changes its root.
