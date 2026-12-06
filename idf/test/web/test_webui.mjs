@@ -523,12 +523,13 @@ async function pageWidth() {
 async function discard() {
     await page.click("#b-disc");
     // #424: the title counts the changes at the click, and the bar 150 ms after the last input (the
-    // click too): wait until the bar gives the count of the title, then compare them
+    // click too): wait until the bar agrees with the title, then compare them (a timeout goes on to
+    // the assertion of dialog(), which gives the two texts)
     await page.locator("#dlg[open]").waitFor();
     await page.waitForFunction(() => {
-        const m = document.getElementById("dlg-t").textContent.match(/^Discard the (\d+ changes?)\?$/);
-        return !m || document.getElementById("b-chg").textContent.startsWith(m[1]);
-    }, null, { timeout: 5000 });
+        const m = document.getElementById("dlg-t").textContent.match(/^Discard the (\d+ changes?)\?$/), bar = document.getElementById("b-chg").textContent;
+        return m ? bar.startsWith(m[1]) : !/^\d+ changes?/.test(bar);
+    }, null, { timeout: 5000 }).catch(() => {});
     const n = (await page.textContent("#b-chg")).match(/^\d+ changes?/);
     const ok = await dialog(n ? `Discard the ${n[0]}?` : "Discard the changes?");
     // OK reads the saved configuration and then draws the form again: wait for that answer and the draw
@@ -6974,8 +6975,8 @@ async function waitPolls(n) {
 /** The button of DO @p n; openIo(): open the page and wait for the first draw of the DO buttons. */
 const doBtn = (n) => `#st-io button[data-do="${n}"]`;
 /** Wait until the button of DO @p n is idle again: the page removes its aria-disabled (#376) at the
- *  answer of the poll after its request, and that answer can come after the message (#395). */
-const doIdle = (n) => page.waitForFunction((s) => !document.querySelector(s).hasAttribute("aria-disabled"), doBtn(n));
+ *  end of the poll after its request, and that end can come after the message (#395). */
+const doIdle = (n) => page.waitForFunction((s) => document.querySelector(s)?.hasAttribute("aria-disabled") === false, doBtn(n), { timeout: 5000 });
 async function openIo() { await open(); await page.locator(doBtn(4)).waitFor(); }
 /** A click on the button of DO @p n, and OK in its dialog @p title. */
 async function confirmDo(n, title) { await page.click(doBtn(n)); await (await dialog(title)).click(); }
@@ -7009,6 +7010,7 @@ test("the Status tab shows the values as text: a name, a tag value, a rule mode 
     assert.equal(await page.evaluate(() => window.__xss), undefined);
     await doIdle(4);
     assert.equal(await page.isDisabled(doBtn(4)), false, "the next poll draws the button again");
+    assert.deepEqual(await busyOf(doBtn(4)), IDLE376, "the button is not busy");
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
