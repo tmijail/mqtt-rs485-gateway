@@ -4841,9 +4841,13 @@ test("the results of a check go when the form gives the saved document again (#4
     assert.equal(await check(), false);
     await page.locator(`${D} ~ .ferr`).waitFor();
     assert.equal(await page.textContent(LIO_BADGE), "1 error");
-    // the saved value again, then the Status tab before the debounce (150 ms) and back: the results go too
-    await page.fill(D, "30");
-    await tab("status");
+    // the saved value again, then the Status tab before the debounce (150 ms), in one task of the page,
+    // and back: the results go too
+    await page.$eval(D, (e) => {
+        e.value = "30";
+        e.dispatchEvent(new Event("input", { bubbles: true }));
+        document.querySelector('nav button[data-tab="status"]').click();
+    });
     await tab("config");
     await page.locator("#bar.hidden").waitFor({ state: "attached" });
     assert.deepEqual([await page.locator("#tab-config .ferr").count(), await page.getAttribute(D, "aria-invalid"), await page.textContent(LIO_BADGE), await page.textContent("#msg")],
@@ -4886,6 +4890,27 @@ test("the saved document again keeps the note of a wrong type and removes the er
     assert.deepEqual(await notesAt("syslog.port"), [["fwarn", NUM373("514")]], "the note of a wrong type stays");
     assert.equal(await page.getAttribute(P, "aria-invalid"), null);
     assert.equal(await page.getAttribute(P, "aria-describedby"), "tn-syslog.port");
+});
+
+/* #428, code review: the saved document again removes only the results of the check of the form, not
+   the error of the SHA-256 field of the card Firmware (Status tab) */
+test("the saved document again keeps the error of the SHA-256 field of the Status tab (#428)", async () => {
+    await open();
+    await page.click('#fw-card [data-src="file"]');
+    await page.setInputFiles("#fw-file", { name: "gw.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(4096, 0xe9) });
+    await page.fill("#fw-sha", "xyz");
+    await page.click("#fw-go");
+    await waitText("#fw-sha-e", /^Give 64 hexadecimal characters/);
+    await tab("config");
+    const D = lio("di", 0, "deb");
+    await page.fill(D, "31");
+    await waitText("#b-chg", /^1 change, not saved$/);
+    await page.fill(D, "30");
+    await page.locator("#bar.hidden").waitFor({ state: "attached" });
+    await tab("status");
+    assert.deepEqual([await page.$eval("#fw-sha", (e) => e.classList.contains("err")), await page.getAttribute("#fw-sha", "aria-invalid"), await page.getAttribute("#fw-sha", "aria-describedby")],
+        [true, "true", "fw-sha-e"], "the error of the field stays");
+    assert.match(await page.textContent("#fw-sha-e"), /^Give 64 hexadecimal characters/);
 });
 
 test("an error in Local I/O goes after a fix and a new dry run, and after a draw of the form (#191, #331)", async () => {
