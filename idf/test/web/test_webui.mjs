@@ -8490,6 +8490,9 @@ test("Identify and Format the card are busy from the click to the answer; a clic
     });
     hold = deferred(); ids = 0;
     await page.route("**/api/identify", held(202, { ok: true, identify_left_s: 2 }));
+    // #432 (diagnostic): the Enter below sent no request one time under load; the next failure
+    // tells if the button had lost the focus or was busy
+    assert.deepEqual([await focusId(), await busyOf("#ident")], ["ident", IDLE376], "focus on #ident and idle before the second Enter (#432)");
     await page.keyboard.press("Enter");
     await until(() => ids === 1, "the second identify request");
     assert.deepEqual(await busyOf("#ident"), BUSY376, "busy during the request of a start");
