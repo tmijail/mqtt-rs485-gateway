@@ -19,6 +19,7 @@ This is the documentation of the RS485 (Modbus RTU) to MQTT Sparkplug B gateway.
 | Use the NTP server of the site, and make sure that the clock is valid | [Set the time servers](how-to/set-the-time-servers.md) | How-to |
 | Encrypt the MQTT connection, with the CA of the broker and a client certificate | [Connect to a broker with TLS](how-to/connect-to-a-broker-with-tls.md) | How-to |
 | Load the HTTPS certificate of the plant, and load, replace or remove the PEM files | [Manage the certificates](how-to/manage-the-certificates.md) | How-to |
+| Change the CA of a broker or of the image server, and keep the connection | [Change the CA of a broker or of the image server](how-to/change-the-ca-of-a-server.md) | How-to |
 | Change the configuration, keep a copy, or load a copy | [Change, back up and restore the configuration](how-to/change-the-configuration.md) | How-to |
 | Write a value to a device or set a digital output from a host | [Write a value to a Modbus device or a digital output](how-to/write-to-a-modbus-device.md) | How-to |
 | Set the DIs and DOs of the board (inversion, debounce, fast counters, pulse DOs, run hours, local rules), or set a DO from the web UI | [Set up the local inputs and outputs](how-to/set-up-the-local-io.md) | How-to |
@@ -63,6 +64,7 @@ The usual sequence for a new gateway is:
 - [The security of the access point](explanation/access-point-security.md): why the Wi-Fi password of the access point is the web password, and the residual risks.
 - [Sparkplug names and the UNS](explanation/sparkplug-names-and-the-uns.md): why the Sparkplug names control the place of the data in the UNS of UMH Core.
 - [The security of the web UI and the claim](explanation/web-and-claim-security.md): why the web server has its limits, and why the claim window is safe.
+- [The trust anchors of the TLS connections](explanation/trust-anchors.md): why a connection has one source of trust anchors, and why a change of a CA has a fixed order.
 - [Features that burn eFuses](explanation/no-efuse-features.md): why Secure Boot, flash encryption and the other eFuse features are not in `main`.
 
 ## For developers

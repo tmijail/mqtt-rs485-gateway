@@ -36,6 +36,7 @@ nav = [
       "how-to/set-the-time-servers.md",
       "how-to/connect-to-a-broker-with-tls.md",
       "how-to/manage-the-certificates.md",
+      "how-to/change-the-ca-of-a-server.md",
       "how-to/change-the-configuration.md",
       "how-to/change-the-web-password.md",
       "how-to/connect-to-umh-core.md",
@@ -69,6 +70,7 @@ nav = [
     "explanation/access-point-security.md",
     "explanation/sparkplug-names-and-the-uns.md",
     "explanation/web-and-claim-security.md",
+    "explanation/trust-anchors.md",
     "explanation/no-efuse-features.md",
   ] },
   { "Developers" = [

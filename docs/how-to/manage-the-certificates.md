@@ -5,6 +5,7 @@ This procedure tells how to load the HTTPS certificate of the plant into the gat
 - For the keys that name the PEM files, refer to [The configuration document](../reference/configuration.md#mqtttls).
 - For the routes, refer to [The REST API](../reference/rest-api.md#the-pem-files) and [The HTTPS certificate of the web UI](../reference/rest-api.md#the-https-certificate-of-the-web-ui).
 - For the first configuration of TLS, refer to [Connect to a broker with TLS](connect-to-a-broker-with-tls.md).
+- For a change of the CA of a broker or of the image server, refer to [Change the CA of a broker or of the image server](change-the-ca-of-a-server.md).
 
 > **Warning: Do not use this document as verified data for the board.** The firmware has never run on the board (#1, #18). The E2E examines the card **Certificates** and its routes in QEMU.
 
@@ -55,7 +56,9 @@ Do this procedure after a change of the hostname, when the card shows "The SANs 
 
 ## Replace a PEM file
 
-A replaced file keeps its name. The keys of the configuration that name the file do not change. The gateway uses the new content after the next restart.
+A replaced file keeps its name. The keys of the configuration that name the file do not change. The MQTT connection uses the new content after the next restart. A download of a firmware image reads its CA file at the start of each download.
+
+A CA file can hold more than one certificate. To change the CA of a server and keep the connection, refer to [Change the CA of a broker or of the image server](change-the-ca-of-a-server.md).
 
 1. In the card **Certificates**, find the file in the list **Files for MQTT TLS and firmware updates**. The column **Used by** gives the keys that use it.
 2. Click **Replace** in the row of the file.
