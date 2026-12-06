@@ -108,7 +108,11 @@ class Signatures(unittest.TestCase):
         cases = {"no park line": [APP] + boot[2:] + PANIC,
                  "the park ended": [APP] + boot + PANIC,
                  "another fw line after the park": [APP] + boot + [park, "W (21760) fw: boot-loop counter 1 (was 0)"] + PANIC,
-                 "not SYSTIMER": [APP] + boot + [park] + [ln.replace("0x6002306c", "0x60038014") for ln in PANIC]}
+                 "not SYSTIMER": [APP] + boot + [park] + [ln.replace("0x6002306c", "0x60038014") for ln in PANIC],
+                 # the context is the 40 lines before the Guru line: an older park line is not seen
+                 "the park line before the context": [APP] + boot + [park]
+                 + [f"W ({21800 + n}) buzzer: alarm 'device offline': 1 beep(s) every 10 s" for n in range(40)]
+                 + PANIC}
         for name, lines in cases.items():
             with self.subTest(name):
                 g = FakeGateway()
