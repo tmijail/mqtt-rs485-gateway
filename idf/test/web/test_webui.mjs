@@ -521,8 +521,15 @@ async function pageWidth() {
 }
 /** Discard, and OK in its confirmation: the title gives the number of changes of the bar. */
 async function discard() {
-    const n = (await page.textContent("#b-chg")).match(/^\d+ changes?/);
     await page.click("#b-disc");
+    // #424: the title counts the changes at the click, and the bar 150 ms after the last input (the
+    // click too): wait until the bar gives the count of the title, then compare them
+    await page.locator("#dlg[open]").waitFor();
+    await page.waitForFunction(() => {
+        const m = document.getElementById("dlg-t").textContent.match(/^Discard the (\d+ changes?)\?$/);
+        return !m || document.getElementById("b-chg").textContent.startsWith(m[1]);
+    }, null, { timeout: 5000 });
+    const n = (await page.textContent("#b-chg")).match(/^\d+ changes?/);
     const ok = await dialog(n ? `Discard the ${n[0]}?` : "Discard the changes?");
     // OK reads the saved configuration and then draws the form again: wait for that answer and the draw
     const got = page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === "/api/config");
