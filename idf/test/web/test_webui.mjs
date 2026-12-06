@@ -521,8 +521,16 @@ async function pageWidth() {
 }
 /** Discard, and OK in its confirmation: the title gives the number of changes of the bar. */
 async function discard() {
-    const n = (await page.textContent("#b-chg")).match(/^\d+ changes?/);
     await page.click("#b-disc");
+    // #424: the title counts the changes at the click, and the bar 150 ms after the last input (the
+    // click too): wait until the bar agrees with the title, then compare them (a timeout goes on to
+    // the assertion of dialog(), which gives the two texts)
+    await page.locator("#dlg[open]").waitFor();
+    await page.waitForFunction(() => {
+        const m = document.getElementById("dlg-t").textContent.match(/^Discard the (\d+ changes?)\?$/), bar = document.getElementById("b-chg").textContent;
+        return m ? bar.startsWith(m[1]) : !/^\d+ changes?/.test(bar);
+    }, null, { timeout: 5000 }).catch(() => {});
+    const n = (await page.textContent("#b-chg")).match(/^\d+ changes?/);
     const ok = await dialog(n ? `Discard the ${n[0]}?` : "Discard the changes?");
     // OK reads the saved configuration and then draws the form again: wait for that answer and the draw
     const got = page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === "/api/config");
@@ -6966,6 +6974,9 @@ async function waitPolls(n) {
 }
 /** The button of DO @p n; openIo(): open the page and wait for the first draw of the DO buttons. */
 const doBtn = (n) => `#st-io button[data-do="${n}"]`;
+/** Wait until the button of DO @p n is idle again: the page removes its aria-disabled (#376) at the
+ *  end of the poll after its request, and that end can come after the message (#395). */
+const doIdle = (n) => page.waitForFunction((s) => document.querySelector(s)?.hasAttribute("aria-disabled") === false, doBtn(n), { timeout: 5000 });
 async function openIo() { await open(); await page.locator(doBtn(4)).waitFor(); }
 /** A click on the button of DO @p n, and OK in its dialog @p title. */
 async function confirmDo(n, title) { await page.click(doBtn(n)); await (await dialog(title)).click(); }
@@ -6997,7 +7008,9 @@ test("the Status tab shows the values as text: a name, a tag value, a rule mode 
     assert.equal(await page.locator("#hname").textContent(), '<b>x</b>&amp;"');
     assert.equal(await page.locator("#st-mb b, #st-io img, #hname b").count(), 0);
     assert.equal(await page.evaluate(() => window.__xss), undefined);
-    assert.equal(await page.isDisabled('#st-io button[data-do="4"]'), false, "the next poll draws the button again");
+    await doIdle(4);
+    assert.equal(await page.isDisabled(doBtn(4)), false, "the next poll draws the button again");
+    assert.deepEqual(await busyOf(doBtn(4)), IDLE376, "the button is not busy");
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
@@ -7126,7 +7139,7 @@ test("a DO button is disabled while its request runs, and enabled after its answ
     assert.equal(await page.isDisabled(doBtn(2)), false, "only the button of the request");
     hold.release();
     await page.locator("#st-io").getByText("DO 4 is on.").waitFor();
-    await page.waitForFunction((s) => !document.querySelector(s).hasAttribute("aria-disabled"), b4);
+    await doIdle(4);
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
@@ -7256,11 +7269,36 @@ test("two DO requests at the same time keep their two buttons disabled until eac
     assert.deepEqual([await page.isDisabled(doBtn(4)), await page.isDisabled(doBtn(2))], [true, true]);
     holds[4].release();
     await page.locator("#st-io").getByText("DO 4 is on.").waitFor();
-    await page.waitForFunction((b) => !document.querySelector(b).disabled, doBtn(4));
+    await doIdle(4);
     assert.equal(await page.isDisabled(doBtn(2)), true, "the request of DO 2 still runs");
     holds[2].release();
     await page.locator("#st-io").getByText("DO 2 is off.").waitFor();
-    await page.waitForFunction((b) => !document.querySelector(b).disabled, doBtn(2));
+    await doIdle(2);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+/* #395: the message comes at the answer of POST /api/do, but the button stays busy until the answer of
+   the poll after it, so that a second click never uses the state from before the request */
+test("a DO button stays busy after its message until the poll after its answer, and then shows the state of that poll (#376, #395)", async () => {
+    await openIo();
+    const hold = deferred(), s = fixture("GET /api/status");
+    s.io.do = 10;   // DO 2 and DO 4 on
+    let answered = false, held = 0;
+    await page.route("**/api/do", async (r) => { const a = await r.fetch(); answered = true; await r.fulfill({ response: a }); });
+    await page.route("**/api/status", async (r) => {
+        if (!answered) return r.continue();
+        held++;
+        await hold.p;
+        await r.fulfill({ json: s });
+    });
+    await confirmDo(4, "Turn on DO 4?");
+    await page.locator("#st-io").getByText("DO 4 is on.").waitFor();
+    await until(() => held > 0, "the poll after the answer");
+    assert.deepEqual(await busyOf(doBtn(4)), BUSY376, "busy until the answer of the poll");
+    assert.equal(await page.textContent(doBtn(4)), "Turn on", "the state from before the request");
+    hold.release();
+    await doIdle(4);
+    assert.equal(await page.textContent(doBtn(4)), "Turn off", "idle with the state of the poll");
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
