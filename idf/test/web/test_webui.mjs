@@ -97,6 +97,18 @@ async function until(ok, what, ms = 5000) {
 }
 const waitRequest = (method, path) =>
     until(() => mock.requests.some((r) => r.method === method && r.path === path), `no request ${method} ${path}`);
+/** Pause the fake clock of Playwright 50 ms after the time of the page. #425: the clock runs while
+ *  the time goes to the test and back, so under load that time can be past; then read it again
+ *  (at most 5 times). */
+async function pauseSoon() {
+    for (let i = 1; ; i++) {
+        try {
+            return await page.clock.pauseAt(await page.evaluate(() => Date.now() + 50));
+        } catch (e) {
+            if (i === 5 || !/Cannot fast-forward to the past/.test(e.message)) throw e;
+        }
+    }
+}
 /** A promise and its resolve function: a route of a test holds an answer until the test releases it. */
 function deferred() {
     let release;
@@ -1036,7 +1048,7 @@ test("the poll of an action runs after the poll in progress", async () => {
     const on4 = page.locator('#st-io button[data-do="4"]');
     await on4.waitFor();
     // stop the clock: no poll of the interval can come while the test waits
-    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 50));
+    await pauseSoon();
     hold = deferred();
     await page.clock.runFor(2000);
     await until(() => n === 2, "a poll that waits");
