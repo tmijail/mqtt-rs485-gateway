@@ -402,6 +402,9 @@ async function fieldLoad(e, to) {
     } else if (ok) set(cfg, to.p, fi.name);   /* the Status tab: cfg holds the forms (show) */
     if (!ok) { say(`${fi.name} is in the gateway, but it is ${fi.kind === "key" ? "a private key" : "a certificate file"}. The field ${to.lbl} does not show it.`, "warn"); return; }
     say(`${fi.name} is in the gateway. The field ${to.lbl} shows it. Select Save and restart to use it.`, "ok");
+    /* #427: the summaries of the closed cards show the new key; loadFiles() drew them before the
+       write, and the debounce of the last click can come before the answer */
+    ccSum();
     upd191();
 }
 
