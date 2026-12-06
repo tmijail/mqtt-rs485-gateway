@@ -8468,20 +8468,28 @@ test("Identify and Format the card are busy from the click to the answer; a clic
     await open();
     let hold = deferred(), ids = 0;
     const held = (status, json) => async (r) => { ids++; await hold.p; await r.fulfill({ status, contentType: "application/json", body: JSON.stringify(json) }); };
-    /* #432 (diagnostic): one Enter sent no request under load. Before an Enter: the focus and the
-       idle state; at a timeout: the identify requests that the mock got (not routed), the focus and
-       the busy state */
-    const ready = async (what) => assert.deepEqual([await focusId(), await busyOf("#ident")], ["ident", IDLE376], `#432: focus and idle before ${what}`);
-    const sent = async (what) => {
+    /* #432 (diagnostic): one Enter sent no request under load. ready(): the focus and the idle state
+       before a key; it gives the place in the lists of requests. sent(): at a timeout, the requests
+       to @p path since that place that the page sent (Playwright) and that the mock got (not
+       routed), the focus and the busy state */
+    const reqs = [];
+    page.on("request", (q) => reqs.push(new URL(q.url()).pathname));
+    const mark = () => ({ p: reqs.length, m: mock.requests.length });
+    const safe = async (f) => { try { return JSON.stringify(await f()); } catch { return "?"; } };
+    const ready = async (what) => {
+        assert.deepEqual([await focusId(), await busyOf("#ident")], ["ident", IDLE376], `#432: focus and idle before ${what}`);
+        return mark();
+    };
+    const sent = async (what, at, path = "/api/identify", sel = "#ident") => {
         try { await until(() => ids === 1, what); } catch (e) {
-            e.message += `; mock ${mock.requests.filter((q) => q.path === "/api/identify").length}, focus ${await focusId()}, busy ${JSON.stringify(await busyOf("#ident"))}`;
-            throw e;
+            assert.fail(`${e.message}; page ${reqs.slice(at.p).filter((x) => x === path).length}, mock ${mock.requests.slice(at.m).filter((q) => q.path === path).length}, focus ${await safe(focusId)}, busy ${await safe(() => busyOf(sel))}`);
         }
     };
     await page.route("**/api/identify", held(500, { error: "no" }));
     await page.focus("#ident");
+    let at = await ready("the first Enter");
     await page.keyboard.press("Enter");
-    await until(() => ids === 1, "the identify request");
+    await sent("the identify request", at);
     assert.deepEqual([await focusId(), await busyOf("#ident")], ["ident", BUSY376], "busy from the click");
     await page.keyboard.press("Enter");
     await page.click("#ident", { force: true });
@@ -8500,9 +8508,9 @@ test("Identify and Format the card are busy from the click to the answer; a clic
     });
     hold = deferred(); ids = 0;
     await page.route("**/api/identify", held(202, { ok: true, identify_left_s: 2 }));
-    await ready("the second Enter");
+    at = await ready("the second Enter");
     await page.keyboard.press("Enter");
-    await sent("the second identify request");
+    await sent("the second identify request", at);
     assert.deepEqual(await busyOf("#ident"), BUSY376, "busy during the request of a start");
     const sti = fixture("GET /api/status");
     mock.answer("GET /api/status", { ...sti, identify_left_s: 7 });
@@ -8522,9 +8530,9 @@ test("Identify and Format the card are busy from the click to the answer; a clic
     // a refused answer while the last poll gives a running identification (another client): its time, not "Not started"
     hold = deferred(); ids = 0;
     await page.route("**/api/identify", held(500, { error: "no" }));
-    await ready("the third Enter");
+    at = await ready("the third Enter");
     await page.keyboard.press("Enter");
-    await sent("the third identify request");
+    await sent("the third identify request", at);
     mock.answer("GET /api/status", { ...sti, identify_left_s: 2 });
     await page.waitForResponse("**/api/status");
     mock.answer("GET /api/status", sti);
@@ -8553,10 +8561,11 @@ test("Identify and Format the card are busy from the click to the answer; a clic
     assert.deepEqual([await focusId(), await busyOf("#sd-fmt")], ["sd-fmt", IDLE376], "Esc ends the busy state");
     hold = deferred(); ids = 0;
     await page.route("**/api/card/format*", held(202, { ok: true }));
+    at = mark();
     await page.keyboard.press("Enter");
     await page.fill("#dlg-i", "FORMAT");
     await page.click("#dlg-ok");
-    await until(() => ids === 1, "the format request");
+    await sent("the format request", at, "/api/card/format", "#sd-fmt");
     // the answer of the next poll of the status, and its draw
     await page.waitForResponse("**/api/status");
     await settle();
