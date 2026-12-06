@@ -4812,12 +4812,18 @@ test("the summary of the closed card Local I/O follows the JSON tab and Discard 
 /* #428 (decision of the product owner, 2026-12-06): when the form gives the saved document again, the
    results of the last check go: the note at the field, aria-invalid, the count of the card header and the
    message of the bar. While the form has changes, a note stays until the next check (#310) */
-test("the results of a check go when the form gives the saved document again (#428)", async () => {
+/** Open the page, and check a document with DI 1 · Debounce 99999 (saved: 30): its error shows at the
+ *  field and in the header of Local I/O. Returns the selector of the field. */
+async function lioDebError() {
     await open();
     await validateWith((j) => { j.local_io.di[0].debounce_ms = 99999; });
     const D = lio("di", 0, "deb");
     await page.locator(`${D} ~ .ferr`).waitFor();
     assert.equal(await page.textContent(LIO_BADGE), "1 error");
+    return D;
+}
+test("the results of a check go when the form gives the saved document again (#428)", async () => {
+    const D = await lioDebError();
     // a change that is not the saved value: the note stays (#310)
     await page.fill(D, "31");
     await waitText("#b-chg", /^1 change, not saved$/);
@@ -4835,14 +4841,17 @@ test("the results of a check go when the form gives the saved document again (#4
     assert.equal(await check(), false);
     await page.locator(`${D} ~ .ferr`).waitFor();
     assert.equal(await page.textContent(LIO_BADGE), "1 error");
+    // the saved value again, then the Status tab before the debounce (150 ms) and back: the results go too
+    await page.fill(D, "30");
+    await tab("status");
+    await tab("config");
+    await page.locator("#bar.hidden").waitFor({ state: "attached" });
+    assert.deepEqual([await page.locator("#tab-config .ferr").count(), await page.getAttribute(D, "aria-invalid"), await page.textContent(LIO_BADGE), await page.textContent("#msg")],
+        [0, null, "", ""], "after the Status tab");
 });
 
 test("an error in Local I/O goes after a fix and a new dry run, and after a draw of the form (#191, #331)", async () => {
-    await open();
-    await validateWith((j) => { j.local_io.di[0].debounce_ms = 99999; });
-    const D = lio("di", 0, "deb");
-    await page.locator(`${D} ~ .ferr`).waitFor();
-    assert.equal(await page.textContent(LIO_BADGE), "1 error");
+    const D = await lioDebError();
     await otherChange();
     await page.fill(D, "30");
     assert.equal(await check(), true, "the fixed document is valid");

@@ -148,14 +148,16 @@ function doc191(){
  if(tab==="json"){try{return JSON.parse($("#raw").value)}catch(e){return undefined}}
  return cfg;
 }
+/* #428: the bar showed at the last upd191() of the form (not the Status tab, which only hides it) */
+let shown191=false;
 export function upd191(){
  const bar=$("#bar");if(tab==="status"){bar.classList.add("hidden");return}
  if(base191===null)return;
  const d=doc191(),n=d===undefined?-1:ndiff191(base191,d),on=n!==0||pin290||busy290||rec290();
  /* #290: no change, no bar; the result of a save or of a failed load stays (pin290). #428: the form is
     the saved document again, so the results of the last check go too (the saved document passed it) */
- if(!on&&!bar.classList.contains("hidden")){msg("");$("#msg").title="";clear191()}
- bar.classList.toggle("hidden",!on);$("#b-disc").disabled=!n||busy290;
+ if(!on&&shown191){msg("");$("#msg").title="";clear191()}
+ shown191=on;bar.classList.toggle("hidden",!on);$("#b-disc").disabled=!n||busy290;
  {const s=document.createElement("span"),[c,t,x]=n?["dot","",n<0?"JSON not valid, not saved":`${n} change${n>1?"s":""}, not saved`]:rec290()?["mut","Recovery mode: no change",""]:[];
   s.className=c||"";s.textContent=t||"";$("#b-chg").replaceChildren(...[c&&s,x].filter(Boolean))}
 }
