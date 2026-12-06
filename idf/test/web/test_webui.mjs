@@ -1023,31 +1023,44 @@ test("a view of the form changes no value of Local I/O alone", async () => {
     assert.deepEqual(await rawJson(), sent);
 });
 
+const T425 = new Date("2026-01-01T00:00:00Z").getTime();
 test("the poll of an action runs after the poll in progress", async () => {
-    let n = 0, hold = null;
+    let n = 0, hold = null, busy = 0, most = 0;
     await open(undefined, async (p) => {
-        await p.clock.install();
+        // #425: the clock stops before the load, so no poll of the interval comes while the test
+        // waits. The installed clock runs, so the pause is one hour later: a stall of the test
+        // between the two calls cannot put it in the past
+        await p.clock.install({ time: T425 });
+        await p.clock.pauseAt(T425 + 3600000);
         await p.route("**/api/status", async (r) => {
-            n++;
+            n++; busy++; most = Math.max(most, busy);
             if (hold) await hold.p;
-            await r.continue();
+            await r.continue(); busy--;
         });
     });
     const on4 = page.locator('#st-io button[data-do="4"]');
     await on4.waitFor();
-    // stop the clock: no poll of the interval can come while the test waits
-    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 50));
     hold = deferred();
-    await page.clock.runFor(2000);
+    // the first poll ends at the answer of GET /api/firmware, which can come after the draw of the
+    // buttons: an interval before that end sends no poll. Step the clock again until one comes
+    for (let i = 0; i < 10 && n < 2; i++) {
+        await page.clock.runFor(2000);
+        for (const end = Date.now() + 1000; n < 2 && Date.now() < end;) await new Promise((r) => setTimeout(r, 20));
+    }
     await until(() => n === 2, "a poll that waits");
     await on4.click();
     await (await dialog("Turn on DO 4?")).click();
     await waitRequest("POST", "/api/do");
+    // the message comes from the answer of the POST, in the same step as the call of the poll of
+    // the action: from here, a poll that does not wait would be a second request at the same time
+    await waitText("#st-io [role=status]", /^DO 4 is on\./);
+    assert.equal(n, 2, "a poll of the action while the poll in progress waits");
     const h = hold;
     hold = null;
     h.release();
     // no step of the clock: the poll of the action follows the answer
     await until(() => n >= 3, "the poll of the action");
+    assert.equal(most, 1, "polls at the same time");
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
