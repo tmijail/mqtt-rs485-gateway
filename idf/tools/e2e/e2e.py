@@ -2216,7 +2216,7 @@ def check_tls_groups(gw, obs, node, tap, plain, pki, t0):
     check("Issue #441 the HTTPS server has no X25519 and no P-256: a TLS 1.3 client with an X25519 "
           "key share and P-384 gets a HelloRetryRequest for P-384, then P-384; TLS 1.2 gets "
           "P-384 (the order of the server); a client with only X25519 or only P-256 gets no "
-          "session (no common group)",
+          "session (no common group; the server sends no alert, #446)",
           a[0] and a[1].get("shares") == [["x25519"], ["secp384r1"]]
           and a[1].get("hrr") == "secp384r1" and a[1].get("group") == "secp384r1"
           and d[0] and d[1].get("version") == "1.2" and d[1].get("group") == "secp384r1"

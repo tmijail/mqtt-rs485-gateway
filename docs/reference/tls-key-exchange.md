@@ -35,7 +35,7 @@ The HTTPS server uses the server list.
 - **Browsers:** A browser sends a key share for X25519, and often one for X25519MLKEM768. Neither group is in the server list. Thus the server sends a HelloRetryRequest, and a client with P-384 before X448 and P-521 gets P-384.
 - **OpenSSL:** The default list of OpenSSL 3.0 to 3.5 has X448 before P-384. Thus `curl`, Python and `openssl s_client` get X448 with their default settings.
 - **TLS 1.2:** The server selects the first group of the server list that the client has.
-- **No common group:** A client with only X25519, only P-256 or only these two groups gets no session. The server closes the connection without a TLS alert. RFC 8446, section 4.1.1, asks for a `handshake_failure` or an `insufficient_security` alert. The cause is not known (Mbed TLS or `esp_https_server`).
+- **No common group:** A client with only X25519, only P-256 or only these two groups gets no session. The server closes the connection without a TLS alert. RFC 8446, section 4.1.1, asks for a `handshake_failure` or an `insufficient_security` alert. The cause is not known (Mbed TLS or `esp_https_server`, #446).
 
 Why the server has no X25519 and no P-256: in TLS 1.3, the order of the server list cannot change the result for a client with an X25519 key share. The measurements on the board are in #413.
 
