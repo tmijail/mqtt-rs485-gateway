@@ -4809,6 +4809,34 @@ test("the summary of the closed card Local I/O follows the JSON tab and Discard 
     await waitText(LIO_SUM, /^8 DI · 8 DO · 1 rule · 1 fast counter$/, "attached");
 });
 
+/* #428 (decision of the product owner, 2026-12-06): when the form gives the saved document again, the
+   results of the last check go: the note at the field, aria-invalid, the count of the card header and the
+   message of the bar. While the form has changes, a note stays until the next check (#310) */
+test("the results of a check go when the form gives the saved document again (#428)", async () => {
+    await open();
+    await validateWith((j) => { j.local_io.di[0].debounce_ms = 99999; });
+    const D = lio("di", 0, "deb");
+    await page.locator(`${D} ~ .ferr`).waitFor();
+    assert.equal(await page.textContent(LIO_BADGE), "1 error");
+    // a change that is not the saved value: the note stays (#310)
+    await page.fill(D, "31");
+    await waitText("#b-chg", /^1 change, not saved$/);
+    assert.equal(await page.locator(`${D} ~ .ferr`).count(), 1, "a note stays while the form has changes");
+    assert.equal(await page.getAttribute(D, "aria-invalid"), "true");
+    // the saved value again (30): no change, so the bar closes and the results of the check go
+    await page.fill(D, "30");
+    await page.locator("#bar.hidden").waitFor({ state: "attached" });
+    assert.equal(await page.locator("#tab-config .ferr").count(), 0, "no note of the check");
+    assert.equal(await page.getAttribute(D, "aria-invalid"), null);
+    assert.equal(await page.textContent(LIO_BADGE), "");
+    assert.equal(await page.textContent("#msg"), "");
+    // a later change and a check give the result of the new document only
+    await page.fill(D, "99999");
+    assert.equal(await check(), false);
+    await page.locator(`${D} ~ .ferr`).waitFor();
+    assert.equal(await page.textContent(LIO_BADGE), "1 error");
+});
+
 test("an error in Local I/O goes after a fix and a new dry run, and after a draw of the form (#191, #331)", async () => {
     await open();
     await validateWith((j) => { j.local_io.di[0].debounce_ms = 99999; });
