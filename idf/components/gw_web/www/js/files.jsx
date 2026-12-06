@@ -394,8 +394,8 @@ async function fieldLoad(e, to) {
     if (r.status !== 201 || !j || !j.file) { say(r.status === 409 ? `${f.name} is already in the gateway. Replace it in the card Certificates, or give the file another name.` : `${f.name} is not loaded (${r.status}): ${(j || {}).error || ""}`, "bad"); return; }
     const fi = j.file, ok = fi.kind === to.kind;
     await loadFiles();
-    /* #427: then the summaries of the closed cards show the new key; loadFiles() drew them before
-       the write, and the debounce of the last click can come before the answer */
+    /* #427: draw the summaries of the closed cards again after the write: loadFiles() drew them
+       before it, and the debounce of the last click can come before the answer */
     if (ok && tab === "config") { write(to.p, fi.name); ccSum(); }
     else if (ok && tab === "json") {
         let c;
