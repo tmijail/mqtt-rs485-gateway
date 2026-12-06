@@ -8468,6 +8468,16 @@ test("Identify and Format the card are busy from the click to the answer; a clic
     await open();
     let hold = deferred(), ids = 0;
     const held = (status, json) => async (r) => { ids++; await hold.p; await r.fulfill({ status, contentType: "application/json", body: JSON.stringify(json) }); };
+    /* #432 (diagnostic): one Enter sent no request under load. Before an Enter: the focus and the
+       idle state; at a timeout: the identify requests that the mock got (not routed), the focus and
+       the busy state */
+    const ready = async (what) => assert.deepEqual([await focusId(), await busyOf("#ident")], ["ident", IDLE376], `#432: focus and idle before ${what}`);
+    const sent = async (what) => {
+        try { await until(() => ids === 1, what); } catch (e) {
+            e.message += `; mock ${mock.requests.filter((q) => q.path === "/api/identify").length}, focus ${await focusId()}, busy ${JSON.stringify(await busyOf("#ident"))}`;
+            throw e;
+        }
+    };
     await page.route("**/api/identify", held(500, { error: "no" }));
     await page.focus("#ident");
     await page.keyboard.press("Enter");
@@ -8490,11 +8500,9 @@ test("Identify and Format the card are busy from the click to the answer; a clic
     });
     hold = deferred(); ids = 0;
     await page.route("**/api/identify", held(202, { ok: true, identify_left_s: 2 }));
-    // #432 (diagnostic): the Enter below sent no request one time under load; the next failure
-    // tells if the button had lost the focus or was busy
-    assert.deepEqual([await focusId(), await busyOf("#ident")], ["ident", IDLE376], "focus on #ident and idle before the second Enter (#432)");
+    await ready("the second Enter");
     await page.keyboard.press("Enter");
-    await until(() => ids === 1, "the second identify request");
+    await sent("the second identify request");
     assert.deepEqual(await busyOf("#ident"), BUSY376, "busy during the request of a start");
     const sti = fixture("GET /api/status");
     mock.answer("GET /api/status", { ...sti, identify_left_s: 7 });
@@ -8514,8 +8522,9 @@ test("Identify and Format the card are busy from the click to the answer; a clic
     // a refused answer while the last poll gives a running identification (another client): its time, not "Not started"
     hold = deferred(); ids = 0;
     await page.route("**/api/identify", held(500, { error: "no" }));
+    await ready("the third Enter");
     await page.keyboard.press("Enter");
-    await until(() => ids === 1, "the third identify request");
+    await sent("the third identify request");
     mock.answer("GET /api/status", { ...sti, identify_left_s: 2 });
     await page.waitForResponse("**/api/status");
     mock.answer("GET /api/status", sti);
