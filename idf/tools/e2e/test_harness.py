@@ -91,6 +91,32 @@ class Signatures(unittest.TestCase):
         self.assertIn("LoadStorePIFAddrError at 0x6002306c", g.signature[1])
         self.assertEqual([], g.unknown_panics())
 
+    def test_park_panic_on_systimer_is_known(self):
+        # issue #430: core 1 parked for the flash operation of an upload, its tick ISR on SYSTIMER
+        # (park_loop), before the first line of the upload (CI run 47592250243)
+        park = [ln.replace("0x6002306c", "0x60023070") for ln in PANIC]
+        bt = ["", "Backtrace: 0x4037c330:0x3fc93960 0x4037771f:0x3fc93980 0x40377203:0x3fcdedf0"]
+        boot = ["I (293) fw: parking core 1 (bus task stopped)", "I (296) fw: core 1 resumed after 0 ms",
+                "I (1248) fw: firmware 0.1.0+g895de8ad in ota_0; updates by URL trust the public root CAs",
+                "chip     temperature not available (no sensor reading)"]
+        g = FakeGateway()
+        g.feed([APP] + boot + ["gw> I (21759) fw: parking core 1 (bus task stopped)"] + park + bt)
+        self.assertIsNotNone(g.signature)
+        self.assertIn("LoadStorePIFAddrError at 0x60023070 (SYSTIMER) while core 1 is parked", g.signature[1])
+        self.assertEqual([], g.unknown_panics())
+        # not known: no park line; the park ended ("resumed"); another fw line after the park;
+        # another peripheral than SYSTIMER
+        for lines in ([APP] + boot[2:] + park,
+                      [APP] + boot + park,
+                      [APP] + boot + ["I (21759) fw: parking core 1 (bus task stopped)",
+                                      "W (21760) fw: boot-loop counter 1 (was 0)"] + park,
+                      [APP] + boot + ["I (21759) fw: parking core 1 (bus task stopped)"]
+                      + [ln.replace("0x6002306c", "0x60038014") for ln in PANIC]):
+            g = FakeGateway()
+            g.feed(lines + bt)
+            self.assertIsNone(g.signature, lines[-12])
+            self.assertIn("Guru Meditation (LoadStorePIFAddrError)", [p[1] for p in g.unknown_panics()])
+
     def test_iram_panic_without_an_image_check_is_the_firmwares(self):
         # round 3: the PIF fault with an IRAM PC (the tick ISR at a trial image's start, or the
         # RS485 ISR, mask_port) and no image write or check before it is a firmware failure

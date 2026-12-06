@@ -774,6 +774,9 @@ DUMP_SAVED_RX = re.compile(r"Core dump has been saved to flash")
 OTA_RX = re.compile(r"esp_https_ota: |fw: downloading firmware|fw: receiving a firmware upload|"
                     r"esp_image: |secure_boot_v2|esp_ota_ops: |fw: firmware .* rejected .*: back to")
 PERIPHERALS = (0x60000000, 0x600FFFFF)   # ESP32-S3 peripheral address space
+SYSTIMER = (0x60023000, 0x60023FFF)      # issue #430: the SYSTIMER registers (tick ISR of a core)
+FW_RX = re.compile(r"\bfw: ")
+PARK_RX = re.compile(r"\bfw: parking core 1\b")
 # Functions resolved from the ELF (load_symbols): the loops where a core waits (waiti), for the
 # hang dump's analysis (diagnostic only: a silence is never repeated)
 WAITING = ("park_loop", "esp_cpu_wait_for_intr")
@@ -901,12 +904,19 @@ def known_panic(exception, excvaddr, before):
     app in @before (the lines since app_main started, at most 40). Round 3: the fault with the
     PC in IRAM and no such line (the tick ISR at a trial image's start, seen only with heap
     poisoning) is a firmware failure, like any other PIF fault (the RS485 ISR and mask_port are
-    IRAM code that writes peripherals)."""
+    IRAM code that writes peripherals).
+    Issue #430 (decision of the product owner, 2026-12-06): the same fault of the parked core, its
+    tick ISR on SYSTIMER in park_loop(), before the first line of the upload: only at a SYSTIMER
+    address, and only when the last "fw:" line before the panic is "parking core 1" (no "core 1
+    resumed" after it: core 1 is parked for a flash operation)."""
     if exception != "LoadStorePIFAddrError" or not PERIPHERALS[0] <= excvaddr <= PERIPHERALS[1]:
         return None
-    if not any(OTA_RX.search(ln) for ln in before):
-        return None
-    return f"LoadStorePIFAddrError at 0x{excvaddr:08x} (peripheral) during an image write or check"
+    if any(OTA_RX.search(ln) for ln in before):
+        return f"LoadStorePIFAddrError at 0x{excvaddr:08x} (peripheral) during an image write or check"
+    fw = [ln for ln in before if FW_RX.search(ln)]
+    if SYSTIMER[0] <= excvaddr <= SYSTIMER[1] and fw and PARK_RX.search(fw[-1]):
+        return f"LoadStorePIFAddrError at 0x{excvaddr:08x} (SYSTIMER) while core 1 is parked"
+    return None
 
 
 def hang_decision(regs):
