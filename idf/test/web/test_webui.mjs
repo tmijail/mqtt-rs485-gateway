@@ -4055,12 +4055,12 @@ test("the summary of a closed card shows the file of Load a file… of a field a
     await openFiles();
     let files = FILES0();
     const h = deferred();
-    let asked = false;
-    await filesRoute(() => files, async (q) => { asked = true; await h.p; files = withNew(q.get("name")); return { status: 201, body: { file: { ...newCa, name: q.get("name") } } }; });
+    await filesRoute(() => files, async (q) => { await h.p; files = withNew(q.get("name")); return { status: 201, body: { file: { ...newCa, name: q.get("name") } } }; });
+    // evidence of the debounce: each input, change or click empties the summary first (capture);
+    // before the answer only the debounce of the last event draws it again, with the earlier file
+    await page.evaluate((s) => ["input", "change", "click"].forEach((t) => document.addEventListener(t, () => { document.querySelector(s).textContent = ""; }, true)), OSUM);
     await choose('[data-load="ota.ca_file"]', "new-ca.pem");
-    await until(() => asked, "the upload");
     await waitText(OSUM, /^Update from MQTT: on · CA ca\.pem$/, "attached");
-    await page.waitForTimeout(300);   // the debounce of the last click (150 ms) ends before the answer
     h.release();
     await waitText("#ota-msg", /shows it/);
     await waitText(OSUM, /^Update from MQTT: on · CA new-ca\.pem$/, "attached");
