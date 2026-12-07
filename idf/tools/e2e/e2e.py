@@ -4240,12 +4240,12 @@ def run_https(args, work):
           f"/api/status over HTTPS -> {st}; presented {fp[:23]}...; console "
           f"{(printed or ['no fingerprint'])[0][-60:]}")
     st_r, hdr_r, _ = http("GET", "/api/status?x=1", auth=None, plain=True)
-    st_p, hdr_p, _ = http("PUT", "/api/config", b"{}", auth=None, plain=True)
+    st_p, hdr_p, why_p = http("PUT", "/api/config", b"{}", auth=None, plain=True)
     loc = hdr_r.get("location", "")
     check("Issue #64 plain HTTP only redirects to HTTPS (301 for GET, 308 for PUT; no API over HTTP)",
           st_r == 301 and loc == "https://127.0.0.1/api/status?x=1" and st_p == 308
           and hdr_p.get("location", "").startswith("https://"),
-          f"GET -> {st_r} {loc}; PUT -> {st_p} {hdr_p.get('location')}")
+          f"GET -> {st_r} {loc}; PUT -> {st_p} {hdr_p.get('location')} {why_p[:120]!r}")
 
     check_rng_sequence(gw, t0)
     check_csrf(gw, t0)
