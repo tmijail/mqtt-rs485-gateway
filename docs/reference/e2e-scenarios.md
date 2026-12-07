@@ -153,6 +153,12 @@ MQTT-4, MQTT-5 and the memory checks of #80, #84 and #91.
   - The HTTPS server, with `openssl s_client`: a TLS 1.3 client with X25519 and P-384 and an X25519 key share gets a HelloRetryRequest for P-384, then P-384. A TLS 1.2 client gets P-384. A client with only X25519 or only P-256 gets no session. The default groups of OpenSSL must also give a session.
   - The stacks of the web tasks after these handshakes (#110).
   - A broker with X25519 only (a TLS server of the harness in front of the plain listener): the MQTT client gets a HelloRetryRequest for X25519 and connects again.
+- **#448 (`GW12`), prototype:** the TLS 1.3 session resumption of the HTTPS server, at the client and at the server side of each connection:
+  - A TLS 1.3 client gets a NewSessionTicket. Its next 5 connections resume the session with `psk_dhe_ke`: the ServerHello has a `pre_shared_key` and a P-384 key share.
+  - A client with X25519 and P-384 and an X25519 key share resumes after the HelloRetryRequest for P-384. A client that offers `psk_ke` and `psk_dhe_ke` gets `psk_dhe_ke`. A TLS 1.2 client gets no resumption.
+  - The log of the run gives the median time of a full handshake and of a resumed handshake. QEMU calculates SHA and AES in software, so these times are not the times of the board.
+  - The stacks of the web tasks after the resumed handshakes (#110).
+  - After a restart of the gateway, the client offers its old ticket. The server does a full handshake without an error, and the client gets a new ticket.
 - **#221:** PEM files loaded from the web UI, the limits, `DELETE /api/files/<name>`, and the check that the client key agrees with the client certificate.
 - **#80 (`GW29`):** the memory thresholds at the worst case (refer to [Memory thresholds](e2e-harness.md#memory-thresholds)), and the stacks of the web tasks (#110).
 - **#91:** the validated document prints into one block of its size.

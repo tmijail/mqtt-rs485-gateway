@@ -40,6 +40,29 @@ The HTTPS server uses the server list.
 
 Why the server has no X25519 and no P-256: in TLS 1.3, the order of the server list cannot change the result for a client with an X25519 key share. The measurements on the board are in #413.
 
+## Session resumption (prototype, #448)
+
+The HTTPS server can resume a TLS 1.3 session with a session ticket. This is a prototype: the product owner decides if it stays on, and with which mode (#448). The Kconfig option `GW_WEB_TLS_TICKETS` turns it on or off. It is on in the branch of the prototype.
+
+A resumed handshake has no Certificate and no CertificateVerify. Thus the server does not sign. The resumed handshake keeps its ECDHE key exchange with the server list, and the HelloRetryRequest of a browser stays.
+
+| Item | Value |
+|---|---|
+| TLS 1.3 key exchange modes | The certificate handshake and `psk_dhe_ke` (a PSK with ECDHE). This mode keeps forward secrecy |
+| `psk_ke` (a PSK without ECDHE) | Off at run time and not in the build (`MBEDTLS_SSL_TLS1_3_KEXM_PSK` off). A client that offers `psk_ke` and `psk_dhe_ke` gets `psk_dhe_ke` |
+| Early data (0-RTT) | Off (`MBEDTLS_SSL_EARLY_DATA` off) |
+| TLS 1.2 | No resumption. A TLS 1.2 resumption has no new key exchange. The server sends an empty ticket (RFC 5077, section 3.3) and keeps no session cache |
+| Tickets for each handshake | One NewSessionTicket after each full or resumed handshake |
+| Cipher of the ticket | AES-256-GCM (PSA), the ticket module of Mbed TLS (`ssl_ticket.c`) |
+| Ticket key | Two keys from `psa_generate_random()`, that is `esp_fill_random()` (refer to `gw_rng.h`). The server makes them at its first TLS connection, after the start of the network |
+| Location of the key | RAM only, in the PSA key store, which gets its memory from the PSRAM. The key is not in NVS or LittleFS. A restart makes all tickets invalid, and the client then does a full handshake |
+| Lifetime | `GW_WEB_TLS_TICKET_LIFETIME_S` (default 3600 s) for a ticket and for the active key. When the active key is older, Mbed TLS makes a new key. It keeps the earlier key for the tickets that it encrypted |
+
+- `gw_webtls.c` keeps all these choices in one place. Its wrapper of `mbedtls_ssl_config_defaults` sets the modes and the ticket callbacks for each configuration of the server endpoint.
+- **ESP-IDF v6.1 with dynamic buffers:** the wrapper of `mbedtls_ssl_setup` in ESP-IDF does not copy the count of tickets of the configuration into the handshake. Without a correction, the server sends no NewSessionTicket. `gw_webtls.c` wraps `mbedtls_ssl_set_bio` and sets the count.
+- The key rotation uses the wall clock. The first SNTP synchronisation moves the clock forward, and Mbed TLS then makes a new active key. The tickets of the earlier key stay valid. The age of a ticket uses the monotonic clock.
+- The firmware does not log a resumption. The E2E reads the `pre_shared_key` extension of the ServerHello at the other end of the connection.
+
 ## Where the firmware sets the groups
 
 - **MQTT client:** `tls_attach()` in `gw_edge.c`. This is the `crt_bundle_attach` hook of esp-tls. esp-tls calls it for each connection, before the handshake. `esp_tls_cfg_t` of ESP-IDF v6.1 has no field for the groups.
@@ -54,5 +77,6 @@ The firmware does not log the group of a connection. Mbed TLS 4.1 has no public 
 
 - The host test `test_tlsgroups` examines the two lists: the IANA values, P-384 first, the groups of the default list, and the server list without X25519 and P-256. It also examines the check at boot.
 - The E2E scenario `tls` (node `GW12`) reads the handshakes of the MQTT client and of the HTTPS server. Refer to [E2E scenarios](e2e-scenarios.md#tls).
+- The E2E scenario `tls` (node `GW12`) also examines the session resumption of #448. Refer to [E2E scenarios](e2e-scenarios.md#tls).
 - The E2E scenario `ota-fw1-ncmd` (node `GW40`) reads the handshakes of the firmware download. Refer to [E2E scenarios](e2e-scenarios.md#fw-1-ota-by-ncmd).
 - The firmware never ran on the board with these lists. The measurement of the handshake time on the board is open (#441).

@@ -621,9 +621,14 @@ def tls_hello_info(client, server):
       group       the group of the key exchange: the key_share of the ServerHello (TLS 1.3), or
                   the named curve of the ServerKeyExchange (TLS 1.2); None if not seen
       version     "1.3", "1.2" or None (no ServerHello)
-      alert       (level, description) of an alert of the server in the clear, or None"""
+      alert       (level, description) of an alert of the server in the clear, or None
+      psk_modes   psk_key_exchange_modes of the first ClientHello (issue #448): "psk_ke",
+                  "psk_dhe_ke"
+      offered_psk the last ClientHello has a pre_shared_key extension (a ticket)
+      psk         the ServerHello (TLS 1.3, not a HelloRetryRequest) has a pre_shared_key
+                  extension: the server accepted the ticket (a resumed handshake)"""
     info = {"groups": [], "shares": [], "hrr": None, "group": None, "version": None,
-            "alert": None}
+            "alert": None, "psk_modes": [], "offered_psk": False, "psk": False}
     cmsgs, _ = _tls_handshake(client)
     for mtype, body in cmsgs:
         if mtype != 1:   # the next message of the client (TLS 1.2) or encrypted data: the end
@@ -640,6 +645,9 @@ def tls_hello_info(client, server):
             g = ext[10]
             info["groups"] = [_tls_group_name(int.from_bytes(g[k:k + 2], "big"))
                               for k in range(2, 2 + int.from_bytes(g[:2], "big"), 2)]
+        if not info["psk_modes"] and 45 in ext:
+            info["psk_modes"] = [{0: "psk_ke", 1: "psk_dhe_ke"}.get(m, str(m)) for m in ext[45][1:]]
+        info["offered_psk"] = 41 in ext
         shares, ks = [], ext.get(51, b"")
         k, end = 2, 2 + int.from_bytes(ks[:2], "big") if ks else 0
         while k + 4 <= end:
@@ -664,6 +672,7 @@ def tls_hello_info(client, server):
                 continue
             if tls13:
                 info["group"] = g
+                info["psk"] = 41 in ext
                 break
         elif mtype == 12 and info["version"] == "1.2":
             if body[:1] == b"\x03":   # named_curve
@@ -2047,6 +2056,7 @@ def run_tls(args, work):
           + " | ".join(gw.find(r"^tls\s", asked)))
     try:
         check_tls_groups(gw, obs, node, tap, plain, pki, t0)
+        check_tls_resumption(gw, work)
     finally:
         gw.kill()
     obs.wait(f"{T}/NDEATH/{node}", 5)
@@ -2176,6 +2186,201 @@ def hello_text(h):
         return "no connection"
     return (f"TLS {h['version']}, shares {h['shares']}, HRR {h['hrr']}, group {h['group']}"
             + (f", alert {h['alert']}" if h["alert"] else ""))
+
+
+class TlsResumer:
+    """Issue #448: a TLS client of Python (OpenSSL) that keeps the session of its last connection.
+    connect() does one handshake with 127.0.0.1:@port, offers the kept ticket (if any), sends one
+    HTTP request and reads the start of the answer (OpenSSL reads the NewSessionTicket of TLS 1.3
+    there), then closes. @group: the only key exchange group of the client (no HelloRetryRequest
+    with the server list); @tls12: TLS 1.2 only, else TLS 1.3 only. The certificate is not
+    verified: the check is about the resumption, not the certificate."""
+
+    def __init__(self, port, group="secp384r1", tls12=False):
+        self.port = port
+        self.ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        self.ctx.check_hostname = False
+        self.ctx.verify_mode = ssl.CERT_NONE
+        v = ssl.TLSVersion.TLSv1_2 if tls12 else ssl.TLSVersion.TLSv1_3
+        self.ctx.minimum_version = self.ctx.maximum_version = v
+        self.ctx.set_ecdh_curve(group)
+        self.session = None
+
+    def connect(self, timeout=60):
+        """{"ok", "seconds" (the handshake), "reused", "ticket" (a ticket was received),
+        "error"}; the session is kept for the next connect() when it has a ticket."""
+        res = {"ok": False, "seconds": None, "reused": False, "ticket": False, "error": None}
+        timeout *= ARGS.timeout_scale if ARGS is not None else 1.0
+        try:
+            with socket.create_connection(("127.0.0.1", self.port), timeout=timeout) as raw:
+                tls = self.ctx.wrap_socket(raw, session=self.session, do_handshake_on_connect=False)
+                t = time.monotonic()
+                tls.do_handshake()
+                res["seconds"] = time.monotonic() - t
+                res["reused"] = tls.session_reused
+                tls.sendall(b"GET /api/status HTTP/1.1\r\nHost: gw\r\nConnection: close\r\n\r\n")
+                tls.recv(64)
+                s = tls.session
+                res["ticket"] = bool(s is not None and s.has_ticket)
+                res["ok"] = True
+                self.session = s if res["ticket"] else None
+                try:
+                    tls.unwrap()
+                except (OSError, ValueError):
+                    pass
+        except (OSError, ssl.SSLError, ValueError) as e:
+            res["error"] = f"{type(e).__name__}: {e}"
+        return res
+
+
+def s_client_resumed(port, sess, *opts, timeout=120):
+    """Issue #448: two connections of `openssl s_client` with 127.0.0.1:@port and @opts. The first
+    keeps its stdin open until the NewSessionTicket is in the file @sess (-sess_out), or for at
+    most @timeout; the second offers that ticket (-sess_in). (the second one reused the session,
+    a ticket arrived at the first one, the summary lines of the second one)."""
+    sess = pathlib.Path(sess)
+    sess.unlink(missing_ok=True)
+    scale = ARGS.timeout_scale if ARGS is not None else 1.0
+    p = subprocess.Popen(["openssl", "s_client", "-connect", f"127.0.0.1:{port}", "-sess_out",
+                          str(sess), *opts], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL)
+    end = time.monotonic() + timeout * scale
+    while (not sess.exists() or sess.stat().st_size == 0) and p.poll() is None \
+            and time.monotonic() < end:
+        time.sleep(0.1)
+    got = sess.exists() and sess.stat().st_size > 0
+    try:
+        p.stdin.close()
+        p.wait(10)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        p.wait()
+    if not got:
+        return False, False, "no ticket at the first connection"
+    try:
+        r = subprocess.run(["openssl", "s_client", "-connect", f"127.0.0.1:{port}", "-sess_in",
+                            str(sess), *opts], stdin=subprocess.DEVNULL, capture_output=True,
+                           text=True, timeout=timeout * scale)
+    except subprocess.TimeoutExpired:
+        return False, True, "timeout"
+    out = r.stdout + r.stderr
+    return bool(re.search(r"(?m)^Reused, TLSv1\.3", out)), True, " / ".join(
+        ln.strip() for ln in out.splitlines() if re.search(r"^(New|Reused),|error|alert", ln))[:300]
+
+
+def median(xs):
+    xs = sorted(x for x in xs if x is not None)
+    return xs[len(xs) // 2] if xs else None
+
+
+def check_tls_resumption(gw, work):
+    """Issue #448 (prototype, refs #413) on GW12: TLS 1.3 session resumption of the HTTPS server
+    (gw_webtls.c), at the client side and through a TlsTap at the server side.
+      * a TLS 1.3 client gets a NewSessionTicket and resumes with it: the ServerHello has a
+        pre_shared_key and a P-384 key share (psk_dhe_ke: the resumed handshake keeps ECDHE);
+      * a client that offers psk_ke and psk_dhe_ke gets psk_dhe_ke (a key share in the
+        ServerHello): the server never takes psk_ke;
+      * a client with an X25519 key share (as a browser) resumes after the HelloRetryRequest;
+      * TLS 1.2: no resumption (a new session each time);
+      * the median time of a full and of a resumed handshake (QEMU: SHA and AES in software, not
+        the times of the board), the heap and the stacks after the handshakes;
+      * after a restart of the gateway, the old ticket is refused without an error: the client
+        offers it, the server does a full handshake, and the client gets a new ticket."""
+    web = TlsTap(HTTPS_PORT)
+    try:
+        cl = TlsResumer(web.port)
+        full, resumed, hellos = [], [], []
+        for i in range(6):   # 1 full, then 5 resumed; then the same again with a new session
+            if i == 0:
+                cl.session = None
+            since = time.monotonic()
+            r = cl.connect()
+            h = tap_hello(web, since)
+            (resumed if r["reused"] else full).append(r)
+            hellos.append((r, h))
+        for _ in range(4):   # 4 more full handshakes: a new session each time
+            cl.session = None
+            full.append(cl.connect())
+        first, h1 = hellos[0]
+        res2, h2 = hellos[1]
+        tf = median([r["seconds"] for r in full if r["ok"]])
+        tr = median([r["seconds"] for r in resumed if r["ok"]])
+        print(f"Issue #448 TLS 1.3 handshakes with P-384 (QEMU, software SHA and AES): full median "
+              f"{tf and f'{tf * 1000:.0f} ms'} (n={len([r for r in full if r['ok']])}), resumed "
+              f"median {tr and f'{tr * 1000:.0f} ms'} (n={len([r for r in resumed if r['ok']])}); "
+              f"all: full {[round(r['seconds'] * 1000) for r in full if r['ok']]} ms, resumed "
+              f"{[round(r['seconds'] * 1000) for r in resumed if r['ok']]} ms", flush=True)
+        check("Issue #448 a TLS 1.3 client of the HTTPS server gets a NewSessionTicket, and its "
+              "next connection resumes the session with psk_dhe_ke: the ServerHello has a "
+              "pre_shared_key and a P-384 key share (ECDHE, forward secrecy)",
+              first["ok"] and first["ticket"] and not first["reused"] and not h1.get("psk")
+              and res2["ok"] and res2["reused"] and res2["ticket"] and h2.get("offered_psk")
+              and h2.get("psk") and h2.get("group") == "secp384r1" and h2.get("version") == "1.3"
+              and h2.get("psk_modes") == ["psk_dhe_ke"] and len(resumed) == 5
+              and all(r["reused"] and r["ok"] for r in resumed),
+              f"first: {first}, {hello_text(h1)}, psk {h1.get('psk')}; second: {res2}, "
+              f"{hello_text(h2)}, offered {h2.get('offered_psk')} modes {h2.get('psk_modes')} psk "
+              f"{h2.get('psk')}; resumed {len(resumed)} of 5")
+
+        sess = work / "e2e-448.sess"
+        res = {}
+        for name, opts in (("x25519+p384", ("-tls1_3", "-groups", "X25519:P-384")),
+                           ("psk_ke", ("-tls1_3", "-groups", "P-384", "-allow_no_dhe_kex")),
+                           ("tls12", ("-tls1_2",))):
+            since = time.monotonic()
+            reused, ticket, out = s_client_resumed(web.port, sess, *opts)
+            hs = web.hellos(since)
+            res[name] = (reused, ticket, out, hs[-1] if hs else {})
+        detail = "; ".join(f"{k}: reused {v[0]}, ticket {v[1]}, {v[2]}, second {hello_text(v[3])}, "
+                           f"modes {v[3].get('psk_modes')}, psk {v[3].get('psk')}"
+                           for k, v in res.items())
+        print(f"Issue #448 openssl s_client resumption: {detail}", flush=True)
+        a, b, c = res["x25519+p384"], res["psk_ke"], res["tls12"]
+        check("Issue #448 a client with an X25519 key share and P-384 (as a browser) resumes after "
+              "the HelloRetryRequest for P-384; a client that offers psk_ke and psk_dhe_ke gets "
+              "psk_dhe_ke (a key share in the ServerHello); TLS 1.2 gets no resumption",
+              a[0] and a[3].get("hrr") == "secp384r1" and a[3].get("psk")
+              and a[3].get("group") == "secp384r1"
+              and b[0] and sorted(b[3].get("psk_modes", [])) == ["psk_dhe_ke", "psk_ke"] and b[3].get("psk")
+              and b[3].get("group") == "secp384r1"
+              and not c[0] and c[3].get("version") == "1.2",
+              detail)
+
+        asked, _ = gw.shell("status", [r"^heap\s+internal", r"^stack\s.* httpd \d+"])
+        lines = gw.find(r"^(heap|stack)\s", asked)
+        print(f"Issue #448 after the resumed handshakes: {' | '.join(ln.strip() for ln in lines)}",
+              flush=True)
+        stack = ([ln for ln in lines if ln.startswith("stack")] or [""])[-1]
+        check_web_stacks(stack, "after the TLS 1.3 resumptions of #448", redirect=False)
+
+        # a restart: the ticket key was in RAM only; the old ticket gives a full handshake
+        old = cl.session if cl.session is not None else None
+        if old is None:
+            cl.session = None
+            cl.connect()
+            old = cl.session
+        t = time.monotonic()
+        gw.console("restart")
+        gw.wait_log(r"^restarting\s*$", 10, t)
+        end = time.monotonic() + 180 * (ARGS.timeout_scale if ARGS is not None else 1.0)
+        probe = TlsResumer(web.port)
+        while wait_left(end) > 0 and not probe.connect(timeout=20)["ok"]:
+            time.sleep(2)
+        cl.session = old
+        since = time.monotonic()
+        after = cl.connect()
+        h = tap_hello(web, since)
+        again = cl.connect()
+        check("Issue #448 after a restart of the gateway, the old ticket gives a full handshake "
+              "without an error: the client offers it, the ServerHello has no pre_shared_key, the "
+              "client gets a new ticket, and the next connection resumes with it",
+              old is not None and after["ok"] and not after["reused"] and after["ticket"]
+              and h.get("offered_psk") and not h.get("psk") and h.get("group") == "secp384r1"
+              and again["ok"] and again["reused"],
+              f"old ticket {'yes' if old is not None else 'no'}; after the restart: {after}, "
+              f"{hello_text(h)}, offered {h.get('offered_psk')} psk {h.get('psk')}; next: {again}")
+    finally:
+        web.stop()
 
 
 def check_tls_groups(gw, obs, node, tap, plain, pki, t0):
