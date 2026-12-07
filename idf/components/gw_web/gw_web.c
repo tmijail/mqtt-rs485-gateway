@@ -47,7 +47,6 @@
 #include "gw_tagdb.h"
 #include "gw_temp.h"
 #include "gw_webcert.h"
-#include "gw_webtls.h"
 #include "lwip/sockets.h"
 
 static const char *TAG = "web";
@@ -3232,10 +3231,6 @@ esp_err_t gw_web_start(const gw_web_ctx_t *ctx)
                  ctx->cfg->web.port);
     }
     s_https = cert != NULL;
-    /* issue #441: the lists of key exchange groups of the TLS clients and of the HTTPS server
-     * against the mbedTLS build; in each mode and also without HTTPS (the MQTT and OTA clients
-     * use the client list) */
-    gw_webtls_check_groups();
     if (s_https) {
         /* issue #64: HTTPS with the device certificate; a TLS session's mbedTLS buffers come
          * from the PSRAM (gw_storage_init, #135) */

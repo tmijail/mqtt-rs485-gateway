@@ -48,6 +48,7 @@
 #include "gw_shell.h"
 #include "gw_status.h"
 #include "gw_storage.h"
+#include "gw_tls.h"
 #include "gw_tagdb.h"
 #include "gw_temp.h"
 #include "gw_web.h"
@@ -598,6 +599,7 @@ void app_main(void)
         ESP_LOGE(TAG, "live log of the web UI unavailable");
     }
     gw_coredump_init();   /* #132: before the shell, the web server and the Sparkplug task */
+    gw_tls_check_groups();   /* #441: once, in each mode, before a TLS connection */
     /* Before the configuration: whatever happens next, no DO stays on from before a reset,
      * except those the last valid configuration holds across a restart (IO-3, kept in NVS). */
     uint8_t hold = 0;

@@ -2,7 +2,7 @@
  * Issue #441 (stage 1 of #413): the key exchange groups of TLS, in one place.
  *
  * The values are the IANA TLS NamedGroup code points (RFC 8446 section 4.2.7, RFC 7919), the
- * values of MBEDTLS_SSL_IANA_TLS_GROUP_* (the firmware checks them at build time, gw_webtls.c).
+ * values of MBEDTLS_SSL_IANA_TLS_GROUP_* (the firmware checks them at build time, gw_tls.c).
  * Each list is in decreasing order of preference and ends with GW_TLS_GROUP_NONE, the format
  * of mbedtls_ssl_conf_groups(); mbedTLS keeps the pointer, so the lists are static data.
  *

@@ -240,6 +240,7 @@ Platform calls go through `gw_port.h`, which has two implementations: `port/gw_p
 - `gw_fw`: OTA (HTTPS download or web upload), the trial period and rollback.
 - `gw_shell`: the `esp_console` shell (`status`, `devices`, `config`, …). On the board it is on the USB-Serial-JTAG of the chip, the USB-C connector (the board has no USB-UART bridge, #18). The QEMU build has it on UART0, which the E2E harness drives.
 - `gw_log`: remote syslog.
+- `gw_tls`: the check of the TLS key exchange groups (`gw_tlsgroups.c`) against the mbedTLS build, once at each boot (#441).
 - `gw_ap`: the commissioning SoftAP.
 - `main`: wires everything together. Its modes are normal, recovery (config rejected: nothing started, recovery network and web only) and commissioning.
 
