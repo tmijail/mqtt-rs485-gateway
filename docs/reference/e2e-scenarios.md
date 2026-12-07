@@ -155,7 +155,7 @@ MQTT-4, MQTT-5 and the memory checks of #80, #84 and #91.
   - A broker with X25519 only (a TLS server of the harness in front of the plain listener): the MQTT client gets a HelloRetryRequest for X25519 and connects again.
 - **#448 (`GW12`), prototype:** the TLS 1.3 session resumption of the HTTPS server, at the client and at the server side of each connection:
   - A TLS 1.3 client gets a NewSessionTicket. Its next 5 connections resume the session with `psk_dhe_ke`: the ServerHello has a `pre_shared_key` and a P-384 key share.
-  - A client with X25519 and P-384 and an X25519 key share resumes after the HelloRetryRequest for P-384. A client that offers `psk_ke` and `psk_dhe_ke` gets `psk_dhe_ke`. A TLS 1.2 client gets no resumption.
+  - A client with X25519 and P-384 and an X25519 key share resumes after the HelloRetryRequest for P-384. A client that offers `psk_ke` and `psk_dhe_ke` gets `psk_dhe_ke`. A TLS 1.2 client gets no ticket and no resumption. A TLS 1.2 ClientHello of the harness with a TLS 1.3 ticket gets no resumed handshake.
   - The log of the run gives the median time of a full handshake and of a resumed handshake. QEMU calculates SHA and AES in software, so these times are not the times of the board.
   - The stacks of the web tasks after the resumed handshakes (#110).
   - After a restart of the gateway, the client offers its old ticket. The server does a full handshake without an error, and the client gets a new ticket.

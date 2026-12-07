@@ -631,10 +631,12 @@ def tls_hello_info(client, server):
       psk_modes   psk_key_exchange_modes of the first ClientHello (issue #448): "psk_ke",
                   "psk_dhe_ke"
       offered_psk the last ClientHello has a pre_shared_key extension (a ticket)
+      ticket      the first identity of that extension (the ticket, in clear), or None
       psk         the ServerHello (TLS 1.3, not a HelloRetryRequest) has a pre_shared_key
                   extension: the server accepted the ticket (a resumed handshake)"""
     info = {"groups": [], "shares": [], "hrr": None, "group": None, "version": None,
-            "alert": None, "psk_modes": [], "offered_psk": False, "psk": False}
+            "alert": None, "psk_modes": [], "offered_psk": False, "psk": False,
+            "ticket": None}
     cmsgs, _ = _tls_handshake(client)
     for mtype, body in cmsgs:
         if mtype != 1:   # the next message of the client (TLS 1.2) or encrypted data: the end
@@ -654,6 +656,9 @@ def tls_hello_info(client, server):
         if not info["psk_modes"] and 45 in ext:
             info["psk_modes"] = [{0: "psk_ke", 1: "psk_dhe_ke"}.get(m, str(m)) for m in ext[45][1:]]
         info["offered_psk"] = 41 in ext
+        if 41 in ext and len(ext[41]) >= 4:   # identities<..>: the length of the first identity
+            n = int.from_bytes(ext[41][2:4], "big")
+            info["ticket"] = bytes(ext[41][4:4 + n])
         shares, ks = [], ext.get(51, b"")
         k, end = 2, 2 + int.from_bytes(ks[:2], "big") if ks else 0
         while k + 4 <= end:
@@ -2214,7 +2219,7 @@ class TlsResumer:
 
     def connect(self, timeout=60):
         """{"ok", "seconds" (the handshake), "reused", "ticket" (a ticket was received),
-        "error"}; the session is kept for the next connect() when it has a ticket."""
+        "error"}; the session is kept for the next connect()."""
         res = {"ok": False, "seconds": None, "reused": False, "ticket": False, "error": None}
         try:
             with socket.create_connection(("127.0.0.1", self.port), timeout=scaled(timeout)) as raw:
@@ -2228,7 +2233,7 @@ class TlsResumer:
                 s = tls.session
                 res["ticket"] = bool(s is not None and s.has_ticket)
                 res["ok"] = True
-                self.session = s if res["ticket"] else None
+                self.session = s   # also a session without a ticket (TLS 1.2 session ID)
                 try:
                     tls.unwrap()
                 except (OSError, ValueError):
@@ -2263,6 +2268,51 @@ def s_client_resumed(port, sess, *opts, timeout=120):
         return False, False, "no ticket at the first connection"
     _, out = s_client(port, "-sess_in", str(sess), *opts, timeout=timeout, no_ticket=False)
     return bool(re.search(r"(^| / )Reused, TLSv1\.3", out)), True, out
+
+
+def tls12_ticket_hello(port, ticket, timeout=60):
+    """Issue #448: a TLS 1.2 ClientHello of the harness (ECDHE-ECDSA with AES-GCM, P-384) with
+    @ticket in its session_ticket extension (RFC 5077) and a random session ID. Reads the answer
+    of the server until a ChangeCipherSpec, an alert or the end. "resumed": a ServerHello with our
+    session ID and then a ChangeCipherSpec without a Certificate (RFC 5077, 3.1); "full": a
+    Certificate after the ServerHello; "alert <description>"; or "closed" (no answer)."""
+    def ext(t, body):
+        return t.to_bytes(2, "big") + len(body).to_bytes(2, "big") + body
+    sid = os.urandom(32)
+    exts = (ext(10, b"\x00\x02\x00\x18")                        # supported_groups: P-384
+            + ext(11, b"\x01\x00")                                # ec_point_formats
+            + ext(13, b"\x00\x06\x04\x03\x05\x03\x08\x04")        # ECDSA SHA-256/384, RSA-PSS
+            + ext(23, b"")                                         # extended_master_secret
+            + ext(35, ticket))                                     # session_ticket
+    body = (b"\x03\x03" + os.urandom(32) + bytes([len(sid)]) + sid
+            + b"\x00\x04\xc0\x2c\xc0\x2b" + b"\x01\x00"
+            + len(exts).to_bytes(2, "big") + exts)
+    hs = b"\x01" + len(body).to_bytes(3, "big") + body
+    data = bytearray()
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=scaled(timeout)) as c:
+            c.sendall(b"\x16\x03\x01" + len(hs).to_bytes(2, "big") + hs)
+            while True:
+                part = c.recv(4096)
+                if not part:
+                    break
+                data += part
+                if b"\x14\x03\x03\x00\x01\x01" in data:   # a ChangeCipherSpec record
+                    break
+                msgs, alert = _tls_handshake(bytes(data))
+                if alert or any(t == 11 for t, _ in msgs):
+                    break
+    except OSError:
+        pass
+    msgs, alert = _tls_handshake(bytes(data))
+    if alert:
+        return f"alert {alert[1]}"
+    sh = next((b for t, b in msgs if t == 2), None)
+    if sh is None:
+        return "closed"
+    if any(t == 11 for t, _ in msgs):
+        return "full"
+    return "resumed" if sh[35:35 + sh[34]] == sid else "other"
 
 
 def check_tls_resumption(gw, work):
@@ -2314,8 +2364,7 @@ def check_tls_resumption(gw, work):
         sess = work / "e2e-448.sess"
         res = {}
         for name, opts in (("x25519+p384", ("-tls1_3", "-groups", "X25519:P-384")),
-                           ("psk_ke", ("-tls1_3", "-groups", "P-384", "-allow_no_dhe_kex")),
-                           ("tls12", ("-tls1_2",))):
+                           ("psk_ke", ("-tls1_3", "-groups", "P-384", "-allow_no_dhe_kex"))):
             since = time.monotonic()
             reused, ticket, out = s_client_resumed(web.port, sess, *opts)
             hs = web.hellos(since)
@@ -2324,16 +2373,30 @@ def check_tls_resumption(gw, work):
                            f"modes {v[3].get('psk_modes')}, psk {v[3].get('psk')}"
                            for k, v in res.items())
         print(f"Issue #448 openssl s_client resumption: {detail}", flush=True)
-        a, b, c = res["x25519+p384"], res["psk_ke"], res["tls12"]
+        a, b = res["x25519+p384"], res["psk_ke"]
         check("Issue #448 a client with an X25519 key share and P-384 (as a browser) resumes after "
               "the HelloRetryRequest for P-384; a client that offers psk_ke and psk_dhe_ke gets "
-              "psk_dhe_ke (a key share in the ServerHello); TLS 1.2 gets no resumption",
+              "psk_dhe_ke (a key share in the ServerHello)",
               a[0] and a[3].get("hrr") == "secp384r1" and a[3].get("psk")
               and a[3].get("group") == "secp384r1"
-              and b[0] and sorted(b[3].get("psk_modes", [])) == ["psk_dhe_ke", "psk_ke"] and b[3].get("psk")
-              and b[3].get("group") == "secp384r1"
-              and not c[0] and c[3].get("version") == "1.2",
+              and b[0] and sorted(b[3].get("psk_modes", [])) == ["psk_dhe_ke", "psk_ke"]
+              and b[3].get("psk") and b[3].get("group") == "secp384r1",
               detail)
+
+        # TLS 1.2: no ticket and no session ID resumption (the server keeps no session cache);
+        # a TLS 1.3 ticket (taken in clear from a resumed ClientHello) in a TLS 1.2 ClientHello
+        # does not resume a session
+        c12 = TlsResumer(web.port, tls12=True)
+        first12, second12 = c12.connect(), c12.connect()
+        ticket = h2.get("ticket")
+        with_ticket = tls12_ticket_hello(web.port, ticket) if ticket else "no ticket seen"
+        check("Issue #448 TLS 1.2 gets no resumption: no ticket and a new session at the next "
+              "connection; a TLS 1.3 ticket in the session_ticket extension of a TLS 1.2 "
+              "ClientHello gives no resumed handshake (the server refuses it)",
+              first12["ok"] and not first12["ticket"] and second12["ok"]
+              and not second12["reused"] and with_ticket != "resumed"
+              and with_ticket != "no ticket seen",
+              f"first {first12}; second {second12}; TLS 1.3 ticket in TLS 1.2: {with_ticket}")
 
         asked, _ = gw.shell("status", [r"^heap\s+internal", r"^stack\s.* httpd \d+"])
         lines = gw.find(r"^(heap|stack)\s", asked)

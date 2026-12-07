@@ -51,7 +51,7 @@ A resumed handshake has no Certificate and no CertificateVerify. Thus the server
 | TLS 1.3 key exchange modes | The certificate handshake and `psk_dhe_ke` (a PSK with ECDHE). This mode keeps forward secrecy |
 | `psk_ke` (a PSK without ECDHE) | Off at run time and not in the build (`MBEDTLS_SSL_TLS1_3_KEXM_PSK` off). A client that offers `psk_ke` and `psk_dhe_ke` gets `psk_dhe_ke` |
 | Early data (0-RTT) | Off (`MBEDTLS_SSL_EARLY_DATA` off) |
-| TLS 1.2 | No resumption. A TLS 1.2 resumption has no new key exchange. The server sends an empty ticket (RFC 5077, section 3.3) and keeps no session cache |
+| TLS 1.2 | No resumption. A TLS 1.2 resumption has no new key exchange. The server sends an empty ticket (RFC 5077, section 3.3) and keeps no session cache. A TLS 1.2 ClientHello with a ticket stops the handshake |
 | Tickets for each handshake | One NewSessionTicket after each full or resumed handshake |
 | Cipher of the ticket | AES-256-GCM (PSA), the ticket module of Mbed TLS (`ssl_ticket.c`) |
 | Ticket key | Two keys from `psa_generate_random()`, that is `esp_fill_random()` (refer to `gw_rng.h`). The server makes them at its first TLS connection, after the start of the network |
@@ -60,7 +60,8 @@ A resumed handshake has no Certificate and no CertificateVerify. Thus the server
 
 - `gw_webtls.c` keeps all these choices in one place. Its wrapper of `mbedtls_ssl_config_defaults` sets the modes and the ticket callbacks for each configuration of the server endpoint.
 - **ESP-IDF v6.1 with dynamic buffers:** the wrapper of `mbedtls_ssl_setup` in ESP-IDF does not copy the count of tickets of the configuration into the handshake. Without a correction, the server sends no NewSessionTicket. The certificate callback of the server configuration in `gw_webtls.c` sets the count at each ClientHello. It does not select a certificate.
-- The key rotation uses the wall clock. The first SNTP synchronisation moves the clock forward, and Mbed TLS then makes a new active key. The tickets of the earlier key stay valid. The age of a ticket uses the monotonic clock.
+- **A ticket in TLS 1.2:** each ticket holds a TLS 1.3 session, but the TLS 1.2 code of Mbed TLS does not examine the version of the session in a ticket. The same callback stops a TLS 1.2 handshake that offers a ticket. Without it, the server resumes that handshake without a key exchange.
+- The key rotation uses the wall clock. The first SNTP synchronization moves the clock forward, and Mbed TLS then makes a new active key. The tickets of the earlier key stay valid. The age of a ticket uses the monotonic clock.
 - The firmware does not log a resumption. The E2E reads the `pre_shared_key` extension of the ServerHello at the other end of the connection.
 
 ## Where the firmware sets the groups
