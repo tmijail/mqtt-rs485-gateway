@@ -115,9 +115,3 @@ endif()
 # configuration after mbedtls_ssl_config_defaults
 target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=mbedtls_ssl_config_defaults"
                                                  "-u __wrap_mbedtls_ssl_config_defaults")
-# Issue #448 (prototype): with the dynamic TLS buffers, ESP-IDF v6.1 does not give the TLS 1.3 server
-# its count of NewSessionTicket messages; gw_webtls.c sets it after mbedtls_ssl_setup
-if(CONFIG_GW_WEB_TLS_TICKETS AND CONFIG_MBEDTLS_DYNAMIC_BUFFER)
-    target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=mbedtls_ssl_set_bio"
-                                                     "-u __wrap_mbedtls_ssl_set_bio")
-endif()

@@ -97,7 +97,7 @@ int __wrap_esp_mbedtls_free_rx_buffer(mbedtls_ssl_context *ssl)
 MBEDTLS_CLIENT_SSL_SESSION_TICKETS and MBEDTLS_SSL_TLS1_3_KEXM_PSK_EPHEMERAL"
 #endif
 
-static const char *TICKET_TAG = "web";
+static const char *TAG = "web";
 static mbedtls_ssl_ticket_context *s_ticket;   /* PSRAM, for the whole run */
 static bool s_ticket_tried;
 
@@ -130,18 +130,19 @@ static mbedtls_ssl_ticket_context *ticket_ctx(void)
         s_ticket_tried = true;
         mbedtls_ssl_ticket_context *t = gw_storage_calloc(1, sizeof(*t));
         if (t == NULL) {
-            ESP_LOGE(TICKET_TAG, "TLS session tickets off: no memory for the context");
+            ESP_LOGE(TAG, "TLS session tickets off: no memory for the context");
             return NULL;
         }
         mbedtls_ssl_ticket_init(t);
         int r = mbedtls_ssl_ticket_setup(t, WEB_TICKET_ALG, WEB_TICKET_KEY_TYPE, WEB_TICKET_KEY_BITS,
                                          CONFIG_GW_WEB_TLS_TICKET_LIFETIME_S);
         if (r != 0) {
-            ESP_LOGE(TICKET_TAG, "TLS session tickets off: mbedtls_ssl_ticket_setup -0x%04x", -r);
+            ESP_LOGE(TAG, "TLS session tickets off: mbedtls_ssl_ticket_setup -0x%04x", -r);
             mbedtls_ssl_ticket_free(t);
-            return NULL;   /* the zeroed context stays allocated: a boot makes it once */
+            gw_storage_free(t);
+            return NULL;
         }
-        ESP_LOGI(TICKET_TAG, "TLS 1.3 session tickets on (psk_dhe_ke, AES-256-GCM, %d s)",
+        ESP_LOGI(TAG, "TLS 1.3 session tickets on (psk_dhe_ke, AES-256-GCM, %d s)",
                  CONFIG_GW_WEB_TLS_TICKET_LIFETIME_S);
         s_ticket = t;
     }
@@ -154,29 +155,17 @@ static mbedtls_ssl_ticket_context *ticket_ctx(void)
  * esp_ssl_tls.c). Its own copy of ssl_handshake_init does not copy new_session_tickets_count of
  * the configuration into the handshake (library/ssl_tls.c does). The count stays 0, and the TLS
  * 1.3 server sends no NewSessionTicket: "NewSessionTicket: all tickets have been sent" in the
- * debug log of Mbed TLS. esp-tls calls mbedtls_ssl_set_bio just after mbedtls_ssl_setup for each
- * server session (esp_create_mbedtls_handle), so this wrapper sets the count there, only for a
- * session of this server (its ticket callback). If a later ESP-IDF copies the count, the wrapper
- * writes the same value; if it renames the function, the link fails (no __real_ symbol).
+ * debug log of Mbed TLS. Mbed TLS calls the certificate callback of the configuration for each
+ * ClientHello of the server, before the count is read (ssl_tls13_postprocess_client_hello), so this
+ * callback sets the count there. It does not select a certificate: esp-tls sets its own
+ * callback only with cert_select_cb, and gw_web sets none. If a later ESP-IDF copies the count, the
+ * callback writes the same value. The handshake has no public setter: ssl_misc.h.
  */
-void __real_mbedtls_ssl_set_bio(mbedtls_ssl_context *ssl, void *p_bio, mbedtls_ssl_send_t *f_send,
-                                mbedtls_ssl_recv_t *f_recv,
-                                mbedtls_ssl_recv_timeout_t *f_recv_timeout);
-void __wrap_mbedtls_ssl_set_bio(mbedtls_ssl_context *ssl, void *p_bio, mbedtls_ssl_send_t *f_send,
-                                mbedtls_ssl_recv_t *f_recv,
-                                mbedtls_ssl_recv_timeout_t *f_recv_timeout);
-
-void __wrap_mbedtls_ssl_set_bio(mbedtls_ssl_context *ssl, void *p_bio, mbedtls_ssl_send_t *f_send,
-                                mbedtls_ssl_recv_t *f_recv,
-                                mbedtls_ssl_recv_timeout_t *f_recv_timeout)
+static int ticket_count_cb(mbedtls_ssl_context *ssl)
 {
-    __real_mbedtls_ssl_set_bio(ssl, p_bio, f_send, f_recv, f_recv_timeout);
-    const mbedtls_ssl_config *conf = ssl->MBEDTLS_PRIVATE(conf);
-    if (conf != NULL && conf->MBEDTLS_PRIVATE(f_ticket_write) == ticket_write &&
-        ssl->MBEDTLS_PRIVATE(handshake) != NULL) {
-        ssl->MBEDTLS_PRIVATE(handshake)->new_session_tickets_count =
-            conf->MBEDTLS_PRIVATE(new_session_tickets_count);
-    }
+    ssl->MBEDTLS_PRIVATE(handshake)->new_session_tickets_count =
+        ssl->MBEDTLS_PRIVATE(conf)->MBEDTLS_PRIVATE(new_session_tickets_count);
+    return 0;
 }
 #endif
 
@@ -186,6 +175,9 @@ static void server_tickets(mbedtls_ssl_config *conf)
     mbedtls_ssl_ticket_context *t = ticket_ctx();
     if (t != NULL) {
         mbedtls_ssl_conf_session_tickets_cb(conf, ticket_write, ticket_parse, t);
+#if CONFIG_MBEDTLS_DYNAMIC_BUFFER
+        mbedtls_ssl_conf_cert_cb(conf, ticket_count_cb);
+#endif
     }
 }
 #endif /* CONFIG_GW_WEB_TLS_TICKETS */
@@ -211,7 +203,6 @@ static void server_tickets(mbedtls_ssl_config *conf)
  * E2E scenario tls shows X25519 at the server. The check of the lists against the mbedTLS build is
  * in gw_tls.c (each boot, also without the web server).
  */
-
 int __real_mbedtls_ssl_config_defaults(mbedtls_ssl_config *conf, int endpoint, int transport,
                                        int preset);
 int __wrap_mbedtls_ssl_config_defaults(mbedtls_ssl_config *conf, int endpoint, int transport,
@@ -224,7 +215,7 @@ int __wrap_mbedtls_ssl_config_defaults(mbedtls_ssl_config *conf, int endpoint, i
     if (r == 0 && endpoint == MBEDTLS_SSL_IS_SERVER) {
         mbedtls_ssl_conf_groups(conf, gw_tls_server_groups);
 #if CONFIG_GW_WEB_TLS_TICKETS
-        server_tickets(conf);   /* #448: esp-tls sets no ticket callback after this point */
+        server_tickets(conf);   /* #448: esp-tls sets no ticket or certificate callback later */
 #endif
     }
     return r;

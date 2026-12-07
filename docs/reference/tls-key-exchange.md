@@ -59,7 +59,7 @@ A resumed handshake has no Certificate and no CertificateVerify. Thus the server
 | Lifetime | `GW_WEB_TLS_TICKET_LIFETIME_S` (default 3600 s) for a ticket and for the active key. When the active key is older, Mbed TLS makes a new key. It keeps the earlier key for the tickets that it encrypted |
 
 - `gw_webtls.c` keeps all these choices in one place. Its wrapper of `mbedtls_ssl_config_defaults` sets the modes and the ticket callbacks for each configuration of the server endpoint.
-- **ESP-IDF v6.1 with dynamic buffers:** the wrapper of `mbedtls_ssl_setup` in ESP-IDF does not copy the count of tickets of the configuration into the handshake. Without a correction, the server sends no NewSessionTicket. `gw_webtls.c` wraps `mbedtls_ssl_set_bio` and sets the count.
+- **ESP-IDF v6.1 with dynamic buffers:** the wrapper of `mbedtls_ssl_setup` in ESP-IDF does not copy the count of tickets of the configuration into the handshake. Without a correction, the server sends no NewSessionTicket. The certificate callback of the server configuration in `gw_webtls.c` sets the count at each ClientHello. It does not select a certificate.
 - The key rotation uses the wall clock. The first SNTP synchronisation moves the clock forward, and Mbed TLS then makes a new active key. The tickets of the earlier key stay valid. The age of a ticket uses the monotonic clock.
 - The firmware does not log a resumption. The E2E reads the `pre_shared_key` extension of the ServerHello at the other end of the connection.
 

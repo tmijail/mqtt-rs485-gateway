@@ -38,6 +38,7 @@ import shutil
 import signal
 import socket
 import select
+import statistics
 import struct
 import subprocess
 import sys
@@ -154,6 +155,11 @@ class AttemptAborted(BaseException):
     """Issue #96 (round 2): raised by every wait of the harness once the attempt has an emulator
     fault or ran out of time, so no check is asserted on evidence cut short by the fault. A
     BaseException: a scenario's `except Exception` does not swallow it; run_scenario catches it."""
+
+
+def scaled(seconds):
+    """@seconds times the timeout scale of the run (--timeout-scale, slow host)."""
+    return seconds * (ARGS.timeout_scale if ARGS is not None else 1.0)
 
 
 def wait_left(end):
@@ -2167,18 +2173,20 @@ def tap_hello(tap, since, timeout=10):
         time.sleep(0.1)
 
 
-def s_client(port, *opts, timeout=120):
+def s_client(port, *opts, timeout=120, no_ticket=True):
     """One TLS handshake of `openssl s_client` with 127.0.0.1:@port (a TlsTap) and @opts, then the
-    end of its input closes it. (True if the handshake completed, the last lines of its output)."""
+    end of its input closes it. (True if the handshake completed, the last lines of its output).
+    @no_ticket: -no_ticket (issue #448 gives False to offer a ticket with -sess_in)."""
     try:
-        r = subprocess.run(["openssl", "s_client", "-connect", f"127.0.0.1:{port}", "-no_ticket",
-                            *opts], stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                           timeout=timeout * (ARGS.timeout_scale if ARGS is not None else 1.0))
+        r = subprocess.run(["openssl", "s_client", "-connect", f"127.0.0.1:{port}",
+                            *(["-no_ticket"] if no_ticket else []), *opts],
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                           timeout=scaled(timeout))
     except subprocess.TimeoutExpired:
         return False, "timeout"
     text = (r.stdout + r.stderr).strip().splitlines()
     return r.returncode == 0, " / ".join(ln.strip() for ln in text if re.search(
-        r"(?i)error|alert|Server Temp Key|Negotiated|^Protocol|^New,", ln))[:300]
+        r"(?i)error|alert|Server Temp Key|Negotiated|^Protocol|^(New|Reused),", ln))[:300]
 
 
 def hello_text(h):
@@ -2198,9 +2206,7 @@ class TlsResumer:
 
     def __init__(self, port, group="secp384r1", tls12=False):
         self.port = port
-        self.ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-        self.ctx.check_hostname = False
-        self.ctx.verify_mode = ssl.CERT_NONE
+        self.ctx = tls_client_ctx()
         v = ssl.TLSVersion.TLSv1_2 if tls12 else ssl.TLSVersion.TLSv1_3
         self.ctx.minimum_version = self.ctx.maximum_version = v
         self.ctx.set_ecdh_curve(group)
@@ -2210,9 +2216,8 @@ class TlsResumer:
         """{"ok", "seconds" (the handshake), "reused", "ticket" (a ticket was received),
         "error"}; the session is kept for the next connect() when it has a ticket."""
         res = {"ok": False, "seconds": None, "reused": False, "ticket": False, "error": None}
-        timeout *= ARGS.timeout_scale if ARGS is not None else 1.0
         try:
-            with socket.create_connection(("127.0.0.1", self.port), timeout=timeout) as raw:
+            with socket.create_connection(("127.0.0.1", self.port), timeout=scaled(timeout)) as raw:
                 tls = self.ctx.wrap_socket(raw, session=self.session, do_handshake_on_connect=False)
                 t = time.monotonic()
                 tls.do_handshake()
@@ -2240,11 +2245,10 @@ def s_client_resumed(port, sess, *opts, timeout=120):
     a ticket arrived at the first one, the summary lines of the second one)."""
     sess = pathlib.Path(sess)
     sess.unlink(missing_ok=True)
-    scale = ARGS.timeout_scale if ARGS is not None else 1.0
     p = subprocess.Popen(["openssl", "s_client", "-connect", f"127.0.0.1:{port}", "-sess_out",
                           str(sess), *opts], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL)
-    end = time.monotonic() + timeout * scale
+    end = time.monotonic() + scaled(timeout)
     while (not sess.exists() or sess.stat().st_size == 0) and p.poll() is None \
             and time.monotonic() < end:
         time.sleep(0.1)
@@ -2257,20 +2261,8 @@ def s_client_resumed(port, sess, *opts, timeout=120):
         p.wait()
     if not got:
         return False, False, "no ticket at the first connection"
-    try:
-        r = subprocess.run(["openssl", "s_client", "-connect", f"127.0.0.1:{port}", "-sess_in",
-                            str(sess), *opts], stdin=subprocess.DEVNULL, capture_output=True,
-                           text=True, timeout=timeout * scale)
-    except subprocess.TimeoutExpired:
-        return False, True, "timeout"
-    out = r.stdout + r.stderr
-    return bool(re.search(r"(?m)^Reused, TLSv1\.3", out)), True, " / ".join(
-        ln.strip() for ln in out.splitlines() if re.search(r"^(New|Reused),|error|alert", ln))[:300]
-
-
-def median(xs):
-    xs = sorted(x for x in xs if x is not None)
-    return xs[len(xs) // 2] if xs else None
+    _, out = s_client(port, "-sess_in", str(sess), *opts, timeout=timeout, no_ticket=False)
+    return bool(re.search(r"(^| / )Reused, TLSv1\.3", out)), True, out
 
 
 def check_tls_resumption(gw, work):
@@ -2290,26 +2282,23 @@ def check_tls_resumption(gw, work):
     try:
         cl = TlsResumer(web.port)
         full, resumed, hellos = [], [], []
-        for i in range(6):   # 1 full, then 5 resumed; then the same again with a new session
-            if i == 0:
-                cl.session = None
+        for _ in range(6):   # 1 full handshake, then 5 resumed
             since = time.monotonic()
             r = cl.connect()
-            h = tap_hello(web, since)
             (resumed if r["reused"] else full).append(r)
-            hellos.append((r, h))
+            if len(hellos) < 2:
+                hellos.append((r, tap_hello(web, since)))
         for _ in range(4):   # 4 more full handshakes: a new session each time
             cl.session = None
             full.append(cl.connect())
-        first, h1 = hellos[0]
-        res2, h2 = hellos[1]
-        tf = median([r["seconds"] for r in full if r["ok"]])
-        tr = median([r["seconds"] for r in resumed if r["ok"]])
+        (first, h1), (res2, h2) = hellos
+        ms_full = [round(r["seconds"] * 1000) for r in full if r["ok"]]
+        ms_res = [round(r["seconds"] * 1000) for r in resumed if r["ok"]]
+        med = {k: f"{statistics.median_high(v)} ms" if v else None
+               for k, v in (("full", ms_full), ("res", ms_res))}
         print(f"Issue #448 TLS 1.3 handshakes with P-384 (QEMU, software SHA and AES): full median "
-              f"{tf and f'{tf * 1000:.0f} ms'} (n={len([r for r in full if r['ok']])}), resumed "
-              f"median {tr and f'{tr * 1000:.0f} ms'} (n={len([r for r in resumed if r['ok']])}); "
-              f"all: full {[round(r['seconds'] * 1000) for r in full if r['ok']]} ms, resumed "
-              f"{[round(r['seconds'] * 1000) for r in resumed if r['ok']]} ms", flush=True)
+              f"{med['full']} (n={len(ms_full)}), resumed median {med['res']} (n={len(ms_res)}); "
+              f"all: full {ms_full} ms, resumed {ms_res} ms", flush=True)
         check("Issue #448 a TLS 1.3 client of the HTTPS server gets a NewSessionTicket, and its "
               "next connection resumes the session with psk_dhe_ke: the ServerHello has a "
               "pre_shared_key and a P-384 key share (ECDHE, forward secrecy)",
@@ -2354,18 +2343,11 @@ def check_tls_resumption(gw, work):
         check_web_stacks(stack, "after the TLS 1.3 resumptions of #448", redirect=False)
 
         # a restart: the ticket key was in RAM only; the old ticket gives a full handshake
-        old = cl.session if cl.session is not None else None
-        if old is None:
-            cl.session = None
-            cl.connect()
-            old = cl.session
+        old = cl.session   # the ticket of the last resumed connection
         t = time.monotonic()
         gw.console("restart")
         gw.wait_log(r"^restarting\s*$", 10, t)
-        end = time.monotonic() + 180 * (ARGS.timeout_scale if ARGS is not None else 1.0)
-        probe = TlsResumer(web.port)
-        while wait_left(end) > 0 and not probe.connect(timeout=20)["ok"]:
-            time.sleep(2)
+        wait_http("/api/status", scaled(180))   # the web server of the new boot answers
         cl.session = old
         since = time.monotonic()
         after = cl.connect()
@@ -4961,7 +4943,7 @@ def upload_firmware(gw, data, auth=("admin", WEB_PASSWORD), force=False, sha256=
     reason) when the request failed, stalled or ran past its cap (issue #115, wait_progress()).
     Progress: the bytes written as @gw's shell reports them, and its console lines of the upload
     and the image check. Raises AttemptAborted after an emulator fault, like a wait."""
-    scale = ARGS.timeout_scale if ARGS is not None else 1.0
+    scale = scaled(1.0)
     stall_s, cap_s = UPLOAD_STALL_S * scale, UPLOAD_CAP_S * scale
     h = {"X-Requested-With": "e2e", "Content-Type": "application/octet-stream",
          "Content-Length": str(len(data))}
