@@ -42,7 +42,7 @@ Why the server has no X25519 and no P-256: in TLS 1.3, the order of the server l
 
 ## Session resumption (prototype, #448)
 
-The HTTPS server can resume a TLS 1.3 session with a session ticket. This is a prototype: the product owner decides if it stays on, and with which mode (#448). The Kconfig option `GW_WEB_TLS_TICKETS` turns it on or off. It is on in the branch of the prototype.
+The HTTPS server can resume a TLS 1.3 session with a session ticket. This is a prototype: the product owner decides if it stays on, and with which mode (#448). The Kconfig option `GW_WEB_TLS_TICKETS` turns it on or off. It is on in the branch of the prototype. Before a merge to `main`, set its default to the decision of the product owner.
 
 A resumed handshake has no Certificate and no CertificateVerify. Thus the server does not sign. The resumed handshake keeps its ECDHE key exchange with the server list, and the HelloRetryRequest of a browser stays.
 
@@ -51,16 +51,16 @@ A resumed handshake has no Certificate and no CertificateVerify. Thus the server
 | TLS 1.3 key exchange modes | The certificate handshake and `psk_dhe_ke` (a PSK with ECDHE). This mode keeps forward secrecy |
 | `psk_ke` (a PSK without ECDHE) | Off at run time and not in the build (`MBEDTLS_SSL_TLS1_3_KEXM_PSK` off). A client that offers `psk_ke` and `psk_dhe_ke` gets `psk_dhe_ke` |
 | Early data (0-RTT) | Off (`MBEDTLS_SSL_EARLY_DATA` off) |
-| TLS 1.2 | No resumption. A TLS 1.2 resumption has no new key exchange. The server sends an empty ticket (RFC 5077, section 3.3) and keeps no session cache. A TLS 1.2 ClientHello with a ticket stops the handshake |
+| TLS 1.2 | No resumption. A TLS 1.2 resumption has no new key exchange. The server sends an empty ticket (RFC 5077, section 3.3) and keeps no session cache. A TLS 1.2 ClientHello with a valid ticket of the server stops the handshake with a `handshake_failure` alert. An invalid ticket gives a full handshake |
 | Tickets for each handshake | One NewSessionTicket after each full or resumed handshake |
 | Cipher of the ticket | AES-256-GCM (PSA), the ticket module of Mbed TLS (`ssl_ticket.c`) |
-| Ticket key | Two keys from `psa_generate_random()`, that is `esp_fill_random()` (refer to `gw_rng.h`). The server makes them at its first TLS connection, after the start of the network |
+| Ticket key | Two keys from `psa_generate_random()`, that is `esp_fill_random()` (refer to `gw_rng.h`). The web server makes them when it starts, after the start of the network |
 | Location of the key | RAM only, in the PSA key store, which gets its memory from the PSRAM. The key is not in NVS or LittleFS. A restart makes all tickets invalid, and the client then does a full handshake |
-| Lifetime | `GW_WEB_TLS_TICKET_LIFETIME_S` (default 3600 s) for a ticket and for the active key. When the active key is older, Mbed TLS makes a new key. It keeps the earlier key for the tickets that it encrypted |
+| Lifetime | `GW_WEB_TLS_TICKET_LIFETIME_S` (default 3600 s) for a ticket and for the active key. When the active key is older, Mbed TLS makes a new key. It keeps the earlier key for the tickets that it encrypted. The new key gets its memory in the PSRAM at run time, one time for each lifetime. This is the only allocation of the tickets after the start (REL-2) |
 
 - `gw_webtls.c` keeps all these choices in one place. Its wrapper of `mbedtls_ssl_config_defaults` sets the modes and the ticket callbacks for each configuration of the server endpoint.
 - **ESP-IDF v6.1 with dynamic buffers:** the wrapper of `mbedtls_ssl_setup` in ESP-IDF does not copy the count of tickets of the configuration into the handshake. Without a correction, the server sends no NewSessionTicket. The certificate callback of the server configuration in `gw_webtls.c` sets the count at each ClientHello. It does not select a certificate.
-- **A ticket in TLS 1.2:** each ticket holds a TLS 1.3 session, but the TLS 1.2 code of Mbed TLS does not examine the version of the session in a ticket. The same callback stops a TLS 1.2 handshake that offers a ticket. Without it, the server resumes that handshake without a key exchange.
+- **A ticket in TLS 1.2:** each ticket holds a TLS 1.3 session. The TLS 1.2 code of Mbed TLS does not examine the version of the session in a ticket. The same callback stops a TLS 1.2 handshake when the server accepts its ticket, with a `handshake_failure` alert. Without the callback, the server resumes that handshake without a key exchange.
 - The key rotation uses the wall clock. The first SNTP synchronization moves the clock forward, and Mbed TLS then makes a new active key. The tickets of the earlier key stay valid. The age of a ticket uses the monotonic clock.
 - The firmware does not log a resumption. The E2E reads the `pre_shared_key` extension of the ServerHello at the other end of the connection.
 

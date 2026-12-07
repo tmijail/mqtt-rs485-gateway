@@ -22,6 +22,7 @@
 #include "sdkconfig.h"
 
 #include "gw_tlsgroups.h"
+#include "gw_webtls.h"
 #include "mbedtls/ssl.h"
 
 #if CONFIG_GW_WEB_TLS_TICKETS
@@ -73,10 +74,13 @@ int __wrap_esp_mbedtls_free_rx_buffer(mbedtls_ssl_context *ssl)
  *  - One NewSessionTicket for each full or resumed handshake
  *    (MBEDTLS_SSL_TLS1_3_DEFAULT_NEW_SESSION_TICKETS of ESP-IDF).
  *
- * The context is made at the first server configuration, so at the first connection: after
- * gw_net_start, when the radio is the source of the random values on the board (gw_rng.h).
- * Only the task of the HTTPS server calls the wrapper below, so the context needs no lock.
- * If the setup fails, the server works without tickets, and the log gives one error.
+ * gw_web_start() makes the context once (gw_webtls_tickets_init), before httpd_ssl_start and
+ * after gw_net_start, when the radio is the source of the random values on the board (gw_rng.h).
+ * Only the task of the HTTPS server then calls the wrapper below, so the context needs no lock.
+ * If the setup fails, the server works without tickets, and the log gives one error. A key
+ * rotation destroys one PSA key and imports a new one: the PSA key store frees and allocates
+ * its memory (PSRAM) at run time, once for each lifetime. This is the only allocation after the
+ * start, and it is in Mbed TLS.
  */
 #define WEB_TICKET_ALG       PSA_ALG_GCM
 #define WEB_TICKET_KEY_TYPE  PSA_KEY_TYPE_AES
@@ -118,16 +122,14 @@ static int ticket_write(void *p_ticket, const mbedtls_ssl_session *session, unsi
 }
 
 
-/* One try for each boot: after a failure the server works without tickets, and the log gives
- * one error line (not one line for each connection). */
-static mbedtls_ssl_ticket_context *ticket_ctx(void)
+void gw_webtls_tickets_init(void)
 {
     if (!s_ticket_tried) {
         s_ticket_tried = true;
         mbedtls_ssl_ticket_context *t = gw_storage_calloc(1, sizeof(*t));
         if (t == NULL) {
             ESP_LOGE(TAG, "TLS session tickets off: no memory for the context");
-            return NULL;
+            return;
         }
         mbedtls_ssl_ticket_init(t);
         gw_rng_note("the keys of the TLS session tickets");   /* #267 */
@@ -137,13 +139,12 @@ static mbedtls_ssl_ticket_context *ticket_ctx(void)
             ESP_LOGE(TAG, "TLS session tickets off: mbedtls_ssl_ticket_setup -0x%04x", -r);
             mbedtls_ssl_ticket_free(t);
             gw_storage_free(t);
-            return NULL;
+            return;
         }
         ESP_LOGI(TAG, "TLS 1.3 session tickets on (psk_dhe_ke, AES-256-GCM, %d s)",
                  CONFIG_GW_WEB_TLS_TICKET_LIFETIME_S);
         s_ticket = t;
     }
-    return s_ticket;
 }
 
 #if CONFIG_MBEDTLS_DYNAMIC_BUFFER
@@ -175,13 +176,17 @@ static void dynbuf_ticket_count(mbedtls_ssl_context *ssl)
  * ssl_tls13_offered_psks_check_identity_match_ticket). The TLS 1.2 code does not
  * (ssl_parse_session_ticket_ext): with a TLS 1.3 ticket in the session_ticket extension it would
  * resume a TLS 1.2 handshake without a key exchange. At this point handshake->resume is set only
- * by an accepted ticket (there is no session cache), so the callback stops that handshake. A
+ * by an accepted ticket (there is no session cache), so the callback stops that handshake with a
+ * handshake_failure alert. An invalid or expired ticket leaves resume at 0: a full handshake. A
  * normal client never sends a TLS 1.3 ticket in TLS 1.2.
  */
 static int client_hello_cb(mbedtls_ssl_context *ssl)
 {
     if (mbedtls_ssl_get_version_number(ssl) == MBEDTLS_SSL_VERSION_TLS1_2 &&
         ssl->MBEDTLS_PRIVATE(handshake)->resume) {
+        /* the handshake step sends the pending alert (mbedtls_ssl_handle_pending_alert) */
+        MBEDTLS_SSL_PEND_FATAL_ALERT(MBEDTLS_SSL_ALERT_MSG_HANDSHAKE_FAILURE,
+                                     MBEDTLS_ERR_SSL_HANDSHAKE_FAILURE);
         return MBEDTLS_ERR_SSL_HANDSHAKE_FAILURE;
     }
 #if CONFIG_MBEDTLS_DYNAMIC_BUFFER
@@ -193,9 +198,8 @@ static int client_hello_cb(mbedtls_ssl_context *ssl)
 static void server_tickets(mbedtls_ssl_config *conf)
 {
     mbedtls_ssl_conf_tls13_key_exchange_modes(conf, WEB_TLS13_KEX_MODES);
-    mbedtls_ssl_ticket_context *t = ticket_ctx();
-    if (t != NULL) {
-        mbedtls_ssl_conf_session_tickets_cb(conf, ticket_write, mbedtls_ssl_ticket_parse, t);
+    if (s_ticket != NULL) {
+        mbedtls_ssl_conf_session_tickets_cb(conf, ticket_write, mbedtls_ssl_ticket_parse, s_ticket);
         mbedtls_ssl_conf_cert_cb(conf, client_hello_cb);
     }
 }

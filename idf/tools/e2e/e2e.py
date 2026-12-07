@@ -2399,10 +2399,11 @@ def check_tls_resumption(gw, work):
                        else "no ticket seen")
         check("Issue #448 TLS 1.2 gets no resumption: no ticket and a new session at the next "
               "connection; a TLS 1.3 ticket in the session_ticket extension of a TLS 1.2 "
-              "ClientHello gives no resumed handshake (the server refuses it)",
+              "ClientHello gives no resumed handshake: the server stops it with a "
+              "handshake_failure alert (the control without a ticket gets a full handshake)",
               first12["ok"] and not first12["ticket"] and second12["ok"]
               and not second12["reused"] and without == "full"
-              and with_ticket not in ("resumed", "no ticket seen"),
+              and with_ticket == "alert handshake_failure",
               f"first {first12}; second {second12}; TLS 1.2 ClientHello of the harness with an "
               f"empty ticket: {without}, with a TLS 1.3 ticket: {with_ticket}")
 
@@ -2414,11 +2415,14 @@ def check_tls_resumption(gw, work):
         check_web_stacks(stack, "after the TLS 1.3 resumptions of #448", redirect=False)
 
         # a restart: the ticket key was in RAM only; the old ticket gives a full handshake
-        old = cl.session   # the ticket of the last resumed connection
+        old = cl.session   # the ticket of the last connection (a full handshake)
         t = time.monotonic()
         gw.console("restart")
-        gw.wait_log(r"^restarting\s*$", 10, t)
-        wait_http("/api/status", scaled(180), auth=None)   # the new web server answers (401)
+        # evidence of the new boot: its web server made new ticket keys (gw_webtls_tickets_init);
+        # the old server still answers between "restarting" and esp_restart()
+        restarted = gw.wait_log(r"^restarting\s*$", 10, t) and gw.wait_log(
+            r"web: TLS 1\.3 session tickets on", scaled(180), t)
+        wait_http("/api/status", scaled(60), auth=None)   # the new web server answers (401)
         cl.session = old
         since = time.monotonic()
         after = cl.connect()
@@ -2427,10 +2431,12 @@ def check_tls_resumption(gw, work):
         check("Issue #448 after a restart of the gateway, the old ticket gives a full handshake "
               "without an error: the client offers it, the ServerHello has no pre_shared_key, the "
               "client gets a new ticket, and the next connection resumes with it",
-              old is not None and after["ok"] and not after["reused"] and after["ticket"]
+              restarted and old is not None and after["ok"] and not after["reused"]
+              and after["ticket"]
               and h.get("ticket") and not h.get("psk") and h.get("group") == "secp384r1"
               and again["ok"] and again["reused"],
-              f"old ticket {'yes' if old is not None else 'no'}; after the restart: {after}, "
+              f"new boot {'yes' if restarted else 'no'}; old ticket "
+              f"{'yes' if old is not None else 'no'}; after the restart: {after}, "
               f"{hello_text(h)}, ticket offered {h.get('ticket') is not None} psk {h.get('psk')}; next: {again}")
     finally:
         web.stop()

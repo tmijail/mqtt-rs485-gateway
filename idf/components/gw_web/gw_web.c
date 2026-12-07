@@ -1,4 +1,5 @@
 #include "gw_web.h"
+#include "gw_webtls.h"
 
 #include <stdarg.h>
 #include <stdatomic.h>
@@ -3234,6 +3235,7 @@ esp_err_t gw_web_start(const gw_web_ctx_t *ctx)
     if (s_https) {
         /* issue #64: HTTPS with the device certificate; a TLS session's mbedTLS buffers come
          * from the PSRAM (gw_storage_init, #135) */
+        gw_webtls_tickets_init();   /* #448: once, before the first TLS configuration */
         httpd_ssl_config_t sc = HTTPD_SSL_CONFIG_DEFAULT();
         sc.httpd = hc;
         sc.httpd.server_port = 0;
