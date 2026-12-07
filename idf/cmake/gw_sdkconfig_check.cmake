@@ -20,6 +20,11 @@ set(GW_SDKCONFIG_REQUIRED
     MBEDTLS_DYNAMIC_BUFFER
     # MQTT-4: mbedTLS allocations go to PSRAM (gw_storage's allocator, #135)
     MBEDTLS_CUSTOM_MEM_ALLOC
+    # #441 (stage 1 of #413): TLS 1.3, the only version with a post-quantum key exchange later,
+    # and P-384, the first group of the TLS clients and of the HTTPS server (gw_tlsgroups.c);
+    # the server has no X25519 and no P-256, so a build without P-384 refuses most browsers
+    MBEDTLS_SSL_PROTO_TLS1_3
+    MBEDTLS_ECP_DP_SECP384R1_ENABLED
     # MB-2: RS485 DE released in the TX_DONE interrupt even while the cache is off
     UART_ISR_IN_IRAM
     # REL-1: task watchdog on the critical tasks and the idle tasks, with a panic

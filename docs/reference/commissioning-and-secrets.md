@@ -52,6 +52,7 @@ At the first boot, and after a factory reset, the gateway makes a self-signed ce
 - There is no automatic renewal. Load a new certificate of the plant before its last day.
 - The gateway examines a certificate with mbedTLS before it keeps it: the PEM parses, and the key agrees with the first certificate.
 - The REST API never gives a key, and the log never shows one.
+- The key exchange groups of the HTTPS server are in [TLS key exchange](tls-key-exchange.md#https-server). The server has no X25519 and no P-256 (#441).
 
 **Warnings of the card (decisions of the product owner).** The card gives a warning when the SANs do not contain the hostname (`<hostname>`, `<hostname>.local` or `<hostname>.<domain>`). It gives a second warning when the certificate does not name the address of the page. The warnings block nothing.
 

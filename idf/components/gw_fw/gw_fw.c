@@ -22,6 +22,9 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "gw_tlsgroups.h"
+#include "mbedtls/ssl.h"
+#include "mbedtls/x509_crt.h"
 #include "gw_auth.h"
 #include "gw_bootloop.h"
 #include "gw_bus.h"
@@ -95,6 +98,7 @@ static bool s_restore;                 /* issue #146: restore config.prev.json b
 static uint32_t s_restore_hash;        /* ... while config.json keeps this hash */
 static char *s_url;                    /* allocated for a download only (#80) */
 static char *s_ca_pem;                 /* read for a download only (#80), freed after it */
+static mbedtls_x509_crt *s_ca_chain;   /* s_ca_pem parsed by the download task (#441), PSRAM */
 static const char *s_ca_name;          /* CA file of the update server, NULL: public CAs */
 static const char *s_ca_key;           /* its configuration key, for the messages */
 /* Issue #215: the SHA-256 that the running transfer must agree with (s_sha_on) */
@@ -1115,12 +1119,45 @@ static void download_release(void)
 {
     gw_storage_free(s_ca_pem);
     s_ca_pem = NULL;
+    if (s_ca_chain != NULL) {
+        mbedtls_x509_crt_free(s_ca_chain);
+        gw_storage_free(s_ca_chain);
+        s_ca_chain = NULL;
+    }
     heap_caps_free(s_url);
     s_url = NULL;
 }
 
 static void download_fail(const char *version, const char *fmt, ...)
     __attribute__((format(printf, 2, 3)));
+
+/* Issue #441: the stack margin of the download task at its end (its TLS handshake, with the
+ * groups of gw_tlsgroups.h, is the deepest part). The task is deleted after this line. */
+static void log_task_stack(void)
+{
+    ESP_LOGI(TAG, "download: stack free (high-water mark) %u of %u B",
+             (unsigned)uxTaskGetStackHighWaterMark(NULL), (unsigned)CONFIG_GW_FW_TASK_STACK);
+}
+
+/* crt_bundle_attach hook of esp-tls for each connection of a download (issue #441):
+ * esp_tls_cfg_t has no field for the key exchange groups, and esp_http_client calls this hook
+ * before the handshake. esp-tls already set MBEDTLS_SSL_VERIFY_REQUIRED. The CA is the file
+ * (ota.ca_file, or mqtt.tls.ca_file) or the bundle of public CAs, as before with cert_pem. */
+static esp_err_t ota_tls_attach(void *conf)
+{
+    mbedtls_ssl_conf_groups(conf, gw_tls_client_groups);
+    if (s_ca_chain != NULL) {
+        mbedtls_ssl_conf_ca_chain(conf, s_ca_chain, NULL);
+        return ESP_OK;
+    }
+    esp_err_t e = esp_crt_bundle_attach(conf);
+    if (e != ESP_OK) {
+        /* esp-tls ignores the result of this hook: the handshake then fails at the verification
+         * (no CA, MBEDTLS_SSL_VERIFY_REQUIRED), so the cause goes to the log here */
+        ESP_LOGE(TAG, "download: the CA bundle could not be attached (%s)", esp_err_to_name(e));
+    }
+    return e;
+}
 
 /* A failed download ends its task. The URL and the CA copy go back to the heap first: the
  * failed state lets the next update start at once, and it allocates its own. */
@@ -1132,6 +1169,7 @@ static void download_fail(const char *version, const char *fmt, ...)
     vsnprintf(why, sizeof(why), fmt, ap);
     va_end(ap);
     download_release();
+    log_task_stack();
     fail(version, "%s", why);
     vTaskDelete(NULL);
 }
@@ -1159,17 +1197,31 @@ static void check_download_caps(esp_https_ota_handle_t h, const char *version)
 static void download_task(void *arg)
 {
     (void)arg;
+    if (s_ca_pem != NULL) {
+        /* issue #441: the CA goes to mbedTLS in ota_tls_attach(), with the groups; parsed here,
+         * on the stack of the download task, which the handshake needs later anyway */
+        s_ca_chain = gw_storage_calloc(1, sizeof(*s_ca_chain));
+        if (s_ca_chain == NULL) {
+            download_fail(NULL, "%s: no memory for the CA", s_ca_key);
+        }
+        mbedtls_x509_crt_init(s_ca_chain);
+        int r = mbedtls_x509_crt_parse(s_ca_chain, (const unsigned char *)s_ca_pem,
+                                       strlen(s_ca_pem) + 1);
+        gw_storage_free(s_ca_pem);
+        s_ca_pem = NULL;
+        if (r < 0) {
+            download_fail(NULL, "%s: no certificate could be read (mbedTLS -0x%04x)", s_ca_key,
+                          (unsigned)-r);
+        }
+    }
+    /* the hook for the two cases of the CA: cert_pem has none, and the groups need one */
     esp_http_client_config_t hc = {
         .url = s_url,
         .timeout_ms = CONFIG_GW_FW_HTTP_TIMEOUT_MS,
         .keep_alive_enable = true,
         .buffer_size = 4096,
+        .crt_bundle_attach = ota_tls_attach,
     };
-    if (s_ca_pem != NULL) {
-        hc.cert_pem = s_ca_pem;
-    } else {
-        hc.crt_bundle_attach = esp_crt_bundle_attach;
-    }
     const esp_https_ota_config_t oc = {.http_config = &hc};
     esp_https_ota_handle_t h = NULL;
     esp_err_t e = esp_https_ota_begin(&oc, &h);
@@ -1252,6 +1304,7 @@ static void download_task(void *arg)
         download_fail(version, "image %s not installed (%s)", version, esp_err_to_name(e));
     }
     download_release();
+    log_task_stack();
     set_bytes(total ? total : p.done, total);
     finished(version);
     vTaskDelete(NULL);

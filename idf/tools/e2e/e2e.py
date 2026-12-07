@@ -37,6 +37,7 @@ import re
 import shutil
 import signal
 import socket
+import select
 import struct
 import subprocess
 import sys
@@ -491,6 +492,7 @@ class Relay:
         if self.rate:
             self.srv.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1024)   # inherited
         self.srv.bind(("127.0.0.1", self.port))
+        self.port = self.srv.getsockname()[1]   # @port 0: a free port, kept for a restart
         self.srv.listen(4)
         threading.Thread(target=self._loop, args=(self.srv,), daemon=True).start()
 
@@ -544,6 +546,268 @@ class Relay:
                     s.shutdown(socket.SHUT_RDWR)
                 except OSError:
                     pass
+
+
+# ---------------------------------------------------------------- TLS key exchange (#441)
+
+# IANA TLS NamedGroup code points (RFC 8446 4.2.7); 0x1a-0x1c are the Brainpool code points that
+# mbedTLS sends (RFC 7027)
+TLS_GROUPS = {0x17: "secp256r1", 0x18: "secp384r1", 0x19: "secp521r1", 0x1a: "brainpoolP256r1",
+              0x1b: "brainpoolP384r1", 0x1c: "brainpoolP512r1", 0x1d: "x25519", 0x1e: "x448",
+              0x100: "ffdhe2048", 0x101: "ffdhe3072", 0x102: "ffdhe4096", 0x103: "ffdhe6144",
+              0x104: "ffdhe8192", 0x11ec: "X25519MLKEM768"}
+# gw_tlsgroups.c: the MQTT and OTA clients (P-384, then the default order of Mbed TLS 4.1), and
+# the HTTPS server (the same without x25519 and secp256r1)
+GW_CLIENT_GROUPS = ["secp384r1", "x25519", "secp256r1", "x448", "secp521r1", "brainpoolP256r1",
+                    "brainpoolP384r1", "brainpoolP512r1", "ffdhe2048", "ffdhe3072", "ffdhe4096",
+                    "ffdhe6144", "ffdhe8192"]
+# RFC 8446 4.1.3: the random of a HelloRetryRequest
+TLS_HRR_RANDOM = bytes.fromhex("cf21ad74e59a6111be1d8c021e65b891c2a211167abb8c5e079e09e2c8a8339c")
+TLS_ALERTS = {40: "handshake_failure", 47: "illegal_parameter", 70: "protocol_version",
+              71: "insufficient_security", 80: "internal_error", 109: "missing_extension"}
+
+
+def _tls_group_name(g):
+    return TLS_GROUPS.get(g, f"0x{g:04x}")
+
+
+def _tls_handshake(data):
+    """(handshake messages [(type, body)], alert (level, description) or None) of the clear
+    records at the start of one direction of a TLS connection. A ChangeCipherSpec is skipped (the
+    compatibility mode of TLS 1.3 sends one before the second ClientHello or after the
+    HelloRetryRequest); the first application data record (TLS 1.3: all that is encrypted) ends
+    the parse."""
+    hs, alert, i = bytearray(), None, 0
+    while i + 5 <= len(data):
+        ctype, n = data[i], int.from_bytes(data[i + 3:i + 5], "big")
+        body = data[i + 5:i + 5 + n]
+        if len(body) < n:
+            break
+        i += 5 + n
+        if ctype == 22:
+            hs += body
+        elif ctype == 21 and len(body) >= 2:
+            alert = (body[0], TLS_ALERTS.get(body[1], str(body[1])))
+            break
+        elif ctype != 20:
+            break
+    msgs, j = [], 0
+    while j + 4 <= len(hs):
+        mtype, n = hs[j], int.from_bytes(hs[j + 1:j + 4], "big")
+        if j + 4 + n > len(hs):
+            break
+        msgs.append((mtype, bytes(hs[j + 4:j + 4 + n])))
+        j += 4 + n
+    return msgs, alert
+
+
+def _tls_extensions(body, off):
+    """{type: data} of the extensions that start at @off of a hello message."""
+    out, n = {}, int.from_bytes(body[off:off + 2], "big")
+    p, end = off + 2, off + 2 + n
+    while p + 4 <= end:
+        t, m = int.from_bytes(body[p:p + 2], "big"), int.from_bytes(body[p + 2:p + 4], "big")
+        out[t] = body[p + 4:p + 4 + m]
+        p += 4 + m
+    return out
+
+
+def tls_hello_info(client, server):
+    """What the clear part of one TLS connection says about its key exchange (issue #441), from
+    the bytes of each direction (@client: from the client, @server: from the server):
+      groups      supported_groups of the first ClientHello, in its order (names)
+      shares      the key_share groups of each ClientHello (a list per ClientHello)
+      hrr         the group that a HelloRetryRequest asked for, or None
+      group       the group of the key exchange: the key_share of the ServerHello (TLS 1.3), or
+                  the named curve of the ServerKeyExchange (TLS 1.2); None if not seen
+      version     "1.3", "1.2" or None (no ServerHello)
+      alert       (level, description) of an alert of the server in the clear, or None"""
+    info = {"groups": [], "shares": [], "hrr": None, "group": None, "version": None,
+            "alert": None}
+    cmsgs, _ = _tls_handshake(client)
+    for mtype, body in cmsgs:
+        if mtype != 1:   # the next message of the client (TLS 1.2) or encrypted data: the end
+            break
+        try:
+            p = 34
+            p += 1 + body[p]
+            p += 2 + int.from_bytes(body[p:p + 2], "big")
+            p += 1 + body[p]
+            ext = _tls_extensions(body, p)
+        except IndexError:
+            break
+        if not info["groups"] and 10 in ext:
+            g = ext[10]
+            info["groups"] = [_tls_group_name(int.from_bytes(g[k:k + 2], "big"))
+                              for k in range(2, 2 + int.from_bytes(g[:2], "big"), 2)]
+        shares, ks = [], ext.get(51, b"")
+        k, end = 2, 2 + int.from_bytes(ks[:2], "big") if ks else 0
+        while k + 4 <= end:
+            shares.append(_tls_group_name(int.from_bytes(ks[k:k + 2], "big")))
+            k += 4 + int.from_bytes(ks[k + 2:k + 4], "big")
+        info["shares"].append(shares)
+    smsgs, info["alert"] = _tls_handshake(server)
+    for mtype, body in smsgs:
+        if mtype == 2:
+            try:
+                p = 34
+                p += 1 + body[p]
+                ext = _tls_extensions(body, p + 3)
+            except IndexError:
+                break
+            tls13 = ext.get(43) == b"\x03\x04"
+            info["version"] = "1.3" if tls13 else "1.2"
+            ks = ext.get(51, b"")
+            g = _tls_group_name(int.from_bytes(ks[:2], "big")) if len(ks) >= 2 else None
+            if body[2:34] == TLS_HRR_RANDOM:
+                info["hrr"] = g
+                continue
+            if tls13:
+                info["group"] = g
+                break
+        elif mtype == 12 and info["version"] == "1.2":
+            if body[:1] == b"\x03":   # named_curve
+                info["group"] = _tls_group_name(int.from_bytes(body[1:3], "big"))
+            break
+        elif mtype != 11:   # TLS 1.2: only the Certificate comes between the two
+            break
+    return info
+
+
+class TlsTap(Relay):
+    """Issue #441: a TCP relay (Relay, @port 0: a free port) that keeps the first bytes of each
+    direction of each connection, to read the key exchange of TLS at the server side
+    (tls_hello_info): mbedTLS 4.1 has no public function for the negotiated group, so the
+    firmware cannot log it. self.target can change: the next connection goes there."""
+
+    KEEP = 32768
+
+    def __init__(self, target, port=0):
+        self.records = []   # [(time of the connection, bytes from the client, from the server)]
+        super().__init__(port, target)
+
+    def _loop(self, srv):
+        while True:
+            try:
+                c, _ = srv.accept()
+            except OSError:
+                return
+            try:
+                b = socket.create_connection(("127.0.0.1", self.target))
+            except OSError:
+                c.close()
+                continue
+            rec = (time.monotonic(), bytearray(), bytearray())
+            self.records.append(rec)
+            self.conns += [c, b]
+            threading.Thread(target=self._copy, args=(c, b, rec[1]), daemon=True).start()
+            threading.Thread(target=self._copy, args=(b, c, rec[2]), daemon=True).start()
+
+    def _copy(self, src, dst, keep):
+        try:
+            while True:
+                data = src.recv(4096)
+                if not data:
+                    break
+                if len(keep) < self.KEEP:
+                    keep += data[:self.KEEP - len(keep)]
+                dst.sendall(data)
+        except OSError:
+            pass
+        finally:
+            for s in (src, dst):
+                try:
+                    s.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+    def drop(self):
+        """Closes the open connections; the listener stays (the client connects again)."""
+        for s in self.conns:
+            try:
+                s.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            s.close()
+        self.conns = []
+
+    def hellos(self, since=0.0):
+        """tls_hello_info() of each connection since @since, oldest first."""
+        return [tls_hello_info(bytes(c), bytes(s)) for t, c, s in list(self.records) if t >= since]
+
+
+class TlsTerminator:
+    """Issue #441: a TLS 1.3 server (127.0.0.1, a free port) with the key exchange groups of
+    OpenSSL limited to @group (one group, SSLContext.set_ecdh_curve: SSL_CTX_set1_groups with
+    OpenSSL 3), that relays the clear data to 127.0.0.1:@target. In front of the plain listener
+    of mosquitto it is a broker with X25519 only."""
+
+    def __init__(self, target, cert, key, group):
+        self.target, self.conns = target, []
+        self.ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        self.ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+        self.ctx.load_cert_chain(str(cert), str(key))
+        self.ctx.set_ecdh_curve(group)
+        self.srv = socket.socket()
+        self.srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.srv.bind(("127.0.0.1", 0))
+        self.port = self.srv.getsockname()[1]
+        self.srv.listen(4)
+        self.closed = False
+        threading.Thread(target=self._loop, daemon=True).start()
+        track(self, self.close)   # issue #105
+
+    def close(self):
+        if self.closed:
+            return
+        self.closed = True
+        try:
+            self.srv.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        self.srv.close()
+        for s in self.conns:
+            try:
+                s.close()
+            except OSError:
+                pass
+
+    def _loop(self):
+        while True:
+            try:
+                c, _ = self.srv.accept()
+            except OSError:
+                return
+            threading.Thread(target=self._serve, args=(c,), daemon=True).start()
+
+    def _serve(self, raw):
+        up = t = None
+        try:
+            raw.settimeout(120)
+            t = self.ctx.wrap_socket(raw, server_side=True)
+            up = socket.create_connection(("127.0.0.1", self.target))
+            self.conns += [t, up]
+            while True:
+                ready = [t] if t.pending() else select.select([t, up], [], [], 1)[0]
+                if t in ready:
+                    data = t.recv(4096)
+                    if not data:
+                        break
+                    up.sendall(data)
+                if up in ready:
+                    data = up.recv(4096)
+                    if not data:
+                        break
+                    t.sendall(data)
+        except (OSError, ssl.SSLError):
+            pass
+        finally:
+            for s in (t, up, raw):
+                if s is not None:
+                    try:
+                        s.close()
+                    except OSError:
+                        pass
 
 
 # ---------------------------------------------------------------- syslog listener
@@ -1759,29 +2023,33 @@ def run_tls(args, work):
     obs = Observer(plain)
     ca = pki["ca.pem"].read_bytes()
 
-    # GW12: server authentication with the CA file; the name is the IP literal of mqtt.host
+    # GW12: server authentication with the CA file; the name is the IP literal of mqtt.host.
+    # Issue #441: through a TlsTap, which reads the key exchange at the broker side
     node = "GW12"
+    tap = TlsTap(p13)
     t0 = time.monotonic()
-    gw = boot_variant(args, work, "tls13", node_config(node, port=p13, tls={"enabled": True,
-                                                                            "ca_file": "ca.pem"}),
-                      {"ca.pem": ca})
+    gw = boot_variant(args, work, "tls13", node_config(node, port=tap.port, tls={
+        "enabled": True, "ca_file": "ca.pem"}), {"ca.pem": ca})
     nb = obs.wait(f"{T}/NBIRTH/{node}", 60)
     loaded = gw.find(r"TLS: ca_file: 1 certificate\(s\) from /cfg/ca\.pem", t0)
-    attempt = gw.find(r"connecting to 10\.0\.2\.2:%d \(TLS\) as 'GW12'" % p13, t0)
+    attempt = gw.find(r"connecting to 10\.0\.2\.2:%d \(TLS\) as 'GW12'" % tap.port, t0)
     gw.wait_log(r"stack free \(high-water mark\)", 5, t0)
     stacks = gw.find(r"stack free \(high-water mark\)", t0)
     asked, h = gw.shell("config", [r"^tls\s+CA /cfg/ca\.pem, name checked against the broker host, "
                                    r"client certificate none"])
     shown = list(h.values())[0]
     connected = re.search(r"New client connected from \S+ as GW12 ", blog.read_text())
-    gw.kill()
-    obs.wait(f"{T}/NDEATH/{node}", 5)
     check("MQTT-4 TLS 1.3 (TLS-1.3-only listener) with the CA file from LittleFS and the broker "
           "name verified against the IP literal of mqtt.host (SAN IP:10.0.2.2): NBIRTH",
           nb and loaded and attempt and connected and shown,
           f"NBIRTH {f'{nb[0] - t0:.1f} s after boot' if nb else 'missing'}; "
           f"{(loaded or ['CA not loaded'])[0]}; {(stacks or ['no stack log'])[0]}; "
           + " | ".join(gw.find(r"^tls\s", asked)))
+    try:
+        check_tls_groups(gw, obs, node, tap, plain, pki, t0)
+    finally:
+        gw.kill()
+    obs.wait(f"{T}/NDEATH/{node}", 5)
 
     # GW13: mutual TLS (MQTT-5) on the TLS-1.2-only listener that requires a client certificate
     node = "GW13"
@@ -1875,6 +2143,106 @@ def run_tls(args, work):
     obs.close()
     broker.terminate()
     broker.wait()
+
+
+def tap_hello(tap, since, timeout=10):
+    """tls_hello_info() of the last connection of @tap since @since, once the server answered
+    (a ServerHello or an alert) or after @timeout; {} without a connection."""
+    end = time.monotonic() + timeout
+    while True:
+        hellos = tap.hellos(since)
+        last = hellos[-1] if hellos else {}
+        if last.get("version") or last.get("alert") or wait_left(end) <= 0:
+            return last
+        time.sleep(0.1)
+
+
+def s_client(port, *opts, timeout=120):
+    """One TLS handshake of `openssl s_client` with 127.0.0.1:@port (a TlsTap) and @opts, then the
+    end of its input closes it. (True if the handshake completed, the last lines of its output)."""
+    try:
+        r = subprocess.run(["openssl", "s_client", "-connect", f"127.0.0.1:{port}", "-no_ticket",
+                            *opts], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                           timeout=timeout * (ARGS.timeout_scale if ARGS is not None else 1.0))
+    except subprocess.TimeoutExpired:
+        return False, "timeout"
+    text = (r.stdout + r.stderr).strip().splitlines()
+    return r.returncode == 0, " / ".join(ln.strip() for ln in text if re.search(
+        r"(?i)error|alert|Server Temp Key|Negotiated|^Protocol|^New,", ln))[:300]
+
+
+def hello_text(h):
+    if not h:
+        return "no connection"
+    return (f"TLS {h['version']}, shares {h['shares']}, HRR {h['hrr']}, group {h['group']}"
+            + (f", alert {h['alert']}" if h["alert"] else ""))
+
+
+def check_tls_groups(gw, obs, node, tap, plain, pki, t0):
+    """Issue #441 (stage 1 of #413) on GW12, at the server side of each connection (TlsTap): the
+    key exchange groups of the MQTT client and of the HTTPS server (gw_tlsgroups.c).
+      * the MQTT client offers the 13 groups of the default list of Mbed TLS 4.1 with P-384
+        first, sends a P-384 key share, and mosquitto (OpenSSL) takes P-384 without a
+        HelloRetryRequest;
+      * the HTTPS server has no X25519 and no P-256: a client with an X25519 key share and P-384
+        gets a HelloRetryRequest for P-384, then P-384; in TLS 1.2 the server takes P-384 (its
+        own order); a client with only X25519 or only P-256 has no common group and no session;
+      * the stacks of mqtt_task and of the web server task after these handshakes;
+      * a broker with X25519 only (TlsTerminator in front of the plain listener): the MQTT client
+        gets a HelloRetryRequest for X25519 and connects (a new NBIRTH)."""
+    h = tap_hello(tap, t0)
+    check("Issue #441 the MQTT client offers the 13 groups of the default list of Mbed TLS 4.1 "
+          "with P-384 first, sends one key share (P-384), and the broker (mosquitto, OpenSSL) "
+          "takes P-384 in TLS 1.3 without a HelloRetryRequest",
+          h.get("groups") == GW_CLIENT_GROUPS and h.get("shares") == [["secp384r1"]]
+          and h.get("hrr") is None and h.get("group") == "secp384r1" and h.get("version") == "1.3",
+          f"groups {h.get('groups')}; {hello_text(h)}")
+
+    web = TlsTap(HTTPS_PORT)
+    res = {}
+    for name, opts in (("x25519+p384", ("-tls1_3", "-groups", "X25519:P-384")),
+                       ("x25519", ("-tls1_3", "-groups", "X25519")),
+                       ("p256", ("-tls1_3", "-groups", "P-256")),
+                       ("tls12", ("-tls1_2", "-groups", "X25519:P-256:P-384")),
+                       ("default", ("-tls1_3",))):
+        since = time.monotonic()
+        ok, out = s_client(web.port, *opts)
+        res[name] = (ok, tap_hello(web, since), out)
+    web.stop()
+    detail = "; ".join(f"{k}: {'ok' if v[0] else 'refused'}, {hello_text(v[1])}"
+                       for k, v in res.items())
+    print(f"TLS groups of the HTTPS server: {detail}", flush=True)
+    a, b, c, d = (res[k] for k in ("x25519+p384", "x25519", "p256", "tls12"))
+    check("Issue #441 the HTTPS server has no X25519 and no P-256: a TLS 1.3 client with an X25519 "
+          "key share and P-384 gets a HelloRetryRequest for P-384, then P-384; TLS 1.2 gets "
+          "P-384 (the order of the server); a client with only X25519 or only P-256 gets no "
+          "session (no common group; the server sends no alert, #446)",
+          a[0] and a[1].get("shares") == [["x25519"], ["secp384r1"]]
+          and a[1].get("hrr") == "secp384r1" and a[1].get("group") == "secp384r1"
+          and d[0] and d[1].get("version") == "1.2" and d[1].get("group") == "secp384r1"
+          and not b[0] and not b[1].get("group") and not c[0] and not c[1].get("group")
+          and res["default"][0],
+          detail)
+
+    _, hits = gw.shell("status", [r"^stack\s.* httpd \d+"])
+    line = (gw.find(r"^stack\s", list(hits.values())[0] or time.monotonic()) or [""])[-1]
+    print(f"Stacks after the TLS handshakes of #441: {line.strip()}", flush=True)
+    check_web_stacks(line, "after the TLS 1.3 handshakes of #441 with P-384 (server list)",
+                     redirect=False)
+
+    # a broker with X25519 only: the client asks for P-384, the broker asks for X25519 again
+    term = TlsTerminator(plain, pki["server.crt"], pki["server.key"], "X25519")
+    tap.target = term.port
+    t1 = time.monotonic()
+    tap.drop()
+    nb = obs.wait(f"{T}/NBIRTH/{node}", 120, since=t1)
+    h = tap_hello(tap, t1)
+    term.close()
+    check("Issue #441 a broker with X25519 only: the MQTT client sends a P-384 key share, gets a "
+          "HelloRetryRequest for X25519, sends an X25519 key share and connects (a new NBIRTH)",
+          nb and h.get("shares") == [["secp384r1"], ["x25519"]] and h.get("hrr") == "x25519"
+          and h.get("group") == "x25519" and h.get("version") == "1.3",
+          f"{hello_text(h)}; NBIRTH {f'{nb[0] - t1:.1f} s after the drop' if nb else 'missing'}")
 
 
 def check_pem_files(gw, obs, node, pki, t0):
@@ -4525,7 +4893,8 @@ def fw_image(src, version, dst, corrupt=False, caps_version=None, cfg_schema=Non
 
 class FirmwareServer:
     """HTTPS file server for the update images (FW-1), with the harness' CA (server.crt is for
-    IP 10.0.2.2, the host as QEMU's slirp sees it)."""
+    IP 10.0.2.2, the host as QEMU's slirp sees it). Issue #441: the server listens on a free port
+    behind a TlsTap on @port (self.tap), which reads the key exchange of each download."""
 
     def __init__(self, port, root, cert, key):
         import http.server
@@ -4557,11 +4926,12 @@ class FirmwareServer:
                 except OSError:
                     pass
 
-        self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         ctx.load_cert_chain(str(cert), str(key))
         self.srv.socket = ctx.wrap_socket(self.srv.socket, server_side=True)
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.tap = TlsTap(self.srv.server_address[1], port)
         self.closed = False
         track(self, self.close)   # issue #105
 
@@ -4572,6 +4942,7 @@ class FirmwareServer:
         if self.closed:
             return
         self.closed = True
+        self.tap.stop()
         self.srv.shutdown()
         self.srv.server_close()
 
@@ -4943,6 +5314,8 @@ def run_ota(args, work, part):
         selfcheck = gw.find(r"fw: firmware e2e-v2 installed: the self-check passed in normal mode",
                             asked)
         agrees = gw.find(rf"fw: image e2e-v2: the SHA-256 agrees \({v2_sha}\)", asked)
+        dl = [h for h in server.tap.hellos(asked) if h["groups"]]
+        dl_stack = gw.find(r"fw: download: stack free \(high-water mark\) \d+ of \d+ B", asked)
         check("FW-1 update by NCMD over HTTPS (CA from ota.ca_file, a 250-character URL): progress "
               "as NDATA, restart into the new image, on trial (NBIRTH 'testing e2e-v2'), then "
               "installed by its self-check in normal mode (issue #144); issue #215: the NCMD "
@@ -4953,6 +5326,16 @@ def run_ota(args, work, part):
               f"states {list(dict.fromkeys(seen))}; progress {prog[:12]}; "
               f"{nb2[0] - asked:.1f} s to the new NBIRTH; self-check {bool(selfcheck)}"
               if nb2 else f"states {seen}")
+        # issue #441: the key exchange of the download, at the image server (Python, OpenSSL)
+        check("Issue #441 the OTA download offers the 13 groups of the default list of Mbed TLS 4.1 "
+              "with P-384 first and one P-384 key share (CA from ota.ca_file), and the image server "
+              "takes P-384 in TLS 1.3 without a HelloRetryRequest; the download task logs its stack "
+              "margin",
+              dl and all(h["groups"] == GW_CLIENT_GROUPS and h["shares"] == [["secp384r1"]]
+                         and h["hrr"] is None and h["group"] == "secp384r1"
+                         and h["version"] == "1.3" for h in dl) and dl_stack,
+              f"{len(dl)} connection(s): {hello_text(dl[0]) if dl else 'none'}; "
+              f"{(dl_stack or ['no stack log'])[-1].strip()}")
         _, h = gw.shell("status", [r"^ota\s+e2e-v2 in ota_1, other slot \S+ \(previous\) \| "
                                    r"firmware e2e-v2 installed"])
         # a power cut after the confirmation: still the new image, and its NBIRTH publishes the

@@ -52,6 +52,7 @@ set(GW_CORE_SRCS
     src/gw_sfspill.c
     src/gw_syslog.c
     src/gw_tagdb.c
+    src/gw_tlsgroups.c
     src/gw_utf8.c
     src/gw_wifiown.c
     src/gw_wpa.c

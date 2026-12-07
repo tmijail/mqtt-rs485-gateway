@@ -61,6 +61,7 @@ nav = [
     "reference/access-point.md",
     "reference/clock-and-rtc-battery.md",
     "reference/commissioning-and-secrets.md",
+    "reference/tls-key-exchange.md",
     "reference/firmware-updates.md",
     "reference/requirements-status.md",
     "reference/known-limitations.md",

@@ -118,12 +118,17 @@ For the detail, refer to [Store & forward](store-and-forward.md).
 - The public CA bundle is the common subset of ESP-IDF (`CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_CMN`). It is compile-only: the E2E uses its own CA.
 - With TLS 1.3, esp-tls does not give the cause of a certificate rejection. The firmware uses its own verification callback, and the log gives the cause (#70). The upstream report is #237.
 - The firmware chains to the callback of the CA bundle through the public API `esp_crt_bundle_attach()` (#77). If a new ESP-IDF changes the callback type, the build fails. The gateway never accepts a certificate without verification.
+- The gateway cannot negotiate a post-quantum key exchange, for example X25519MLKEM768. Mbed TLS 4.1 does not have one. A hybrid group needs a decision in #413.
+- The log does not give the key exchange group of a connection. Mbed TLS 4.1 has no public function for it. Refer to [TLS key exchange](tls-key-exchange.md).
 
 For the procedure, refer to [Connect to a broker with TLS](../how-to/connect-to-a-broker-with-tls.md).
 
 ## The HTTPS server of the web UI (#110, #291)
 
 - The server accepts TLS 1.2 and TLS 1.3. A TLS 1.2 client must offer a cipher suite for the key of the certificate. The self-signed certificate (EC P-256) needs ECDHE-ECDSA.
+- A client of the web UI must have P-384 or another group of the server list (#441). The server list has no X25519 and no P-256. A client with only these groups gets no session, and the server sends no TLS alert (#446). Refer to [TLS key exchange](tls-key-exchange.md#https-server).
+- A browser sends an X25519 key share, so each full handshake has a HelloRetryRequest. This adds one round trip, and P-384 needs more time than X25519 (#413).
+- A client with X448 before P-384 in its list gets X448, not P-384. The default list of OpenSSL 3.0 to 3.5 (`curl`, Python) is an example.
 - For TLS 1.2, `gw_webtls.c` corrects the dynamic TLS buffers of ESP-IDF v6.1. Without it, the server lost each TLS 1.2 ClientHello and sent no answer (#291).
 - The correction wraps `esp_mbedtls_free_rx_buffer`, an internal function of ESP-IDF. If a new ESP-IDF renames this function, the build fails.
 - A client that stops in its TLS handshake holds the server for `CONFIG_GW_WEB_STALL_S` (8 s). The other clients wait for this time, but they keep their sessions.

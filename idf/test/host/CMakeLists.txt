@@ -84,7 +84,7 @@ foreach(t test_mb_rtu test_mb_master test_conv test_logic test_config test_plan 
           test_ota test_nvsraw test_cardfmt test_sfcfg test_mbdiag test_cdump test_claim
           test_cfgschema test_bootloop test_fwlast test_lkgnet test_cfgprev test_wpa test_aplife
           test_ident test_logring test_mblocal test_wifiown test_certs test_freset test_rng
-          test_captive test_access)
+          test_captive test_access test_tlsgroups)
     add_executable(${t} ${t}.c)
     target_link_libraries(${t} PRIVATE test_support)
     target_include_directories(${t} PRIVATE ${CMAKE_CURRENT_LIST_DIR})
@@ -190,6 +190,7 @@ add_test(NAME check_web_lists
 # encryption fails (reported with MODE=warn), except in the emulator build (GW_IO_SIMULATED; issue
 # #261: only its overlay sdkconfig.qemu-secure turns the NVS encryption on).
 # Issue #135: an sdkconfig without the PSRAM fails, except with the QEMU overlay (CONFIG_SPIRAM=n).
+# Issue #441: an sdkconfig without TLS 1.3 or without the P-384 curve fails.
 set(GW_CFGCHK ${IDF_PROJECT_DIR}/cmake/gw_sdkconfig_check.cmake)
 set(GW_CFGCHK_DIR ${CMAKE_CURRENT_LIST_DIR}/sdkconfig_check)
 set(GW_CFGCHK_DEFAULTS ${IDF_PROJECT_DIR}/sdkconfig.defaults)
@@ -200,7 +201,9 @@ foreach(c "fresh;fresh;;;0" "stale;stale;;warn;0;MBEDTLS_DYNAMIC_BUFFER" "stale;
           "nvsenc_sim;nvsenc_sim;@sdkconfig.qemu;;0"
           "nopsram;nopsram;;;1"
           "nopsram;nopsram;;warn;0;SPIRAM"
-          "nopsram_qemu;nopsram;@sdkconfig.qemu;;0")
+          "nopsram_qemu;nopsram;@sdkconfig.qemu;;0"
+          "notls13;notls13;;;1"
+          "nop384;nop384;;;1")
     list(GET c 0 name)
     list(GET c 1 cfg)
     list(GET c 2 overlay)

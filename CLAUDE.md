@@ -95,7 +95,7 @@ Each key of the configuration document must have a control in the Configuration 
 The host tests and the decode check run from the repo root. The firmware commands are run from `idf/`, after `. $IDF_PATH/export.sh`.
 
 ```bash
-# Host tests (pure C, no IDF): 46 Unity suites + sdkconfig, guard and rule checks (#228), -Werror.
+# Host tests (pure C, no IDF): 47 Unity suites + sdkconfig, guard and rule checks (#228), -Werror.
 # The rule checks need GCC 10 or later, nm and Python 3; with another compiler, add -DGW_RULE_CHECKS=OFF
 cmake -S idf/test/host -B build-host && cmake --build build-host -j && ctest --test-dir build-host --output-on-failure
 ctest --test-dir build-host -R test_poll      # one suite; or run build-host/test_poll directly
@@ -240,6 +240,7 @@ Platform calls go through `gw_port.h`, which has two implementations: `port/gw_p
 - `gw_fw`: OTA (HTTPS download or web upload), the trial period and rollback.
 - `gw_shell`: the `esp_console` shell (`status`, `devices`, `config`, …). On the board it is on the USB-Serial-JTAG of the chip, the USB-C connector (the board has no USB-UART bridge, #18). The QEMU build has it on UART0, which the E2E harness drives.
 - `gw_log`: remote syslog.
+- `gw_tls`: the check of the TLS key exchange groups (`gw_tlsgroups.c`) against the mbedTLS build, once at each boot (#441).
 - `gw_ap`: the commissioning SoftAP.
 - `main`: wires everything together. Its modes are normal, recovery (config rejected: nothing started, recovery network and web only) and commissioning.
 
@@ -309,6 +310,7 @@ The gateway does not have to obey CNSA 2.0. But new work must not make the move 
 - Do not put a TLS trust anchor (a CA certificate, a pinned key or a fingerprint) in the firmware. Each TLS trust anchor is a file that the owner can replace from the web UI (`mqtt.tls.ca_file`, `ota.ca_file`). The CA bundle of ESP-IDF is only the fallback when the file is empty.
 - When TLS is on, always examine the server certificate and the server name (MQTT-4), also for compatibility.
 - Where the code must select an algorithm or a key size (for example the P-256 key of the web certificate), keep the choice in one place (one function or one group of constants).
+- The key exchange groups of TLS are in `gw_tlsgroups.c` (#441): the list of the MQTT and OTA clients and the list of the HTTPS server, with P-384 first. Do not add or remove a group without a decision of the product owner.
 - A new stored format or protocol that holds a public key, a certificate or a signature must identify its algorithm. Make its buffer and its limit large enough for post-quantum keys, certificates and signatures.
 - Keep TLS 1.3 (`CONFIG_MBEDTLS_SSL_PROTO_TLS1_3`): a post-quantum key exchange is possible only with it. Keep TLS 1.2 for servers without TLS 1.3. Remove a TLS version or a group only after a decision of the product owner. A hybrid group (classical and ML-KEM) needs a decision in #413.
 - With a future quantum computer, an attacker can decrypt TLS traffic that was recorded now.

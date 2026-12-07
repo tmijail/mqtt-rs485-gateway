@@ -54,6 +54,7 @@ The usual sequence for a new gateway is:
 - [UMH names and topics](reference/umh-names-and-topics.md): the name limits of the gateway, and the UMH topic of each metric.
 - [Sparkplug behavior](reference/sparkplug-behavior.md): the choices of the gateway where the Sparkplug specification permits a choice, with the reasons.
 - [Commissioning and secrets](reference/commissioning-and-secrets.md): the modes, the HTTPS certificate, the claim window, the secrets in NVS, the factory reset and the limits of the web server.
+- [TLS key exchange](reference/tls-key-exchange.md): the key exchange groups of the TLS clients and of the HTTPS server, and the result with a peer that does not have P-384.
 - [Firmware updates](reference/firmware-updates.md): the download, the pre-flight check, the trial, the rollback and the limits of the updates.
 - [Requirements status](reference/requirements-status.md): the status of each requirement of the specification, with the evidence.
 - [Known limitations](reference/known-limitations.md): the limits of the gateway, grouped by subsystem.
