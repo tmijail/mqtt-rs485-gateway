@@ -90,6 +90,11 @@ int __wrap_esp_mbedtls_free_rx_buffer(mbedtls_ssl_context *ssl)
 #if defined(MBEDTLS_SSL_EARLY_DATA)
 #error "Issue #448: no early data (0-RTT) on the HTTPS server"
 #endif
+#if CONFIG_ESP_TLS_SERVER_SESSION_TICKETS
+/* esp-tls would set its own ticket callbacks after mbedtls_ssl_config_defaults, without the
+ * refusal of TLS 1.2 (set_server_config of esp_tls_mbedtls.c) */
+#error "Issue #448: the HTTPS server tickets are in gw_webtls.c, not in esp-tls"
+#endif
 #if !defined(MBEDTLS_SSL_TICKET_C) || !defined(MBEDTLS_SSL_SESSION_TICKETS) || \
     !defined(MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_PSK_EPHEMERAL_ENABLED)
 #error "Issue #448: the tickets need MBEDTLS_SERVER_SSL_SESSION_TICKETS, \
@@ -112,17 +117,6 @@ static int ticket_write(void *p_ticket, const mbedtls_ssl_session *session, unsi
     return mbedtls_ssl_ticket_write(p_ticket, session, start, end, tlen, lifetime);
 }
 
-static int ticket_parse(void *p_ticket, mbedtls_ssl_session *session, unsigned char *buf,
-                        size_t len)
-{
-    /* Each ticket that this key encrypted holds a TLS 1.3 session (ticket_write). The version
-     * of the handshake is not known here: client_hello_cb() refuses a ticket in TLS 1.2. */
-    int r = mbedtls_ssl_ticket_parse(p_ticket, session, buf, len);
-    if (r == 0 && session->MBEDTLS_PRIVATE(tls_version) != MBEDTLS_SSL_VERSION_TLS1_3) {
-        return MBEDTLS_ERR_SSL_SESSION_TICKET_EXPIRED;   /* the callers free the session */
-    }
-    return r;
-}
 
 /* One try for each boot: after a failure the server works without tickets, and the log gives
  * one error line (not one line for each connection). */
@@ -152,33 +146,46 @@ static mbedtls_ssl_ticket_context *ticket_ctx(void)
     return s_ticket;
 }
 
+#if CONFIG_MBEDTLS_DYNAMIC_BUFFER
+/*
+ * The dynamic TLS buffers of ESP-IDF v6.1 replace mbedtls_ssl_setup (--wrap, port/dynamic/
+ * esp_ssl_tls.c). Its own copy of ssl_handshake_init does not copy new_session_tickets_count of the
+ * configuration into the handshake (library/ssl_tls.c does). The count stays 0, and the TLS 1.3
+ * server sends no NewSessionTicket ("NewSessionTicket: all tickets have been sent" in the debug log
+ * of Mbed TLS). client_hello_cb() calls this before the count is read. If a later ESP-IDF copies
+ * the count, delete this function.
+ */
+static void dynbuf_ticket_count(mbedtls_ssl_context *ssl)
+{
+    ssl->MBEDTLS_PRIVATE(handshake)->new_session_tickets_count =
+        ssl->MBEDTLS_PRIVATE(conf)->MBEDTLS_PRIVATE(new_session_tickets_count);
+}
+#endif
+
 /*
  * The certificate callback of the server configuration. Mbed TLS calls it for each ClientHello,
  * after the extensions are parsed and before their result is used (ssl_tls12_server.c:
  * ssl_parse_client_hello; ssl_tls13_server.c: ssl_tls13_postprocess_client_hello). It does not
  * select a certificate: esp-tls sets its own callback only with cert_select_cb, and gw_web sets
  * none. The handshake has no public accessors: ssl_misc.h.
- *  - TLS 1.2: a ticket in the session_ticket extension is refused. Each ticket of this key holds a
- *    TLS 1.3 session, and the TLS 1.2 code of Mbed TLS does not examine the version of the session
- *    that it loads (ssl_parse_session_ticket_ext): it would resume a TLS 1.2 handshake with it,
- *    without a key exchange. A normal client never sends a TLS 1.3 ticket in TLS 1.2; the
- *    handshake fails.
- *  - The dynamic TLS buffers of ESP-IDF v6.1 replace mbedtls_ssl_setup (--wrap, port/dynamic/
- *    esp_ssl_tls.c). Its own copy of ssl_handshake_init does not copy new_session_tickets_count of
- *    the configuration into the handshake (library/ssl_tls.c does). The count stays 0, and the TLS
- *    1.3 server sends no NewSessionTicket ("NewSessionTicket: all tickets have been sent" in the
- *    debug log of Mbed TLS). The callback sets the count. If a later ESP-IDF copies it, the
- *    callback writes the same value.
+ *
+ * This is the one place where the version of a resumption is enforced. Each ticket of this key
+ * holds a TLS 1.3 session (ticket_write), and the ticket parse does not know the version of the
+ * handshake. The TLS 1.3 code examines the version of the session itself (ssl_tls13_server.c:
+ * ssl_tls13_offered_psks_check_identity_match_ticket). The TLS 1.2 code does not
+ * (ssl_parse_session_ticket_ext): with a TLS 1.3 ticket in the session_ticket extension it would
+ * resume a TLS 1.2 handshake without a key exchange. At this point handshake->resume is set only
+ * by an accepted ticket (there is no session cache), so the callback stops that handshake. A
+ * normal client never sends a TLS 1.3 ticket in TLS 1.2.
  */
 static int client_hello_cb(mbedtls_ssl_context *ssl)
 {
-    mbedtls_ssl_handshake_params *hs = ssl->MBEDTLS_PRIVATE(handshake);
-    if (mbedtls_ssl_get_version_number(ssl) == MBEDTLS_SSL_VERSION_TLS1_2 && hs->resume) {
+    if (mbedtls_ssl_get_version_number(ssl) == MBEDTLS_SSL_VERSION_TLS1_2 &&
+        ssl->MBEDTLS_PRIVATE(handshake)->resume) {
         return MBEDTLS_ERR_SSL_HANDSHAKE_FAILURE;
     }
 #if CONFIG_MBEDTLS_DYNAMIC_BUFFER
-    hs->new_session_tickets_count =
-        ssl->MBEDTLS_PRIVATE(conf)->MBEDTLS_PRIVATE(new_session_tickets_count);
+    dynbuf_ticket_count(ssl);
 #endif
     return 0;
 }
@@ -188,7 +195,7 @@ static void server_tickets(mbedtls_ssl_config *conf)
     mbedtls_ssl_conf_tls13_key_exchange_modes(conf, WEB_TLS13_KEX_MODES);
     mbedtls_ssl_ticket_context *t = ticket_ctx();
     if (t != NULL) {
-        mbedtls_ssl_conf_session_tickets_cb(conf, ticket_write, ticket_parse, t);
+        mbedtls_ssl_conf_session_tickets_cb(conf, ticket_write, mbedtls_ssl_ticket_parse, t);
         mbedtls_ssl_conf_cert_cb(conf, client_hello_cb);
     }
 }
