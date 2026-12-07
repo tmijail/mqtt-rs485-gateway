@@ -1150,7 +1150,13 @@ static esp_err_t ota_tls_attach(void *conf)
         mbedtls_ssl_conf_ca_chain(conf, s_ca_chain, NULL);
         return ESP_OK;
     }
-    return esp_crt_bundle_attach(conf);
+    esp_err_t e = esp_crt_bundle_attach(conf);
+    if (e != ESP_OK) {
+        /* esp-tls ignores the result of this hook: the handshake then fails at the verification
+         * (no CA, MBEDTLS_SSL_VERIFY_REQUIRED), so the cause goes to the log here */
+        ESP_LOGE(TAG, "download: the CA bundle could not be attached (%s)", esp_err_to_name(e));
+    }
+    return e;
 }
 
 /* A failed download ends its task. The URL and the CA copy go back to the heap first: the

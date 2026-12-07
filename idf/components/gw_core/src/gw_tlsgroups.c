@@ -58,7 +58,9 @@ static bool server_only_drops(uint16_t g)
 
 bool gw_tls_groups_check(const uint16_t *build, char *why, size_t cap)
 {
-    if (why != NULL && cap > 0) {
+    if (why == NULL) {
+        cap = 0;   /* snprintf(NULL, 0, ...) writes nothing */
+    } else if (cap > 0) {
         why[0] = '\0';
     }
     if (build == NULL) {

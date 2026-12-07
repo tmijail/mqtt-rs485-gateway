@@ -118,6 +118,8 @@ static void test_check_build(void)
     TEST_ASSERT_NOT_NULL(strstr(why, "0x11ec"));
 
     TEST_ASSERT_FALSE(gw_tls_groups_check(NULL, why, sizeof(why)));
+    TEST_ASSERT_FALSE(gw_tls_groups_check(more, NULL, 64));   /* no text: no write */
+    TEST_ASSERT_TRUE(gw_tls_groups_check(default_groups, NULL, 64));
 }
 
 int main(void)

@@ -34,7 +34,7 @@ The HTTPS server uses the server list.
 - **TLS 1.3:** The server takes the first key share of the client that is in the server list. When no key share is in the server list, the server sends a HelloRetryRequest. The HelloRetryRequest asks for the first group of the client list that is also in the server list. Thus the order of the client decides, not the order of the server.
 - **Browsers:** A browser sends a key share for X25519, and often one for X25519MLKEM768. Neither group is in the server list. Thus the server sends a HelloRetryRequest, and a client with P-384 before X448 and P-521 gets P-384.
 - **OpenSSL:** The default list of OpenSSL 3.0 to 3.5 has X448 before P-384. Thus `curl`, Python and `openssl s_client` get X448 with their default settings.
-- **X448 and the NSA advisory:** The NSA advisory (CNSA) accepts P-384 and P-521 for ECDH, not X448. X448 stays in the server list (decision of the product owner, 2026-12-06, #441). On the board, X448 costs the same time as P-384. Without X448, an OpenSSL client gets P-521, which is slower.
+- **X448 and the NSA advisory:** The NSA advisory (CNSA) accepts P-384 and P-521 for ECDH, not X448. X448 stays in the server list (decision of the product owner, 2026-12-06, #441). Without X448, an OpenSSL client gets P-521. The measurements on the board that support this decision are in #441.
 - **TLS 1.2:** The server selects the first group of the server list that the client has.
 - **No common group:** A client with only X25519, only P-256 or only these two groups gets no session. The server closes the connection without a TLS alert. RFC 8446, section 4.1.1, asks for a `handshake_failure` or an `insufficient_security` alert. The cause is not known (Mbed TLS or `esp_https_server`, #446).
 
@@ -45,7 +45,7 @@ Why the server has no X25519 and no P-256: in TLS 1.3, the order of the server l
 - **MQTT client:** `tls_attach()` in `gw_edge.c`. This is the `crt_bundle_attach` hook of esp-tls. esp-tls calls it for each connection, before the handshake. `esp_tls_cfg_t` of ESP-IDF v6.1 has no field for the groups.
 - **OTA client:** `ota_tls_attach()` in `gw_fw.c`, the same hook. It also gives the CA to mbedTLS: the CA file (`ota.ca_file` or `mqtt.tls.ca_file`) or the bundle of public CAs. The download task parses the CA file before the first connection.
 - **HTTPS server:** `gw_webtls.c` wraps `mbedtls_ssl_config_defaults` (`--wrap` of the linker). The wrapper sets the server list after this function, only for the server endpoint. `esp_https_server` gives no hook with the TLS configuration before the handshake.
-- **Check at boot:** Before the HTTPS server starts, the firmware compares the lists with the groups of the mbedTLS build (`mbedtls_ssl_get_supported_group_list()`). On a difference, the log gives `TLS: the key exchange groups of the build differ from the lists of issue #441`.
+- **Check at boot:** When the web server starts, in each mode and also without HTTPS, the firmware compares the lists with the groups of the mbedTLS build (`mbedtls_ssl_get_supported_group_list()`). On a difference, the log gives `TLS: the key exchange groups of the build differ from the lists of issue #441`.
 - **Build:** `MBEDTLS_SSL_PROTO_TLS1_3` and `MBEDTLS_ECP_DP_SECP384R1_ENABLED` are required options. Refer to [Build configuration](build-configuration.md#the-required-options).
 
 The firmware does not log the group of a connection. Mbed TLS 4.1 has no public function that gives it. The E2E reads the group at the other end of the connection.

@@ -100,7 +100,7 @@ void gw_webtls_check_groups(void)
     char why[96];
     if (!gw_tls_groups_check(mbedtls_ssl_get_supported_group_list(), why, sizeof(why))) {
         /* the build changed the groups of mbedTLS: the lists of gw_tlsgroups.c need a review */
-        ESP_LOGE("gw_web", "TLS: the key exchange groups of the build differ from the lists of "
+        ESP_LOGE("web", "TLS: the key exchange groups of the build differ from the lists of "
                            "issue #441: %s",
                  why);
     }

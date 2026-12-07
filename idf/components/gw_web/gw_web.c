@@ -3232,6 +3232,10 @@ esp_err_t gw_web_start(const gw_web_ctx_t *ctx)
                  ctx->cfg->web.port);
     }
     s_https = cert != NULL;
+    /* issue #441: the lists of key exchange groups of the TLS clients and of the HTTPS server
+     * against the mbedTLS build; in each mode and also without HTTPS (the MQTT and OTA clients
+     * use the client list) */
+    gw_webtls_check_groups();
     if (s_https) {
         /* issue #64: HTTPS with the device certificate; a TLS session's mbedTLS buffers come
          * from the PSRAM (gw_storage_init, #135) */
@@ -3246,9 +3250,6 @@ esp_err_t gw_web_start(const gw_web_ctx_t *ctx)
         sc.servercert_len = strlen(cert) + 1;
         sc.prvtkey_pem = (const uint8_t *)key;
         sc.prvtkey_len = strlen(key) + 1;
-        /* issue #441: the server list of key exchange groups (gw_webtls.c sets it on each
-         * session); an error here means that the mbedTLS build has other groups */
-        gw_webtls_check_groups();
         ESP_RETURN_ON_ERROR(httpd_ssl_start(&s_server, &sc), TAG, "httpd_ssl_start");
         if (start_redirect(ctx->cfg->web.port) != ESP_OK) {
             ESP_LOGE(TAG, "no HTTP redirect on port %u", ctx->cfg->web.port);

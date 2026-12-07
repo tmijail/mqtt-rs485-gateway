@@ -57,7 +57,8 @@ const char *gw_tls_group_name(uint16_t group);
  * Compares the two lists with the list of the groups that the TLS library of the build
  * supports (@p build, terminated by 0; mbedtls_ssl_get_supported_group_list()). The client list
  * must hold each group of @p build and no other group; the server list must be the client list
- * without X25519 and P-256. On a difference, false and a text for the log in @p why.
+ * without X25519 and P-256. On a difference, false and a text for the log in @p why (NULL: no
+ * text).
  */
 bool gw_tls_groups_check(const uint16_t *build, char *why, size_t cap);
 
