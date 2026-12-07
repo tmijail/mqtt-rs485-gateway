@@ -2205,8 +2205,9 @@ class TlsResumer:
     """Issue #448: a TLS client of Python (OpenSSL) that keeps the session of its last connection.
     connect() does one handshake with 127.0.0.1:@port, offers the kept ticket (if any), sends one
     HTTP request and reads the start of the answer (OpenSSL reads the NewSessionTicket of TLS 1.3
-    there), then closes. @group: the only key exchange group of the client (no HelloRetryRequest
-    with the server list); @tls12: TLS 1.2 only, else TLS 1.3 only. The certificate is not
+    there), then closes. @group: the only key exchange group of a TLS 1.3 client (no
+    HelloRetryRequest with the server list); @tls12: TLS 1.2 only with the default groups of
+    OpenSSL, else TLS 1.3 only. The certificate is not
     verified: the check is about the resumption, not the certificate."""
 
     def __init__(self, port, group="secp384r1", tls12=False):
@@ -2214,7 +2215,8 @@ class TlsResumer:
         self.ctx = tls_client_ctx()
         v = ssl.TLSVersion.TLSv1_2 if tls12 else ssl.TLSVersion.TLSv1_3
         self.ctx.minimum_version = self.ctx.maximum_version = v
-        self.ctx.set_ecdh_curve(group)
+        if not tls12:   # TLS 1.2: the default groups, with P-256 of the certificate (RFC 8422)
+            self.ctx.set_ecdh_curve(group)
         self.session = None
 
     def connect(self, timeout=60):
@@ -2279,7 +2281,7 @@ def tls12_ticket_hello(port, ticket, timeout=60):
     def ext(t, body):
         return t.to_bytes(2, "big") + len(body).to_bytes(2, "big") + body
     sid = os.urandom(32)
-    exts = (ext(10, b"\x00\x02\x00\x18")                        # supported_groups: P-384
+    exts = (ext(10, b"\x00\x04\x00\x18\x00\x17")                # supported_groups: P-384, P-256
             + ext(11, b"\x01\x00")                                # ec_point_formats
             + ext(13, b"\x00\x06\x04\x03\x05\x03\x08\x04")        # ECDSA SHA-256/384, RSA-PSS
             + ext(23, b"")                                         # extended_master_secret
@@ -2389,14 +2391,16 @@ def check_tls_resumption(gw, work):
         c12 = TlsResumer(web.port, tls12=True)
         first12, second12 = c12.connect(), c12.connect()
         ticket = h2.get("ticket")
+        without = tls12_ticket_hello(web.port, b"")   # the control: an empty session_ticket
         with_ticket = tls12_ticket_hello(web.port, ticket) if ticket else "no ticket seen"
         check("Issue #448 TLS 1.2 gets no resumption: no ticket and a new session at the next "
               "connection; a TLS 1.3 ticket in the session_ticket extension of a TLS 1.2 "
               "ClientHello gives no resumed handshake (the server refuses it)",
               first12["ok"] and not first12["ticket"] and second12["ok"]
-              and not second12["reused"] and with_ticket != "resumed"
-              and with_ticket != "no ticket seen",
-              f"first {first12}; second {second12}; TLS 1.3 ticket in TLS 1.2: {with_ticket}")
+              and not second12["reused"] and without == "full"
+              and with_ticket not in ("resumed", "no ticket seen"),
+              f"first {first12}; second {second12}; TLS 1.2 ClientHello of the harness with an "
+              f"empty ticket: {without}, with a TLS 1.3 ticket: {with_ticket}")
 
         asked, _ = gw.shell("status", [r"^heap\s+internal", r"^stack\s.* httpd \d+"])
         lines = gw.find(r"^(heap|stack)\s", asked)
