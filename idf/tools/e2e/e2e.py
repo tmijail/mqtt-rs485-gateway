@@ -3635,16 +3635,22 @@ def run_store_forward(args, work, slave):
 
 
 STACK_MARGIN_B = 1024   # see run_stack_margin
-OTA_404_ATTEMPTS = 10   # issue #454: OTA attempts by NCMD that get a 404 (run_ota part "ncmd")
+# Issue #454: OTA attempts by NCMD that get a 404 (run_ota part "ncmd"). The same path again can
+# go deeper: an interrupt saves its frame on the stack of the task that it interrupts, so the
+# lowest value comes when an interrupt hits the deepest call. 3 attempts did not get the value of
+# 10 in QEMU, and the board got its lowest value after 40.
+OTA_404_ATTEMPTS = 10
+SPARKPLUG_STACK_RX = r"^stack\s+sparkplug (\d+) "   # a line of the shell command 'status'
 
 
-def sparkplug_stack(gw):
-    """The lowest free stack of the Sparkplug task since the boot (shell 'status'), in bytes (None
-    without the line), and the 'stack' line of the answer."""
-    asked, _ = gw.shell("status", [r"^stack\s+sparkplug \d+ "])
-    line = (gw.find(r"^stack\s+sparkplug \d+ ", asked) or [""])[0]
-    m = re.search(r"sparkplug (\d+)", line)
-    return (int(m.group(1)) if m else None), line
+def sparkplug_stack(gw, patterns=()):
+    """Ask the shell 'status' until its answer has the 'stack' line and each of @patterns. Returns
+    the lowest free stack of the Sparkplug task since the boot, in bytes (None without the line),
+    the 'stack' line and the {pattern: time} of gw.shell for @patterns."""
+    asked, h = gw.shell("status", [SPARKPLUG_STACK_RX, *patterns])
+    line = (gw.find(SPARKPLUG_STACK_RX, asked) or [""])[0]
+    m = re.search(SPARKPLUG_STACK_RX, line)
+    return (int(m.group(1)) if m else None), line, h
 
 
 # #276: the parameters of the device type Pump in the scenarios, one of each type, and the values
@@ -3736,7 +3742,7 @@ def run_stack_margin(args, work, slave):
                  and x[2].metrics[0].is_historical and datatype_of(x[1], x[2].metrics[0]) == 19]
     hist_raw = [x for x in after if x[1] == f"{T}/DDATA/{node}/Raw"
                 and any(y.is_historical and datatype_of(x[1], y) == 17 for y in x[2].metrics)]
-    free, line = sparkplug_stack(gw)
+    free, line, _ = sparkplug_stack(gw)
     print(f"stack after the deep paths: {line}", flush=True)
     gw.kill()
     relay.stop()
@@ -5604,7 +5610,6 @@ def run_ota(args, work, part):
                      f"state {fw_state(nb[2])!r}" if nb else "no NBIRTH"):
             return
         gw.wait_log(r"edge: time synchronised", 10, t0)   # the image server's certificate dates
-        free_boot = sparkplug_stack(gw)[0] if part == "ncmd" else None   # issue #454
 
         def update(url, sha256=None):
             # issue #215: the SHA-256 after the URL in the same NCMD still applies to it
@@ -5718,26 +5723,23 @@ def run_ota(args, work, part):
         # the stack of the old image.
         free_pre = sparkplug_stack(gw)[0]
         asked = time.monotonic()
-        missing = []
+        failed = 0
         for _ in range(OTA_404_ATTEMPTS):
             t = time.monotonic()
             update(f"https://10.0.2.2:{fw_port}/missing.bin", "ab" * 32)
-            missing.append(obs.wait(ndata_t, 120, lambda p: (fw_state(p) or "").startswith(
-                "failed: cannot download"), since=t))
-            if missing[-1] is None:
+            if not obs.wait(ndata_t, 120, lambda p: (fw_state(p) or "").startswith(
+                    "failed: cannot download"), since=t):
                 break
+            failed += 1
         took_404 = time.monotonic() - asked
-        free_ota, line_ota = sparkplug_stack(gw)
+        free_ota, line_ota, _ = sparkplug_stack(gw)
         print(f"stack after the OTA attempts by NCMD: {line_ota}", flush=True)
-        check(f"Issue #454 the Sparkplug task keeps >= {STACK_MARGIN_B} B of its 6 KB stack free "
-              "after the OTA attempts that NCMDs started (http:// refused, a rejected image, a cut "
-              "download, an undecodable NCMD, a refused URL of 256 characters and "
-              f"{OTA_404_ATTEMPTS} downloads with a Firmware SHA-256 that got a 404)",
-              len(missing) == OTA_404_ATTEMPTS and all(missing) and free_ota is not None
-              and free_ota >= STACK_MARGIN_B,
-              f"{sum(1 for x in missing if x)} of {OTA_404_ATTEMPTS} 404 attempts failed as "
-              f"expected in {took_404:.0f} s; free after the boot {free_boot} B, before the 404 "
-              f"attempts {free_pre} B; {line_ota or 'no stack line'}")
+        check(f"Issue #454 the Sparkplug task keeps >= {STACK_MARGIN_B} B of its stack free after "
+              f"the OTA attempts by NCMD above and {OTA_404_ATTEMPTS} downloads with a Firmware "
+              "SHA-256 that got a 404",
+              failed == OTA_404_ATTEMPTS and free_ota is not None and free_ota >= STACK_MARGIN_B,
+              f"{failed} of {OTA_404_ATTEMPTS} 404 attempts failed as expected in {took_404:.0f} "
+              f"s; free before the 404 attempts {free_pre} B; {line_ota or 'no stack line'}")
 
         # NCMD with the URL: download with progress, restart into it, on trial ("testing"), then
         # installed by its self-check (issue #144); a 250-character URL (issue #87: whole)
@@ -5776,9 +5778,8 @@ def run_ota(args, work, part):
                          and h["version"] == "1.3" for h in dl) and dl_stack,
               f"{len(dl)} connection(s): {hello_text(dl[0]) if dl else 'none'}; "
               f"{(dl_stack or ['no stack log'])[-1].strip()}")
-        _, h = gw.shell("status", [r"^ota\s+e2e-v2 in ota_1, other slot \S+ \(previous\) \| "
-                                   r"firmware e2e-v2 installed"])
-        free_new, line_new = sparkplug_stack(gw)
+        free_new, line_new, h = sparkplug_stack(
+            gw, [r"^ota\s+e2e-v2 in ota_1, other slot \S+ \(previous\) \| firmware e2e-v2 installed"])
         print(f"stack of the new image after its update by NCMD: {line_new}", flush=True)
         check(f"Issue #454 the Sparkplug task of the new image keeps >= {STACK_MARGIN_B} B of its "
               "stack free after the update by NCMD (the births on trial, the self-check and the "
@@ -5795,7 +5796,7 @@ def run_ota(args, work, part):
         check("FW-1 a confirmed image stays after a power cut (shell shows the slots); issue #144: "
               "the NBIRTH after the restart publishes the last result ('installed e2e-v2')",
               nb3 and metric(nb3[2], name="Node Info/Firmware").string_value == "e2e-v2"
-              and fw_state(nb3[2]) == "installed e2e-v2" and list(h.values())[0],
+              and fw_state(nb3[2]) == "installed e2e-v2" and all(h.values()),
               f"NBIRTH firmware {metric(nb3[2], name='Node Info/Firmware').string_value!r}, state "
               f"{fw_state(nb3[2])!r}; shell {list(h.values())}" if nb3 else "no NBIRTH")
 
