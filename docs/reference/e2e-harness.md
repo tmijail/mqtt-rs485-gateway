@@ -210,7 +210,7 @@ CAUTION: Read the `uart0-*.log` files when `e2e-poison` fails. With heap poisoni
 | #80 minimum free internal RAM | `tls`, node `GW29`, PSRAM variant | ≥ 8 KB (`RAM_MIN_FREE_B`) |
 | #80 largest free internal block at the validation | `tls`, node `GW29` | ≥ 17 KB (`RAM_MIN_BLOCK_B`) |
 | #91 spare of the largest block before the document print | `tls`, node `GW29` | ≥ 4 KB (`PRINT_MIN_SPARE_B`) |
-| `sparkplug` stack, deepest paths | `sf`, node `GW27`. `ota-fw1-ncmd`, node `GW40`, after the OTA attempts by NCMD and after an update by NCMD (#454) | ≥ 1 024 B (`STACK_MARGIN_B`) |
+| `sparkplug` stack, deepest paths | `sf`, node `GW27`. `ota-fw1-ncmd`, node `GW40`, after the OTA attempts by NCMD, and on the new image after an update by NCMD (#454) | ≥ 1 024 B (`STACK_MARGIN_B`) |
 | `httpd` stack | `tls` and `https` | ≥ 2 048 B (`HTTPD_STACK_MIN_B`) |
 | `httpd_redirect` and `web_guard` stacks | `tls` and `https`. `httpd_redirect` also in `reset`, after the requests of the captive portal (#274) | ≥ 512 B (`REDIRECT_STACK_MIN_B`) |
 | Card format task stack (#139) | `sf`, node `GW23` | ≥ 1 024 B of 5 120 B (`CARD_STACK_MIN_B`) |

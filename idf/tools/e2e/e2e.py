@@ -3646,9 +3646,10 @@ SPARKPLUG_STACK_RX = r"^stack\s+sparkplug (\d+) "   # a line of the shell comman
 def sparkplug_stack(gw, patterns=()):
     """Ask the shell 'status' until its answer has the 'stack' line and each of @patterns. Returns
     the lowest free stack of the Sparkplug task since the boot, in bytes (None without the line),
-    the 'stack' line and the {pattern: time} of gw.shell for @patterns."""
+    the last 'stack' line of the answers and the {pattern: time} of gw.shell for the stack line and
+    @patterns."""
     asked, h = gw.shell("status", [SPARKPLUG_STACK_RX, *patterns])
-    line = (gw.find(SPARKPLUG_STACK_RX, asked) or [""])[0]
+    line = (gw.find(SPARKPLUG_STACK_RX, asked) or [""])[-1]
     m = re.search(SPARKPLUG_STACK_RX, line)
     return (int(m.group(1)) if m else None), line, h
 
@@ -3676,8 +3677,10 @@ def run_stack_margin(args, work, slave):
     Modbus DataSet, and, after the broker was away, the replay of a template instance and raw
     bytes as historical data. Then the shell reports the task's lowest free stack since boot.
 
-    Margin: at least STACK_MARGIN_B (1 KB) free. Interrupts run on their own stack on Xtensa,
-    so the task stack only has to absorb paths the scenario did not hit at their deepest: a log
+    Margin: at least STACK_MARGIN_B (1 KB) free. An interrupt on Xtensa saves its frame
+    (XT_STK_FRMSZ, xtensa_vectors.S) on the stack of the task that it interrupts, then runs on its
+    own stack: the value is lowest when an interrupt hits the deepest call (issue #454). The task
+    stack also has to absorb paths the scenario did not hit at their deepest: a log
     line formatted on top of the deepest frame (esp_log and the syslog hook, a few hundred bytes)
     and a longer template or DataSet than these. The TLS write path (mbedTLS in this task) is
     measured separately by the MQTT-4 boot after the births (log_stacks) and is not nested in a
@@ -5719,8 +5722,9 @@ def run_ota(args, work, part):
         # attempts above (refused, undecodable, a rejected image after its full download with
         # progress, a cut download), the task ran each step of an update by NCMD that runs in it
         # (the NCMD decode, gw_fw_start_url() with the read of ota.ca_file, a refusal with its log
-        # line, the state and progress NDATA) except the restart, after which no shell can read
-        # the stack of the old image.
+        # line, the state and progress NDATA) except restart_now(), after which no shell can read
+        # the stack of the old image. restart_now() is the same for each restart; with the spill
+        # on, its deepest step logs the stack (spill_before_restart, scenarios of sf).
         free_pre = sparkplug_stack(gw)[0]
         asked = time.monotonic()
         failed = 0
@@ -5737,7 +5741,8 @@ def run_ota(args, work, part):
         check(f"Issue #454 the Sparkplug task keeps >= {STACK_MARGIN_B} B of its stack free after "
               f"the OTA attempts by NCMD above and {OTA_404_ATTEMPTS} downloads with a Firmware "
               "SHA-256 that got a 404",
-              failed == OTA_404_ATTEMPTS and free_ota is not None and free_ota >= STACK_MARGIN_B,
+              failed == OTA_404_ATTEMPTS and free_ota is not None and free_ota >= STACK_MARGIN_B
+              and free_pre is not None and free_ota <= free_pre,   # one boot: the mark only goes down
               f"{failed} of {OTA_404_ATTEMPTS} 404 attempts failed as expected in {took_404:.0f} "
               f"s; free before the 404 attempts {free_pre} B; {line_ota or 'no stack line'}")
 
@@ -5778,12 +5783,12 @@ def run_ota(args, work, part):
                          and h["version"] == "1.3" for h in dl) and dl_stack,
               f"{len(dl)} connection(s): {hello_text(dl[0]) if dl else 'none'}; "
               f"{(dl_stack or ['no stack log'])[-1].strip()}")
-        free_new, line_new, h = sparkplug_stack(
-            gw, [r"^ota\s+e2e-v2 in ota_1, other slot \S+ \(previous\) \| firmware e2e-v2 installed"])
+        slots_rx = r"^ota\s+e2e-v2 in ota_1, other slot \S+ \(previous\) \| firmware e2e-v2 installed"
+        free_new, line_new, h = sparkplug_stack(gw, [slots_rx])
         print(f"stack of the new image after its update by NCMD: {line_new}", flush=True)
         check(f"Issue #454 the Sparkplug task of the new image keeps >= {STACK_MARGIN_B} B of its "
-              "stack free after the update by NCMD (the births on trial, the self-check and the "
-              "'installed' NDATA)",
+              "stack free after its boot on trial (the births, the self-check and the 'installed' "
+              "NDATA; the restart of the old image is not in this value)",
               conf2 is not None and free_new is not None and free_new >= STACK_MARGIN_B,
               f"installed {conf2 is not None}; {line_new or 'no stack line'}")
         # a power cut after the confirmation: still the new image, and its NBIRTH publishes the
@@ -5796,9 +5801,9 @@ def run_ota(args, work, part):
         check("FW-1 a confirmed image stays after a power cut (shell shows the slots); issue #144: "
               "the NBIRTH after the restart publishes the last result ('installed e2e-v2')",
               nb3 and metric(nb3[2], name="Node Info/Firmware").string_value == "e2e-v2"
-              and fw_state(nb3[2]) == "installed e2e-v2" and all(h.values()),
+              and fw_state(nb3[2]) == "installed e2e-v2" and h[slots_rx],
               f"NBIRTH firmware {metric(nb3[2], name='Node Info/Firmware').string_value!r}, state "
-              f"{fw_state(nb3[2])!r}; shell {list(h.values())}" if nb3 else "no NBIRTH")
+              f"{fw_state(nb3[2])!r}; shell {h[slots_rx]}" if nb3 else "no NBIRTH")
 
     finally:
         gw.kill()
