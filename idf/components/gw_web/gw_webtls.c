@@ -29,6 +29,7 @@
 #include "esp_log.h"
 #include "gw_storage.h"
 #include "gw_rng.h"
+#include "gw_tlsticket.h"
 #include "mbedtls/platform_time.h"
 #include "mbedtls/ssl_ticket.h"
 #include "ssl_misc.h"   /* mbedtls_ssl_handshake_params (mbedtls/library: an include dir of mbedtls) */
@@ -81,8 +82,9 @@ int __wrap_esp_mbedtls_free_rx_buffer(mbedtls_ssl_context *ssl)
  * Only the task of the HTTPS server then calls the wrapper below, so the context needs no lock.
  * If the setup fails, the server works without tickets, and the log gives one error. A key
  * rotation destroys one PSA key and imports a new one: the PSA key store frees and allocates
- * its memory (PSRAM) at run time, once for each lifetime, and once after the first SNTP
- * synchronization (the rotation uses the wall clock). This is the only allocation after the
+ * its memory (PSRAM) at run time: once for each lifetime, and after a step of the wall clock
+ * that ssl_ticket.c sees as the end of the lifetime (for example the first SNTP synchronization,
+ * or a step back). This is the only allocation after the
  * start, and it is in Mbed TLS.
  */
 #define WEB_TICKET_ALG       PSA_ALG_GCM
@@ -93,13 +95,21 @@ int __wrap_esp_mbedtls_free_rx_buffer(mbedtls_ssl_context *ssl)
 
 /* The Kconfig option GW_WEB_TLS_TICKETS depends on the Mbed TLS options of the tickets, on psk_ke
  * and early data off, and on the ticket and certificate hooks of esp-tls off: these would replace
- * the callbacks of server_tickets(). It is a required option (gw_sdkconfig_check.cmake), so a
- * build where it falls to n stops. */
+ * the callbacks of server_tickets(). gw_sdkconfig_check.cmake requires these options and the
+ * option itself. The lines below examine the macros of Mbed TLS too, also for a user config file
+ * of Mbed TLS that Kconfig does not see. */
+#if defined(MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_PSK_ENABLED)
+#error "Issue #448: psk_ke (TLS 1.3 PSK without ECDHE) needs a decision of the product owner"
+#endif
+#if defined(MBEDTLS_SSL_EARLY_DATA)
+#error "Issue #448: no early data (0-RTT) on the HTTPS server"
+#endif
 
 static const char *TAG = "web";
 static mbedtls_ssl_ticket_context *s_ticket;   /* PSRAM, for the whole run */
 static bool s_ticket_tried;
-static mbedtls_ms_time_t s_ticket_off_until;   /* after a failed ticket write: no tickets before */
+static bool s_ticket_failed;                   /* a ticket write failed ... */
+static mbedtls_time_t s_ticket_failed_at;      /* ... at this time of the wall clock */
 
 static int ticket_write(void *p_ticket, const mbedtls_ssl_session *session, unsigned char *start,
                         const unsigned char *end, size_t *tlen, uint32_t *lifetime)
@@ -113,14 +123,15 @@ static int ticket_write(void *p_ticket, const mbedtls_ssl_session *session, unsi
     /* A failure here stops this handshake after its Finished: TLS 1.3 has no empty ticket. An
      * example: a key rotation without memory for the new key. ssl_ticket.c sets the time of the
      * new key before it makes the key, so the active key then stays not valid, and each write
-     * fails, until the next rotation one lifetime later. For that time, server_tickets() gives
-     * the new sessions no ticket callbacks: no ticket and no resumption, and the handshakes work.
-     * Then Mbed TLS tries a new key again. */
+     * fails, until the next rotation. For that time, server_tickets() gives the new sessions no
+     * ticket callbacks: no ticket and no resumption, and the handshakes work. Then Mbed TLS tries
+     * a new key again. The time is on the wall clock, as in ssl_ticket.c (gw_tlsticket.h). */
     int r = mbedtls_ssl_ticket_write(p_ticket, session, start, end, tlen, lifetime);
     if (r != 0) {
-        s_ticket_off_until = mbedtls_ms_time() + CONFIG_GW_WEB_TLS_TICKET_LIFETIME_S * 1000LL;
-        ESP_LOGE(TAG, "TLS session tickets off for %d s: mbedtls_ssl_ticket_write -0x%04x",
-                 CONFIG_GW_WEB_TLS_TICKET_LIFETIME_S, -r);
+        s_ticket_failed = true;
+        s_ticket_failed_at = mbedtls_time(NULL);
+        ESP_LOGE(TAG, "TLS session tickets off until the next key (%d s at most): "
+                      "mbedtls_ssl_ticket_write -0x%04x", CONFIG_GW_WEB_TLS_TICKET_LIFETIME_S, -r);
     }
     return r;
 }
@@ -203,8 +214,10 @@ static void server_tickets(mbedtls_ssl_config *conf)
 {
     mbedtls_ssl_conf_tls13_key_exchange_modes(conf, WEB_TLS13_KEX_MODES);
     /* each session of esp-tls has its own configuration: a new session after a failed ticket
-     * write gets no ticket callbacks, for one lifetime (ticket_write) */
-    if (s_ticket != NULL && mbedtls_ms_time() >= s_ticket_off_until) {
+     * write gets no ticket callbacks while ssl_ticket.c keeps the key of that time (ticket_write) */
+    bool off = s_ticket_failed && gw_tlsticket_key_kept(mbedtls_time(NULL), s_ticket_failed_at,
+                                                        CONFIG_GW_WEB_TLS_TICKET_LIFETIME_S);
+    if (s_ticket != NULL && !off) {
         mbedtls_ssl_conf_session_tickets_cb(conf, ticket_write, mbedtls_ssl_ticket_parse, s_ticket);
         mbedtls_ssl_conf_cert_cb(conf, client_hello_cb);
     }
