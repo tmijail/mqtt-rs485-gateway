@@ -2890,7 +2890,8 @@ def check_web_cert(gw, work, node):
           f"restart {rs1}; {'switched' if used1 else 'no log line'}; status {st1}; presented "
           f"{fp1[:23]}..., GET {c4.get('sha256', '')[:23]}... {c4.get('source')}")
 
-    new = http("POST", "/api/web/certificate/new", b"")
+    # the handler makes a P-384 key and signs the certificate before its answer (#442)
+    new = http("POST", "/api/web/certificate/new", b"", timeout=scaled(60))
     nj = (as_json(new[2]) or {}).get("certificate") or {}
     # #442: the httpd task made a P-384 key and signed the certificate (before the restart: it
     # resets the high-water marks)
