@@ -224,6 +224,29 @@ bool gw_pem_store_ok(size_t files_now, size_t added, size_t bytes_after, char *w
     return true;
 }
 
+bool gw_pemload_space(const gw_pemsize_t *stored, size_t ns, size_t files_now, size_t bytes_now,
+                      const gw_pemsize_t *load, size_t n, bool *exists, char *why,
+                      size_t why_cap)
+{
+    size_t added = 0, after = bytes_now;
+    for (size_t i = 0; i < n; i++) {
+        bool again = false;
+        for (size_t j = 0; j < i; j++) {
+            again = again || strcmp(load[j].name, load[i].name) == 0;
+        }
+        const gw_pemsize_t *old = NULL;
+        for (size_t k = 0; k < ns && old == NULL; k++) {
+            old = strcmp(stored[k].name, load[i].name) == 0 ? &stored[k] : NULL;
+        }
+        exists[i] = old != NULL;
+        if (!again) {
+            added += old != NULL ? 0u : 1u;
+            after = after - (old != NULL ? old->size : 0u) + load[i].size;
+        }
+    }
+    return gw_pem_store_ok(files_now, added, after, why, why_cap);
+}
+
 size_t gw_nvs_str_entries(size_t len)
 {
     return 1u + (len + 1u + GW_NVS_ENTRY_BYTES - 1u) / GW_NVS_ENTRY_BYTES;

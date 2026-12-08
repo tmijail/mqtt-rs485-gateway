@@ -2267,7 +2267,8 @@ static esp_err_t files_put(httpd_req_t *req)
     }
     bool pair = query_get(req, "key_name", key_name, sizeof(key_name)) && key_name[0] != '\0';
     bool replace = query_one(req, "replace"), dry_run = query_one(req, "dry_run");
-    size_t max = (pair ? 2 : 1) * GW_PEM_FILE_MAX_BYTES;
+    /* a pair: the two files and the line end that the web UI puts between them (pemJoin) */
+    size_t max = pair ? 2 * GW_PEM_FILE_MAX_BYTES + 1 : GW_PEM_FILE_MAX_BYTES;
     if (req->content_len > max) {
         char msg[80];
         snprintf(msg, sizeof(msg), "body of %u bytes not accepted (maximum %u)",

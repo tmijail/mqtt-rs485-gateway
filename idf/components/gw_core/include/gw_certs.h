@@ -136,6 +136,25 @@ bool gw_pem_file_size_ok(const char *name, size_t len, char *why, size_t why_cap
 bool gw_pem_store_ok(size_t files_now, size_t added, size_t bytes_after, char *why,
                      size_t why_cap);
 
+/* #443: a file of the partition or of a load: its name and its size in bytes. */
+typedef struct {
+    char name[GW_FILE_SIZE];
+    size_t size;
+} gw_pemsize_t;
+
+/**
+ * #443: the limits of a load of @p n files (@p load) against the files of the partition.
+ * @p stored holds the @p ns files that the listing kept (name and size); @p files_now and
+ * @p bytes_now are the number and the total size of all the files of the partition. A name that
+ * is two times in the load counts once (gw_pemload_plan refuses that load later). @p exists[i]
+ * gets true when load[i] replaces a stored file, also when the result is false. The result:
+ * gw_pem_store_ok() of the files after the load (the stored files that the load does not
+ * replace, and the files of the load).
+ */
+bool gw_pemload_space(const gw_pemsize_t *stored, size_t ns, size_t files_now, size_t bytes_now,
+                      const gw_pemsize_t *load, size_t n, bool *exists, char *why,
+                      size_t why_cap);
+
 /**
  * #205: the SANs @p sans ("DNS:gw01.local,DNS:gw01,IP:192.168.1.50", the text of the web
  * certificate) contain the hostname @p host: a DNS name that is @p host, "<host>.local" or
