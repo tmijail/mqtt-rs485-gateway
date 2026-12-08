@@ -2715,6 +2715,50 @@ def presented_fp():
     return ":".join(f"{b:02X}" for b in hashlib.sha256(der).digest()) if der else ""
 
 
+def cert_algs(der):
+    """Issue #442: (the named curve, the signature algorithm) of the DER certificate @der, as
+    `openssl x509 -text` names them ("secp384r1", "ecdsa-with-SHA384"); "" when not found."""
+    out = subprocess.run(["openssl", "x509", "-inform", "DER", "-noout", "-text"], input=der,
+                         capture_output=True, check=False).stdout.decode(errors="replace")
+    curve = re.search(r"ASN1 OID: (\S+)", out)
+    sig = re.search(r"Signature Algorithm: (\S+)", out)
+    return (curve.group(1) if curve else "", sig.group(1) if sig else "")
+
+
+def check_web_cert_key(gw, t0):
+    """Issue #442 (stage 1 of #413) on GW22: the self-signed certificate of the first boot has an
+    EC P-384 key and an ECDSA signature with SHA-384 (key_type of GET /api/web/certificate and the
+    certificate presented). Measurements for the pull request: the time to make the key (the log
+    line of gw_webcert.c) and the time of 5 full TLS 1.3 handshakes with P-384 (a new client for
+    each, so no resumption). Then the stacks of the web server tasks after these handshakes."""
+    st, _, body = http("GET", "/api/web/certificate")
+    cur = (as_json(body) or {}).get("current") or {}
+    curve, sig = cert_algs(PEER_CERT.get("der", b""))
+    made = gw.find(r"HTTPS: key made in (\d+) ms", t0)
+    ms = re.search(r"in (\d+) ms", made[0]) if made else None
+    hs = [TlsResumer(HTTPS_PORT).connect() for _ in range(5)]
+    secs = [h["seconds"] for h in hs if h["ok"] and not h["reused"]]
+    med = f"{statistics.median(secs) * 1000:.0f} ms" if secs else "none"
+    print(f"Issue #442 the P-384 key of the first boot made in {ms.group(1) if ms else '?'} ms; "
+          f"full TLS 1.3 handshakes (P-384 group, P-384 certificate): median {med}, "
+          f"{', '.join(f'{x * 1000:.0f}' for x in secs)} ms", flush=True)
+    check("Issue #442 the self-signed certificate of the first boot has an EC P-384 key and an "
+          "ECDSA signature with SHA-384 (key_type of GET /api/web/certificate, and the certificate "
+          "presented); the log gives the time to make the key; 5 full TLS 1.3 handshakes with "
+          "new clients pass",
+          st == 200 and cur.get("key_type") == "EC P-384" and cur.get("source") == "first-boot"
+          and curve == "secp384r1" and sig == "ecdsa-with-SHA384" and ms is not None
+          and len(secs) == 5,
+          f"GET {st} key_type {cur.get('key_type')!r}; presented {curve or '?'} {sig or '?'}; "
+          f"key {ms.group(1) + ' ms' if ms else 'no log line'}; handshakes "
+          f"{[h['error'] or ('reused' if h['reused'] else 'ok') for h in hs]}")
+    _, hits = gw.shell("status", [r"^stack\s.* httpd \d+"])
+    line = (gw.find(r"^stack\s", list(hits.values())[0] or time.monotonic()) or [""])[-1]
+    print(f"Stacks after the full handshakes of #442: {line.strip()}", flush=True)
+    check_web_stacks(line, "after the full TLS 1.3 handshakes of #442 (P-384 certificate)",
+                     redirect=False)
+
+
 # Issue #267 (gw_rng.h): the steps of the entropy sources in a first boot, in this order
 RNG_BOOT_STEPS = [
     r"rng: SAR ADC entropy source on \(issue #267\)",
@@ -2810,9 +2854,10 @@ def check_web_cert(gw, work, node):
     dc = dry[1].get("certificate") or {}
     check("Issue #205 PUT /api/web/certificate?dry_run=1 examines the certificate of the plant: "
           "with its key 200 (subject, issuer, a chain of 2, SANs with the hostname, nothing "
-          "waits); a key that does not agree, or no key: 400; the CSRF check (403) and the "
-          "password (401) on the new routes",
+          "waits; #442: its EC P-256 key is accepted); a key that does not agree, or no key: 400; "
+          "the CSRF check (403) and the password (401) on the new routes",
           dry[0] == 200 and dc.get("subject") == "CN=gw22.plant.e2e, O=E2E plant"
+          and dc.get("key_type") == "EC P-256"
           and dc.get("issuer") == "CN=E2E plant CA" and dc.get("chain") == 2
           and dc.get("sans") == "DNS:gw22.plant.e2e,IP:127.0.0.1"
           and dc.get("hostname_in_sans") is True and g1.get("pending") is None
@@ -2865,11 +2910,12 @@ def check_web_cert(gw, work, node):
     c5 = g5.get("current") or {}
     check("Issue #205 POST /api/web/certificate/new: a new self-signed certificate for the "
           "hostname waits for the restart (201), and after the restart the server presents it "
-          "(source 'new')",
-          new[0] == 201 and nj.get("self_signed") is True and rs2 == 202 and used2 and st2 == 200
+          "(source 'new'); #442: its key is EC P-384",
+          new[0] == 201 and nj.get("self_signed") is True and nj.get("key_type") == "EC P-384"
+          and c5.get("key_type") == "EC P-384" and rs2 == 202 and used2 and st2 == 200
           and fp2 == nj.get("sha256") and fp2 not in (fp0, fp1) and c5.get("source") == "new"
           and c5.get("sans") == f"DNS:{node.lower()}.local,DNS:{node.lower()}",
-          f"new {new[0]} {nj.get('sha256', '')[:23]}...; restart {rs2}; status {st2}; presented "
+          f"new {new[0]} {nj.get('sha256', '')[:23]}... {nj.get('key_type')}; restart {rs2}; status {st2}; presented "
           f"{fp2[:23]}...; GET {c5.get('source')} {c5.get('sans')}")
 
 
@@ -4248,6 +4294,7 @@ def run_https(args, work):
           and hdr_p.get("location", "").startswith("https://"),
           f"GET -> {st_r} {loc}; PUT -> {st_p} {hdr_p.get('location')} {why_p[:120]!r}")
 
+    check_web_cert_key(gw, t0)
     check_rng_sequence(gw, t0)
     check_csrf(gw, t0)
     check_refused_bodies(gw, t0)

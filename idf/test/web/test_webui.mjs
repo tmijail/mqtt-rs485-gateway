@@ -8356,7 +8356,7 @@ test("a late final load of a closed load dialog does not close the next dialog (
     await waitText("#pf-msg", /^a\.pem loaded\./);
     await settle();
     assert.equal(await page.locator("#dlg[open]").count(), 1, "the new dialog stays open after the late final load of the closed dialog");
-    assert.match(await page.textContent("#dlg-b"), /The gateway makes a new key \(EC P-256\)/, "the new dialog keeps its body");
+    assert.match(await page.textContent("#dlg-b"), /The gateway makes a new key \(EC P-384\)/, "the new dialog keeps its body");
     assert.equal(await page.textContent("#dlg-t"), "Make a new self-signed certificate?");
     await page.click("#dlg-no");
 });

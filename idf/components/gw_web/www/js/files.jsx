@@ -143,7 +143,7 @@ async function wcNew() {
     const w = wc.value, c = w && w.current, h = w ? w.hostname : "gateway";
     if (!await ask({ title: "Make a new self-signed certificate?", action: "Make a new certificate", danger: true,
         fact: c ? `Now: ${cn(c.subject)} · ${wcShort(c)} · until ${c.not_after}` : "",
-        body: <ul><li>{`The gateway makes a new key (EC P-256) and a certificate for ${h}.local and ${h}, valid until 2099-12-31.`}</li><li>{c && c.source === "loaded" ? "It deletes the certificate of the plant and its key. To use them again, load them again." : "It replaces the current certificate and its key."}</li><li><b>The new certificate applies after a restart.</b></li><li>Then the browser gives a warning, because no CA signs the new certificate. Compare its SHA-256 fingerprint with the console of the gateway.</li></ul> })) return;
+        body: <ul><li>{`The gateway makes a new key (EC P-384) and a certificate for ${h}.local and ${h}, valid until 2099-12-31.`}</li><li>{c && c.source === "loaded" ? "It deletes the certificate of the plant and its key. To use them again, load them again." : "It replaces the current certificate and its key."}</li><li><b>The new certificate applies after a restart.</b></li><li>Then the browser gives a warning, because no CA signs the new certificate. Compare its SHA-256 fingerprint with the console of the gateway.</li></ul> })) return;
     const r = await api("POST", "/api/web/certificate/new");
     await loadCert();
     wcMsg.value = outcome(r, 201, "A new self-signed certificate waits for the restart.", "No new certificate");

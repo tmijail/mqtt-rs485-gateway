@@ -319,7 +319,7 @@ cat gw01.crt gw01.key | curl -k -u admin:<web password> -H "X-Requested-With: cu
  "current":{"source":"first-boot","subject":"CN=gw01, O=RS485 Sparkplug gateway",
             "issuer":"CN=gw01, O=RS485 Sparkplug gateway","sans":"DNS:gw01.local,DNS:gw01",
             "not_before":"2025-01-01","not_after":"2099-12-31","sha256":"A7:3C:…:15",
-            "chain":1,"self_signed":true,"key_type":"EC P-256","hostname_in_sans":true},
+            "chain":1,"self_signed":true,"key_type":"EC P-384","hostname_in_sans":true},
  "pending":null,"max_cert_bytes":3999,"max_key_bytes":3999}
 ```
 
