@@ -3137,6 +3137,8 @@ static esp_err_t redirect_any(httpd_req_t *req)
  * A session of this server has its TLS context only after its handshake (the same fact as
  * guard_shut). Without it, the session is in the failed open_fn: httpd_accept_conn() closes the
  * socket, one time. With it, this function closes the socket as esp_http_server does.
+ * If a later ESP-IDF closes the socket of a failed open_fn only one time, delete this function:
+ * else each failed handshake keeps its socket open (#450).
  */
 static void https_close(httpd_handle_t hd, int sockfd)
 {

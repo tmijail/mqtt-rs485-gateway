@@ -2253,11 +2253,9 @@ def s_client_resumed(port, sess, *opts, timeout=120):
     p = subprocess.Popen(["openssl", "s_client", "-connect", f"127.0.0.1:{port}", "-sess_out",
                           str(sess), *opts], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL)
-    end = time.monotonic() + scaled(timeout)
     try:
-        while (not sess.exists() or sess.stat().st_size == 0) and p.poll() is None \
-                and wait_left(end) > 0:
-            time.sleep(0.1)
+        wait_for(lambda: (sess.exists() and sess.stat().st_size > 0) or p.poll() is not None,
+                 scaled(timeout), 0.1)
     finally:
         try:
             p.stdin.close()
@@ -2269,6 +2267,9 @@ def s_client_resumed(port, sess, *opts, timeout=120):
         return False, "no ticket at the first connection"
     _, out = s_client(port, "-sess_in", str(sess), *opts, timeout=timeout, no_ticket=False)
     return bool(re.search(r"(^| / )Reused, TLSv1\.3", out)), out
+
+
+TLS12_CCS = b"\x14\x03\x03\x00\x01\x01"   # a ChangeCipherSpec record of TLS 1.2
 
 
 def tls12_ticket_hello(port, ticket, timeout=60):
@@ -2299,16 +2300,15 @@ def tls12_ticket_hello(port, ticket, timeout=60):
                 if not part:
                     break
                 data += part
-                if b"\x14\x03\x03\x00\x01\x01" in data:   # a ChangeCipherSpec record
+                ccs = data.find(TLS12_CCS)
+                if ccs >= 0:   # after the ChangeCipherSpec the records are encrypted
+                    del data[ccs:]
                     break
                 msgs, alert = _tls_handshake(bytes(data))
                 if alert or any(t == 11 for t, _ in msgs):
                     break
     except OSError:
         pass
-    ccs = data.find(b"\x14\x03\x03\x00\x01\x01")
-    if ccs >= 0:   # after the ChangeCipherSpec the records are encrypted
-        del data[ccs:]
     msgs, alert = _tls_handshake(bytes(data))
     if alert:
         return f"alert {alert[1]}"
@@ -2336,17 +2336,17 @@ def check_tls_resumption(gw, work):
     web = TlsTap(HTTPS_PORT)
     try:
         cl = TlsResumer(web.port)
-        full, resumed, hellos = [], [], []
-        for _ in range(6):   # 1 full handshake, then 5 resumed
-            since = time.monotonic()
-            r = cl.connect()
-            (resumed if r["reused"] else full).append(r)
-            if len(hellos) < 2:
-                hellos.append((r, tap_hello(web, since)))
-        for _ in range(4):   # 4 more full handshakes: a new session each time
+        since = time.monotonic()
+        first = cl.connect()   # a full handshake: the first ticket
+        h1 = tap_hello(web, since)
+        since = time.monotonic()
+        res2 = cl.connect()    # resumed with that ticket
+        h2 = tap_hello(web, since)
+        resumed = [res2] + [cl.connect() for _ in range(4)]
+        full = [first]
+        for _ in range(4):     # 4 more full handshakes: a new session each time
             cl.session = None
             full.append(cl.connect())
-        (first, h1), (res2, h2) = hellos
         ms_full = [round(r["seconds"] * 1000) for r in full if r["ok"]]
         ms_res = [round(r["seconds"] * 1000) for r in resumed if r["ok"]]
         med = {k: f"{statistics.median_high(v)} ms" if v else None
@@ -2360,11 +2360,11 @@ def check_tls_resumption(gw, work):
               first["ok"] and first["ticket"] and not first["reused"] and not h1.get("psk")
               and res2["ok"] and res2["reused"] and res2["ticket"] and h2.get("ticket")
               and h2.get("psk") and h2.get("group") == "secp384r1" and h2.get("version") == "1.3"
-              and h2.get("psk_modes") == ["psk_dhe_ke"] and len(resumed) == 5
-              and all(r["ok"] for r in resumed),
+              and h2.get("psk_modes") == ["psk_dhe_ke"]
+              and all(r["ok"] and r["reused"] for r in resumed),
               f"first: {first}, {hello_text(h1)}, psk {h1.get('psk')}; second: {res2}, "
               f"{hello_text(h2)}, ticket offered {h2.get('ticket') is not None} modes {h2.get('psk_modes')} psk "
-              f"{h2.get('psk')}; resumed {len(resumed)} of 5")
+              f"{h2.get('psk')}; resumed {sum(r['reused'] for r in resumed)} of {len(resumed)}")
 
         sess = work / "e2e-448.sess"
         res = {}
@@ -2372,8 +2372,7 @@ def check_tls_resumption(gw, work):
                            ("psk_ke", ("-tls1_3", "-groups", "P-384", "-allow_no_dhe_kex"))):
             since = time.monotonic()
             reused, out = s_client_resumed(web.port, sess, *opts)
-            hs = web.hellos(since)
-            res[name] = {"reused": reused, "out": out, "hello": hs[-1] if hs else {}}
+            res[name] = {"reused": reused, "out": out, "hello": tap_hello(web, since)}
         detail = "; ".join(f"{k}: reused {v['reused']}, {v['out']}, second "
                            f"{hello_text(v['hello'])}, modes {v['hello'].get('psk_modes')}, "
                            f"psk {v['hello'].get('psk')}" for k, v in res.items())
@@ -4283,12 +4282,8 @@ def run_https(args, work):
 ABANDONED_HANDSHAKES = 30
 
 
-def client_hello_bytes():
-    """The first flight of a TLS 1.3 client of Python with P-384 only (no HelloRetryRequest): the
-    ClientHello, from a memory BIO, without a socket."""
-    ctx = tls_client_ctx()
-    ctx.minimum_version = ssl.TLSVersion.TLSv1_3
-    ctx.set_ecdh_curve("secp384r1")
+def client_hello_bytes(ctx):
+    """The ClientHello of the client context @ctx, from a memory BIO, without a socket."""
     out = ssl.MemoryBIO()
     obj = ctx.wrap_bio(ssl.MemoryBIO(), out, server_side=False)
     try:
@@ -4300,7 +4295,7 @@ def client_hello_bytes():
 
 def stop_handshake(hello, tries=3):
     """Issue #450: one connection to the HTTPS port that sends @hello (a ClientHello) and closes
-    before the end of the handshake. A connection that times out before it opens is sent again
+    without the rest of the handshake. A connection that times out before it opens is sent again
     (a SYN that the emulated Ethernet dropped, #113). True when the ClientHello went out."""
     for _ in range(tries):
         try:
@@ -4315,9 +4310,10 @@ def stop_handshake(hello, tries=3):
 
 
 def check_abandoned_handshakes(gw):
-    """Issue #450 on GW22: TLS handshakes that the client stops. Each client sends a ClientHello and
-    closes its connection before the end of the handshake, so the open_fn of esp_https_server
-    fails ("httpd_accept_conn: session creation failed"). esp_http_server of ESP-IDF v6.1 closes
+    """Issue #450 on GW22: TLS handshakes that fail. Each client sends a TLS 1.3 ClientHello with
+    X25519 only, a group that the server does not have (#441), and closes its connection. The
+    server stops the handshake before its key exchange (no time for cryptography), and the open_fn
+    of esp_https_server fails ("httpd_accept_conn: session creation failed"). esp_http_server of ESP-IDF v6.1 closes
     such a socket two times; the close_fn of gw_web.c (https_close) leaves the close of such a
     session to httpd_accept_conn(). This check examines that each of these sockets is closed:
       * one at a time, each stopped handshake gives its "session creation failed" (up to a bound);
@@ -4327,20 +4323,20 @@ def check_abandoned_handshakes(gw):
     The second close() of ESP-IDF closes a socket of another task only when that task gets the same
     socket number in a short time between the two calls. The check of #64 (a PUT to the redirect
     just after a stopped handshake of the boot) shows that fault; this check does not."""
-    hello = client_hello_bytes()
+    ctx = tls_client_ctx()
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+    ctx.set_ecdh_curve("X25519")
+    hello = client_hello_bytes(ctx)
     rx = r"httpd_accept_conn: session creation failed"
-    # each handshake must add a line; a late line of check_tls12 (its stopped half handshake) can
-    # add one more, so the total is at least ABANDONED_HANDSHAKES
     t = time.monotonic()
     missing = None
-    for i in range(ABANDONED_HANDSHAKES):
-        before = len(gw.find(rx, t))
-        sent = stop_handshake(hello)
-        end = time.monotonic() + scaled(30)
-        while sent and len(gw.find(rx, t)) <= before and wait_left(end) > 0:
-            time.sleep(0.1)
-        if not sent or len(gw.find(rx, t)) <= before:
-            missing = f"handshake {i + 1}: " + ("not sent" if not sent else "no log line")
+    for i in range(ABANDONED_HANDSHAKES):   # one at a time: each one must give its log line
+        ti = time.monotonic()
+        if not stop_handshake(hello):
+            missing = f"handshake {i + 1}: not sent"
+            break
+        if gw.wait_log(rx, scaled(30), ti) is None:
+            missing = f"handshake {i + 1}: no log line"
             break
     failed = len(gw.find(rx, t))
     conns, answers, same = [], [], False
@@ -4351,11 +4347,11 @@ def check_abandoned_handshakes(gw):
             c.connect()
             conns.append(c)
         socks = []
+        auth = {"Authorization": "Basic " + base64.b64encode(
+            f"admin:{WEB_PASSWORD}".encode()).decode()}
         for _ in range(2):
             for c in conns:
-                c.request("GET", "/api/status", headers={
-                    "Authorization": "Basic " + base64.b64encode(
-                        f"admin:{WEB_PASSWORD}".encode()).decode()})
+                c.request("GET", "/api/status", headers=auth)
                 r = c.getresponse()
                 r.read()
                 answers.append(r.status)
@@ -4367,11 +4363,11 @@ def check_abandoned_handshakes(gw):
         for c in conns:
             c.close()
     st_r, _, why_r = http("GET", "/api/status?x=450", auth=None, plain=True)
-    check(f"Issue #450 {ABANDONED_HANDSHAKES} TLS handshakes that the client stops (more than the "
-          "sockets of lwIP), one at a time: each gives its 'session creation failed'; then three "
+    check(f"Issue #450 {ABANDONED_HANDSHAKES} TLS handshakes that fail (more than the sockets of "
+          "lwIP), one at a time: each gives its 'session creation failed'; then three "
           "keep-alive HTTPS sessions at the same time answer two requests each on the same "
-          "socket (no socket of a stopped handshake stayed open), and the HTTP redirect answers",
-          missing is None and failed >= ABANDONED_HANDSHAKES and answers == [200] * 6 and same
+          "socket (no socket of a failed handshake stayed open), and the HTTP redirect answers",
+          missing is None and answers == [200] * 6 and same
           and st_r == 301,
           f"failed handshakes {failed}; {missing or 'each one logged'}; keep-alive answers "
           f"{answers}, same sockets {same}; redirect {st_r} {why_r[:60]!r}")
@@ -4908,13 +4904,7 @@ def check_tls12(gw, since):
         r = b.getresponse()
         r.read()
         st_b0, sock_b = r.status, b.sock
-        inc, out = ssl.MemoryBIO(), ssl.MemoryBIO()
-        hs = tls_client_ctx().wrap_bio(inc, out)
-        try:
-            hs.do_handshake()
-        except ssl.SSLWantReadError:
-            pass
-        hello = out.read()
+        hello = client_hello_bytes(tls_client_ctx())
         a = socket.create_connection(("127.0.0.1", HTTPS_PORT), timeout=STALL_S + 12)
         ta = time.monotonic()
         a.sendall(hello[: len(hello) // 2])
@@ -5359,8 +5349,7 @@ def run_park_storm(gw, image, obs, ndata_t):
 
     poster = threading.Thread(target=post, daemon=True)
     poster.start()
-    receiving = gw.wait_log(r"fw: receiving a firmware upload", UPLOAD_STALL_S * ARGS.timeout_scale,
-                            asked)
+    receiving = gw.wait_log(r"fw: receiving a firmware upload", scaled(UPLOAD_STALL_S), asked)
     gw.console("storm 0")   # the transfer itself without the storm
     paused = gw.wait_log(r"console storm stopped", 15, receiving or asked)
     # an NDATA carries the State only when its text changes ("receiving e2e-bad" at 10 %), the

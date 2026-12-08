@@ -77,7 +77,6 @@ The firmware does not log the group of a connection. Mbed TLS 4.1 has no public 
 ## Tests
 
 - The host test `test_tlsgroups` examines the two lists: the IANA values, P-384 first, the groups of the default list, and the server list without X25519 and P-256. It also examines the check at boot.
-- The E2E scenario `tls` (node `GW12`) reads the handshakes of the MQTT client and of the HTTPS server. Refer to [E2E scenarios](e2e-scenarios.md#tls).
-- The E2E scenario `tls` (node `GW12`) also examines the session resumption of #448. Refer to [E2E scenarios](e2e-scenarios.md#tls).
+- The E2E scenario `tls` (node `GW12`) reads the handshakes of the MQTT client and of the HTTPS server, and the session resumption of #448. Refer to [E2E scenarios](e2e-scenarios.md#tls).
 - The E2E scenario `ota-fw1-ncmd` (node `GW40`) reads the handshakes of the firmware download. Refer to [E2E scenarios](e2e-scenarios.md#fw-1-ota-by-ncmd).
 - The firmware never ran on the board with these lists. The measurement of the handshake time on the board is open (#441).

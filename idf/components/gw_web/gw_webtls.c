@@ -122,30 +122,30 @@ static int ticket_write(void *p_ticket, const mbedtls_ssl_session *session, unsi
     return mbedtls_ssl_ticket_write(p_ticket, session, start, end, tlen, lifetime);
 }
 
-
 void gw_webtls_tickets_init(void)
 {
-    if (!s_ticket_tried) {
-        s_ticket_tried = true;
-        mbedtls_ssl_ticket_context *t = gw_storage_calloc(1, sizeof(*t));
-        if (t == NULL) {
-            ESP_LOGE(TAG, "TLS session tickets off: no memory for the context");
-            return;
-        }
-        mbedtls_ssl_ticket_init(t);
-        gw_rng_note("the keys of the TLS session tickets");   /* #267 */
-        int r = mbedtls_ssl_ticket_setup(t, WEB_TICKET_ALG, WEB_TICKET_KEY_TYPE, WEB_TICKET_KEY_BITS,
-                                         CONFIG_GW_WEB_TLS_TICKET_LIFETIME_S);
-        if (r != 0) {
-            ESP_LOGE(TAG, "TLS session tickets off: mbedtls_ssl_ticket_setup -0x%04x", -r);
-            mbedtls_ssl_ticket_free(t);
-            gw_storage_free(t);
-            return;
-        }
-        ESP_LOGI(TAG, "TLS 1.3 session tickets on (psk_dhe_ke, AES-256-GCM, %d s)",
-                 CONFIG_GW_WEB_TLS_TICKET_LIFETIME_S);
-        s_ticket = t;
+    if (s_ticket_tried) {
+        return;
     }
+    s_ticket_tried = true;
+    mbedtls_ssl_ticket_context *t = gw_storage_calloc(1, sizeof(*t));
+    if (t == NULL) {
+        ESP_LOGE(TAG, "TLS session tickets off: no memory for the context");
+        return;
+    }
+    mbedtls_ssl_ticket_init(t);
+    gw_rng_note("the keys of the TLS session tickets");   /* #267 */
+    int r = mbedtls_ssl_ticket_setup(t, WEB_TICKET_ALG, WEB_TICKET_KEY_TYPE, WEB_TICKET_KEY_BITS,
+                                     CONFIG_GW_WEB_TLS_TICKET_LIFETIME_S);
+    if (r != 0) {
+        ESP_LOGE(TAG, "TLS session tickets off: mbedtls_ssl_ticket_setup -0x%04x", -r);
+        mbedtls_ssl_ticket_free(t);
+        gw_storage_free(t);
+        return;
+    }
+    ESP_LOGI(TAG, "TLS 1.3 session tickets on (psk_dhe_ke, AES-256-GCM, %d s)",
+             CONFIG_GW_WEB_TLS_TICKET_LIFETIME_S);
+    s_ticket = t;
 }
 
 #if CONFIG_MBEDTLS_DYNAMIC_BUFFER
