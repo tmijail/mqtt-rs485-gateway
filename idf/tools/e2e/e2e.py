@@ -2892,6 +2892,13 @@ def check_web_cert(gw, work, node):
 
     new = http("POST", "/api/web/certificate/new", b"")
     nj = (as_json(new[2]) or {}).get("certificate") or {}
+    # #442: the httpd task made a P-384 key and signed the certificate (before the restart: it
+    # resets the high-water marks)
+    asked, _ = gw.shell("status", [r"^stack\s.* httpd \d+"])
+    line = (gw.find(r"^stack\s", asked) or [""])[-1]
+    print(f"Stacks after POST /api/web/certificate/new (#442): {line.strip()}", flush=True)
+    check_web_stacks(line, "after POST /api/web/certificate/new made a P-384 key (#442)",
+                     redirect=False)
     rs2, used2, st2, _ = restart()
     fp2 = presented_fp()
     _, g5, _ = get()

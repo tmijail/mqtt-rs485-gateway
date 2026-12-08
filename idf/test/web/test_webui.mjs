@@ -3948,7 +3948,7 @@ test("the HTTPS certificate: a new self-signed certificate, Discard and Restart 
         "POST /api/web/certificate/new": { status: 201, body: { ok: true } },
         "DELETE /api/web/certificate/pending": { status: 200, body: { ok: true } },
     }, () => w);
-    assert.match(await page.textContent("#wc"), /SourceSelf-signed by the gateway \(first boot\)SubjectCN=gw01, O=RS485 Sparkplug gatewaySANsDNS:gw01\.local, DNS:gw01Valid until2099-12-31SHA-256A7:3C:15/);
+    assert.match(await page.textContent("#wc"), /SourceSelf-signed by the gateway \(first boot\)SubjectCN=gw01, O=RS485 Sparkplug gatewaySANsDNS:gw01\.local, DNS:gw01Valid until2099-12-31KeyEC P-384SHA-256A7:3C:15/);
     await page.click("#wc-new");
     await dialog("Make a new self-signed certificate?");
     assert.equal(await page.textContent("#dlg .fact"), "Now: CN=gw01 · self-signed · until 2099-12-31");

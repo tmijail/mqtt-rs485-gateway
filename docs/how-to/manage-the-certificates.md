@@ -45,7 +45,7 @@ To cancel a certificate that waits for the restart, click **Discard**. The gatew
 
 ## Make a new self-signed certificate
 
-Do this procedure after a change of the hostname, when the card shows "The SANs do not contain the hostname". Do it also to remove the certificate of the plant.
+Do this procedure after a change of the hostname, when the card shows "The SANs do not contain the hostname". Do it also to remove the certificate of the plant. Do it also when the row **Key** of the card shows `EC P-256` for a self-signed certificate: an earlier firmware made that key, and the new certificate gets an EC P-384 key (#442).
 
 1. In the card **Certificates**, click **Make a new self-signed certificate**.
 2. Read the confirmation. Click **Make a new certificate**.

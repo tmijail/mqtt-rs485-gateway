@@ -39,17 +39,15 @@ static char s_src[16];
 
 /* #442 (#413, decision 2 of the product owner): the one place that selects the algorithm of a
  * key that the gateway makes itself, and the hash of its signatures: EC P-384 (secp384r1) with
- * ECDSA and SHA-384. The CSR of #438 must use this function too (export it then); a signature
- * with a key that the gateway did not make now (an older P-256 key, a loaded key) takes the hash
- * of that key, not MBEDTLS_MD_SHA384. A key that the owner loads can be of another type (P-256,
- * RSA): gw_webcert_put does not examine the type.
+ * ECDSA and SHA-384. The CSR of #438 must use this function too: export it then, and give its
+ * own gw_rng_note (#267) before the call, as generate() does. A signature with a key that the
+ * gateway did not make now (an older P-256 key, a loaded key) takes the hash of that key, not
+ * MBEDTLS_MD_SHA384. A key that the owner loads can be of another type (P-256, RSA):
+ * gw_webcert_put does not examine the type.
  * Makes the key into @p pk (initialized by the caller) and gives the hash for its signatures in
  * @p md. 0, or an error of PSA or mbedTLS. */
 static int make_key(mbedtls_pk_context *pk, mbedtls_md_type_t *md)
 {
-    /* issue #267: PSA takes the key from esp_fill_random() at this time (no DRBG with an earlier
-     * seed): the source of the radio after gw_net_start */
-    gw_rng_note("the key and the serial number of the web certificate");
     psa_crypto_init();
     psa_key_attributes_t a = PSA_KEY_ATTRIBUTES_INIT;
     psa_set_key_type(&a, PSA_KEY_TYPE_ECC_KEY_PAIR(PSA_ECC_FAMILY_SECP_R1));
@@ -72,12 +70,15 @@ static int make_key(mbedtls_pk_context *pk, mbedtls_md_type_t *md)
 /* A new key and self-signed certificate for @p hostname into @p cert and @p key. */
 static bool generate(const char *hostname, char *cert, size_t ccap, char *key, size_t kcap)
 {
+    /* issue #267: PSA takes the key from esp_fill_random() at this time (no DRBG with an earlier
+     * seed): the source of the radio after gw_net_start */
+    gw_rng_note("the key and the serial number of the web certificate");
     mbedtls_pk_context pk;
     mbedtls_pk_init(&pk);
     mbedtls_md_type_t md = MBEDTLS_MD_NONE;
     int r = make_key(&pk, &md);
     if (r != 0) {
-        ESP_LOGE(TAG, "HTTPS: key generation failed (%d)", r);
+        ESP_LOGE(TAG, "HTTPS: key generation failed (-0x%04x)", (unsigned)-r);
         mbedtls_pk_free(&pk);
         return false;
     }

@@ -48,7 +48,7 @@ At the first boot, and after a factory reset, the gateway makes a self-signed ce
 - The certificate has `CN=<hostname>` and the SANs `<hostname>.local` and `<hostname>`. It does not have the IP address, because DHCP can change the address.
 - The self-signed certificate is valid until 2099.
 - The gateway signs the self-signed certificate with ECDSA and SHA-384. In each full TLS handshake, the server signs with this P-384 key. A resumed handshake has no signature (#448).
-- A self-signed certificate of an earlier firmware has an EC P-256 key. The gateway keeps it. To get a P-384 key, make a new self-signed certificate.
+- A self-signed certificate of an earlier firmware has an EC P-256 key. The gateway keeps it. The row **Key** of the card **Certificates** shows the key type. To get a P-384 key, make a new self-signed certificate.
 - A certificate of the plant can have a different key type, for example EC P-256 or RSA. The gateway accepts it.
 - A change of the hostname does not change the certificate. The card **Certificates** then gives a warning. Make a new self-signed certificate.
 - The card **Certificates** loads the certificate of the plant, or makes a new self-signed certificate. Refer to [Manage the certificates](../how-to/manage-the-certificates.md).

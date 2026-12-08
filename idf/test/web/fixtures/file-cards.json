@@ -13,7 +13,7 @@
    "div.fld(span.lbl(label[for=i-ota.ca_file](\"CA file of the image server\") button.qi[aria-controls=xpl][aria-expanded=false][aria-label=About CA file of the image server][data-t=CA file of the image server][data-x=otaca][type=button](\"?\")) select#i-ota.ca_file[data-k=sel][data-p=ota.ca_file]=\"ca.pem\"(option=\"\"(\"(empty: the MQTT CA file, ca.pem)\") option=\"ca.pem\":selected(\"ca.pem\") option=\"gw01.crt\"(\"gw01.crt\")) span#fi-ota.ca_file.info(\"CN=ACME Plant Root CA · until 2034-03-01\") button.fload[aria-label=Load a file for CA file of the image server][data-kind=certificates][data-lbl=CA file of the image server][data-load=ota.ca_file][type=button](\"Load a file…\"))"
   ],
   "#wc": [
-   "dl.kv(dt(\"Source\") dd(\"Self-signed by the gateway (first boot)\") dt(\"Subject\") dd.mono(\"CN=gw01, O=RS485 Sparkplug gateway\") dt(\"SANs\") dd.mono(\"DNS:gw01.local, DNS:gw01\") dt(\"Valid until\") dd(\"2099-12-31\") dt(\"SHA-256\") dd.mono(\"A7:3C:15\"))",
+   "dl.kv(dt(\"Source\") dd(\"Self-signed by the gateway (first boot)\") dt(\"Subject\") dd.mono(\"CN=gw01, O=RS485 Sparkplug gateway\") dt(\"SANs\") dd.mono(\"DNS:gw01.local, DNS:gw01\") dt(\"Valid until\") dd(\"2099-12-31\") dt(\"Key\") dd(\"EC P-384\") dt(\"SHA-256\") dd.mono(\"A7:3C:15\"))",
    "div.row(button#wc-load[type=button](\"Load a certificate…\") button#wc-new[type=button](\"Make a new self-signed certificate\"))",
    "div#wc-msg.mut[aria-live=polite]"
   ],
@@ -65,7 +65,7 @@
    "p.lwarn[style=margin: 0px 0px 10px;](\"HTTPS is off (card Web interface). The web server does not use this certificate now.\")",
    "div.wbox[role=status](b(\"The SANs do not contain the hostname gw01.\") \" The browser gives a name warning at https://gw01.local/. Make a new self-signed certificate, or load a certificate with gw01.local in the SANs.\")",
    "div.pend[role=status](div(b(\"A new certificate waits for the restart.\") br \"CN=gw01 · issuer CN=ACME CA · until 2030-01-01\" br span.mut(\"Until the restart, this page uses the certificate below.\")) button#wc-rst[type=button](\"Restart now\") button#wc-dis[type=button](\"Discard\"))",
-   "dl.kv(dt(\"Source\") dd(\"Loaded: plant CA\") dt(\"Subject\") dd.mono(\"CN=gw01, O=RS485 Sparkplug gateway\") dt(\"Issuer\") dd.mono(\"CN=ACME CA\") dt(\"SANs\") dd.mono(\"none\") dt(\"Valid until\") dd(\"2099-12-31\") dt(\"SHA-256\") dd.mono(\"A7:3C:15\"))",
+   "dl.kv(dt(\"Source\") dd(\"Loaded: plant CA\") dt(\"Subject\") dd.mono(\"CN=gw01, O=RS485 Sparkplug gateway\") dt(\"Issuer\") dd.mono(\"CN=ACME CA\") dt(\"SANs\") dd.mono(\"none\") dt(\"Valid until\") dd(\"2099-12-31\") dt(\"Key\") dd(\"EC P-384\") dt(\"SHA-256\") dd.mono(\"A7:3C:15\"))",
    "div.row(button#wc-load[type=button](\"Load a certificate…\") button#wc-new[type=button](\"Make a new self-signed certificate\"))",
    "div#wc-msg.mut[aria-live=polite]"
   ],

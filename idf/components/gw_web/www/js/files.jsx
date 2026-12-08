@@ -130,7 +130,7 @@ function Cert() {
                 <div><b>A new certificate waits for the restart.</b><br />{`${cn(p.subject)} · ${p.self_signed ? "self-signed" : `issuer ${cn(p.issuer)}`} · until ${p.not_after}`}<br /><span class="mut">Until the restart, this page uses the certificate below.</span></div>
                 <button type="button" id="wc-rst" onClick={wcRestart}>Restart now</button><button type="button" id="wc-dis" onClick={wcDiscard}>Discard</button>
             </div>}
-            {c ? <dl class="kv"><dt>Source</dt><dd>{WCSRC[c.source] || c.source}</dd><dt>Subject</dt><dd class="mono">{c.subject}</dd>{!c.self_signed && <><dt>Issuer</dt><dd class="mono">{c.issuer}</dd></>}<dt>SANs</dt><dd class="mono">{(c.sans || "none").replace(/,/g, ", ")}</dd><dt>Valid until</dt><dd>{wcUntil(c.not_after)}</dd><dt>SHA-256</dt><dd class="mono">{c.sha256}</dd></dl>
+            {c ? <dl class="kv"><dt>Source</dt><dd>{WCSRC[c.source] || c.source}</dd><dt>Subject</dt><dd class="mono">{c.subject}</dd>{!c.self_signed && <><dt>Issuer</dt><dd class="mono">{c.issuer}</dd></>}<dt>SANs</dt><dd class="mono">{(c.sans || "none").replace(/,/g, ", ")}</dd><dt>Valid until</dt><dd>{wcUntil(c.not_after)}</dd><dt>Key</dt><dd>{c.key_type}</dd><dt>SHA-256</dt><dd class="mono">{c.sha256}</dd></dl>
                 : <p class="mut">No certificate yet. The gateway makes one at the next boot with HTTPS on.</p>}
         </>}
         <div class="row"><button type="button" id="wc-load" onClick={wcLoad}>Load a certificate…</button><button type="button" id="wc-new" onClick={wcNew}>Make a new self-signed certificate</button></div>
