@@ -213,18 +213,20 @@ static void test_pem_limits(void)
     TEST_ASSERT_EQUAL_STRING("ca.pem: 32769 bytes (1 to 32768)", why);
     TEST_ASSERT_FALSE(gw_pem_file_size_ok("ca.pem", 0, why, sizeof(why)));
     /* the number of files: 16 at most */
-    TEST_ASSERT_TRUE(gw_pem_store_ok(15, 16, 1000, why, sizeof(why)));
-    TEST_ASSERT_FALSE(gw_pem_store_ok(16, 17, 1000, why, sizeof(why)));
+    TEST_ASSERT_TRUE(gw_pem_store_ok(15, 1, 1000, why, sizeof(why)));
+    TEST_ASSERT_TRUE(gw_pem_store_ok(16, 0, 1000, why, sizeof(why)));   /* a replace */
+    TEST_ASSERT_FALSE(gw_pem_store_ok(16, 1, 1000, why, sizeof(why)));
     TEST_ASSERT_EQUAL_STRING("the gateway holds 16 PEM files and the maximum is 16: remove a file "
                              "first", why);
+    TEST_ASSERT_FALSE(gw_pem_store_ok(15, 2, 1000, why, sizeof(why)));   /* a pair */
     /* the total: 12 files at the limit fit; a byte more does not */
-    TEST_ASSERT_EQUAL_INT(12 * GW_PEM_FILE_MAX_BYTES, GW_PEM_TOTAL_MAX_BYTES);
-    TEST_ASSERT_TRUE(gw_pem_store_ok(11, 12, GW_PEM_TOTAL_MAX_BYTES, why, sizeof(why)));
-    TEST_ASSERT_FALSE(gw_pem_store_ok(12, 12, GW_PEM_TOTAL_MAX_BYTES + 1, why, sizeof(why)));
+    TEST_ASSERT_EQUAL_INT(393216, GW_PEM_TOTAL_MAX_BYTES);
+    TEST_ASSERT_TRUE(gw_pem_store_ok(11, 1, GW_PEM_TOTAL_MAX_BYTES, why, sizeof(why)));
+    TEST_ASSERT_FALSE(gw_pem_store_ok(12, 0, GW_PEM_TOTAL_MAX_BYTES + 1, why, sizeof(why)));
     TEST_ASSERT_EQUAL_STRING("after the load, the PEM files have 393217 bytes and the maximum for "
                              "all files together is 393216: remove a file first", why);
     /* the count comes first */
-    TEST_ASSERT_FALSE(gw_pem_store_ok(16, 17, GW_PEM_TOTAL_MAX_BYTES + 1, why, sizeof(why)));
+    TEST_ASSERT_FALSE(gw_pem_store_ok(16, 1, GW_PEM_TOTAL_MAX_BYTES + 1, why, sizeof(why)));
     TEST_ASSERT_NOT_NULL(strstr(why, "PEM files and the maximum is 16"));
 }
 

@@ -1849,6 +1849,13 @@ def as_json(body):
         return None
 
 
+def pem_put(name, data, q=""):
+    """PUT /api/files?name=<name><q> with the PEM text @data: (status, the JSON answer or {})."""
+    st, _, body = http("PUT", f"/api/files?name={name}{q}", data,
+                       headers={"Content-Type": "application/x-pem-file"})
+    return st, as_json(body) or {}
+
+
 # ---------------------------------------------------------------- storage partition variants
 
 def storage_partition(name="storage"):
@@ -2530,11 +2537,7 @@ def check_pem_files(gw, obs, node, pki, t0):
         st, _, body = http("PUT", "/api/config?dry_run=1", d)
         return st, as_json(body) or {}
 
-    def put(name, data, q=""):
-        st, _, body = http("PUT", f"/api/files?name={name}{q}", data,
-                           headers={"Content-Type": "application/x-pem-file"})
-        return st, as_json(body) or {}
-
+    put = pem_put
     ca = pki["ca.pem"].read_bytes()
     st0, j0 = dry({"enabled": True, "ca_file": "missing.pem"})
     st1, j1 = put("missing.pem", ca)
@@ -2600,88 +2603,85 @@ def check_pem_files(gw, obs, node, pki, t0):
           f"NBIRTH {nb is not None}")
 
 
-PEM_FILE_MAX = 32768       # #443: GW_PEM_FILE_MAX_BYTES
-PEM_TOTAL_MAX = 393216     # #443: GW_PEM_TOTAL_MAX_BYTES
-CFG_MAX_BLOCKS = 33        # CONFIG_GW_CONFIG_MAX_BYTES (128 KiB) in blocks of 4 KiB of LittleFS
+PEM_FILE_MAX = 32768       # #443: GW_PEM_FILE_MAX_BYTES, the value that GET /api/files must give
+PEM_TOTAL_MAX = 393216     # #443: GW_PEM_TOTAL_MAX_BYTES, the same
 
 
-def big_ca(pki, size=PEM_FILE_MAX):
-    """#443: a CA file of exactly @size bytes: RSA-4096 certificates (one key, self-signed, as a
-    CA file for a migration can hold) and the E2E CA last, after explanatory text (RFC 7468,
-    section 5.2: text before a block is permitted) that gives the exact size. Returns (bytes, the
-    number of certificates)."""
+def pem_padded(body, size=PEM_FILE_MAX):
+    """#443: PEM text of exactly @size bytes: explanatory text before the blocks of @body (RFC
+    7468, section 5.2: text before a block is permitted; mbedTLS skips it)."""
+    pad = size - len(body)
+    return b"E2E PEM file of #443".ljust(pad - 1, b".") + b"\n" + body
+
+
+def big_ca(pki):
+    """#443: a CA file of exactly PEM_FILE_MAX bytes: RSA-4096 certificates (one key, self-signed,
+    as a CA file for a migration can hold) and the E2E CA last. Returns (bytes, the number of
+    certificates)."""
     d = pki["ca.pem"].parent
     key = d / "rsa4096.key"
-    if not key.exists():
-        subprocess.run(["openssl", "genrsa", "-out", str(key), "4096"], check=True,
-                       capture_output=True)
+    subprocess.run(["openssl", "genrsa", "-out", str(key), "4096"], check=True,
+                   capture_output=True)
     ca = pki["ca.pem"].read_bytes()
     certs = []
     while True:
-        i = len(certs)
-        out = d / f"rsa4096-{i}.pem"
-        if not out.exists():
-            subprocess.run(["openssl", "req", "-x509", "-new", "-key", str(key), "-sha256",
-                            "-days", "30", "-subj", f"/CN=E2E RSA-4096 CA {i}", "-out", str(out)],
-                           check=True, capture_output=True)
+        out = d / f"rsa4096-{len(certs)}.pem"
+        subprocess.run(["openssl", "req", "-x509", "-new", "-key", str(key), "-sha256", "-days",
+                        "30", "-subj", f"/CN=E2E RSA-4096 CA {len(certs)}", "-out", str(out)],
+                       check=True, capture_output=True)
         c = out.read_bytes()
-        if sum(map(len, certs)) + len(c) + len(ca) + 128 > size:
+        if sum(map(len, certs)) + len(c) + len(ca) + 128 > PEM_FILE_MAX:
             break
         certs.append(c)
-    body = b"".join(certs) + ca
-    pad = size - len(body)
-    text = b"E2E CA file of #443: RSA-4096 certificates and the E2E test CA" \
-        .ljust(pad - 1, b".") + b"\n"
-    return text + body, len(certs) + 1
+    return pem_padded(b"".join(certs) + ca), len(certs) + 1
 
 
 def check_pem_size(pki):
     """#443 on GW15: the limit of 32768 bytes for one PEM file, and of 393216 bytes for all of them.
-    A CA file of exactly 32768 bytes replaces missing.pem (201, all its certificates counted); one
-    byte more is refused (413). Copies of it fill the partition to the total: the copy that goes
-    above it is refused (507), and the LittleFS partition still has the space of the worst case of
-    the configuration (four documents of 128 KiB: config.json, its .tmp, config.prev.json and
+    A CA file of exactly 32768 bytes (RSA-4096 certificates and the E2E CA) replaces missing.pem
+    (201, all its certificates counted); one byte more is refused (413). Copies of the E2E CA,
+    padded to 32768 bytes, fill the partition to the total: the copy that goes above it is refused
+    (507), and the LittleFS partition still has the space of the worst case of the configuration
+    (four documents of CONFIG_GW_CONFIG_MAX_BYTES: config.json, its .tmp, config.prev.json and
     config.next.json). The copies are then removed. Returns the number of certificates of the
-    file, for the restart."""
-    def put(name, data, q=""):
-        st, _, body = http("PUT", f"/api/files?name={name}{q}", data,
-                           headers={"Content-Type": "application/x-pem-file"})
-        return st, as_json(body) or {}
-
+    CA file, for the restart."""
     def listing():
         return as_json(http("GET", "/api/files")[2]) or {}
 
     big, count = big_ca(pki)
-    over = put("over.pem", b"\n" + big)
-    at = put("missing.pem", big, "&replace=1")
+    filler = pem_padded(pki["ca.pem"].read_bytes())
+    over = pem_put("over.pem", b"\n" + big)
+    at = pem_put("missing.pem", big, "&replace=1")
     f = at[1].get("files", [{}])[0]
     j0 = listing()
     # the copies: up to the total, then one more
-    room = PEM_TOTAL_MAX - (j0.get("total_bytes") or 0)
-    k = room // PEM_FILE_MAX
-    fill = [put(f"big{i}.pem", big)[0] for i in range(k)]
+    k = (PEM_TOTAL_MAX - (j0.get("total_bytes") or 0)) // PEM_FILE_MAX
+    fill = [pem_put(f"fill{i}.pem", filler)[0] for i in range(k)]
     j1 = listing()
-    above = put("big-over.pem", big)
+    above = pem_put("fill-over.pem", filler)
     free = (j1.get("fs_total_bytes") or 0) - (j1.get("fs_used_bytes") or 0)
+    # LittleFS: n / 4088 + 1 blocks of 4 KiB for a file of n bytes (gw_storage.c, #443)
+    cfg_blocks = sdkconfig_int(ARGS.sdkconfig, "GW_CONFIG_MAX_BYTES") // 4088 + 1
     print(f"  #443 LittleFS with {j1.get('count')} PEM files of {j1.get('total_bytes')} bytes: "
           f"{j1.get('fs_used_bytes')} of {j1.get('fs_total_bytes')} bytes used", flush=True)
-    removed = [http("DELETE", f"/api/files/big{i}.pem")[0] for i in range(k)]
+    removed = [http("DELETE", f"/api/files/fill{i}.pem")[0] for i in range(k)]
     check("Issue #443 a PEM file of 32768 bytes (RSA-4096 certificates and the E2E CA) is "
           "accepted with all its certificates, a file of 32769 bytes is refused (413); GET "
           "/api/files gives the limits (32768 bytes, 393216 in total); the PEM files fill to the "
           "total, the next file is refused (507), and the partition keeps the space of four "
-          "configuration documents of 128 KiB",
+          "configuration documents of CONFIG_GW_CONFIG_MAX_BYTES",
           over[0] == 413 and at[0] == 201 and f.get("size") == PEM_FILE_MAX
           and f.get("count") == count and f.get("replaced") is True
           and j0.get("max_file_bytes") == PEM_FILE_MAX
           and j0.get("max_total_bytes") == PEM_TOTAL_MAX and k > 0 and all(c == 201 for c in fill)
-          and j1.get("count", 0) <= 16 and (j1.get("total_bytes") or 0) <= PEM_TOTAL_MAX
+          and j1.get("count", 0) < 16 and (j1.get("total_bytes") or 0) <= PEM_TOTAL_MAX
           and above[0] == 507 and "for all files together" in above[1].get("error", "")
-          and free >= 4 * CFG_MAX_BLOCKS * 4096 and all(c == 200 for c in removed),
+          and free >= 4 * cfg_blocks * 4096 and all(c == 200 for c in removed),
           f"32769 B {over[0]}; 32768 B {at[0]} size {f.get('size')} count {f.get('count')}/"
           f"{count}; limits {j0.get('max_file_bytes')}/{j0.get('max_total_bytes')}; copies {fill} "
-          f"-> {j1.get('count')} files, {j1.get('total_bytes')} B, free {free} B; next {above[0]} "
-          f"{above[1].get('error', '')[:90]!r}; removed {removed}")
+          f"-> {j1.get('count')} files, {j1.get('total_bytes')} B, free {free} B (need "
+          f"{4 * cfg_blocks * 4096}); next {above[0]} {above[1].get('error', '')[:90]!r}; "
+          f"removed {removed}")
     return count
 
 

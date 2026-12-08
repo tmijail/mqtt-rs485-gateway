@@ -163,10 +163,10 @@ esp_err_t gw_pem_put(const char *name, const char *data, size_t len, gw_pem_info
 typedef struct {
     char name[GW_FILE_SIZE];
     size_t size;
-} file_name_t;
+} stored_t;
 
 typedef struct {
-    file_name_t *names;
+    stored_t *names;
     size_t count, total, cap;
 } count_t;
 
@@ -182,7 +182,7 @@ static void count_one(void *ctx, const char *name, size_t size)
 }
 
 /* The stored file @p name, or NULL. */
-static const file_name_t *listed(const count_t *c, const char *name)
+static const stored_t *listed(const count_t *c, const char *name)
 {
     for (size_t i = 0; i < c->count && i < c->cap; i++) {
         if (strcmp(c->names[i].name, name) == 0) {
@@ -230,32 +230,27 @@ esp_err_t gw_pem_load(gw_pem_load_t *f, size_t n, bool replace, bool dry_run, ch
         if (!gw_pem_file_size_ok(f[i].name, f[i].len, why, why_cap)) {
             return ESP_ERR_INVALID_SIZE;
         }
-        gw_pem_info_text(f[i].pem, f[i].len, &f[i].info);
-        snprintf(f[i].info.name, sizeof(f[i].info.name), "%s", f[i].name);
-        if (f[i].info.kind == GW_PEM_OTHER) {
-            snprintf(why, why_cap, "%s is not PEM: give PEM certificates or an unencrypted PEM "
-                     "private key (a PEM file is text that starts with -----BEGIN)", f[i].name);
-            return ESP_ERR_INVALID_ARG;
-        }
     }
-    /* the files of the partition: the names that exist, their number and their sizes */
-    count_t c = {.names = gw_storage_calloc(GW_PEM_FILES_MAX + 4, sizeof(file_name_t)),
+    if (n == 2 && strcmp(f[0].name, f[1].name) == 0) {
+        snprintf(why, why_cap, "give the certificate and the key two different names");
+        return ESP_ERR_INVALID_ARG;
+    }
+    /* the files of the partition, before the parse (#443): a load above a limit costs no parse */
+    count_t c = {.names = gw_storage_calloc(GW_PEM_FILES_MAX + 4, sizeof(stored_t)),
                  .cap = GW_PEM_FILES_MAX + 4};
     if (c.names == NULL) {
         snprintf(why, why_cap, "no memory");
         return ESP_ERR_NO_MEM;
     }
     gw_storage_list_files(count_one, &c);
-    /* #443: the number and the total size of the files after the load */
+    /* #443: the new files and the total size of the files after the load */
     size_t added = 0, bytes = 0, after = c.total;
     for (size_t i = 0; i < n; i++) {
-        const file_name_t *old = listed(&c, f[i].name);
+        const stored_t *old = listed(&c, f[i].name);
         f[i].exists = old != NULL;
         added += f[i].exists ? 0 : 1;
         bytes += f[i].len;
-        /* the same name two times: gw_pemload_plan refuses it below; count it once here */
-        bool dup = i > 0 && strcmp(f[0].name, f[i].name) == 0;
-        after = after - (old != NULL && !dup ? old->size : 0) + f[i].len;
+        after = after - (old != NULL ? old->size : 0) + f[i].len;
     }
     size_t files = c.count;
     gw_storage_free(c.names);
@@ -266,8 +261,17 @@ esp_err_t gw_pem_load(gw_pem_load_t *f, size_t n, bool replace, bool dry_run, ch
             return ESP_ERR_INVALID_STATE;
         }
     }
-    if (!gw_pem_store_ok(files, files + added, after, why, why_cap)) {
+    if (!gw_pem_store_ok(files, added, after, why, why_cap)) {
         return ESP_FAIL;
+    }
+    for (size_t i = 0; i < n; i++) {
+        gw_pem_info_text(f[i].pem, f[i].len, &f[i].info);
+        snprintf(f[i].info.name, sizeof(f[i].info.name), "%s", f[i].name);
+        if (f[i].info.kind == GW_PEM_OTHER) {
+            snprintf(why, why_cap, "%s is not PEM: give PEM certificates or an unencrypted PEM "
+                     "private key (a PEM file is text that starts with -----BEGIN)", f[i].name);
+            return ESP_ERR_INVALID_ARG;
+        }
     }
     /* the blocks of the new files (a file of GW_PEM_FILE_MAX_BYTES takes 9 blocks of 4 KiB) and
      * a block for the metadata of each */

@@ -48,6 +48,18 @@ static const char *TAG = "storage";
 #define NVS_CFG_PREV "cfg_prev"  /* issue #146: its record (gw_cfgprev.h) */
 #define MIG_COPY_NAME CFG_MOUNT "/.nvsmig"   /* issue #94: the NVS migration copy */
 #define CFG_MAX     CONFIG_GW_CONFIG_MAX_BYTES
+
+/* #443: the budget of the partition 'storage' (partitions.csv: 1 MiB, 256 blocks of 4 KiB). A
+ * file of n bytes takes n / 4088 + 1 blocks at most (LittleFS keeps pointers of 4 bytes in each
+ * block after the first one: 8 bytes or less for each block on average). The worst case of the
+ * configuration (config.json, its .tmp, config.prev.json, config.next.json), the superblock and
+ * the PEM files (GW_PEM_TOTAL_MAX_BYTES in GW_PEM_FILES_MAX files) must fit, so a save always has
+ * its space. A larger CONFIG_GW_CONFIG_MAX_BYTES needs a smaller total of the PEM files. */
+#define FS_BLOCKS          256
+#define FS_FILE_BLOCKS(n)  ((n) / 4088 + 1)
+_Static_assert(4 * FS_FILE_BLOCKS(CFG_MAX) + 2 +
+                   GW_PEM_TOTAL_MAX_BYTES / 4088 + GW_PEM_FILES_MAX <= FS_BLOCKS,
+               "the PEM files and four configuration documents do not fit in the partition");
 #define NVS_SECRETS "secrets"     /* CFG-7: never in the JSON document */
 #define NVS_GW      "gw"
 #define NVS_LKG     "lkg_net"     /* network of the last valid configuration (recovery) */
@@ -1976,6 +1988,14 @@ static bool mount(bool format_if_needed, esp_err_t *why)
         *why = err;
     }
     s_mounted = err == ESP_OK;
+    size_t total = 0, used = 0;
+    if (s_mounted && esp_littlefs_info("storage", &total, &used) == ESP_OK &&
+        total < FS_BLOCKS * 4096u) {
+        /* #443: the budget above assumes the partition of partitions.csv */
+        ESP_LOGE(TAG, "LittleFS 'storage' has %u bytes, less than %u: the PEM files can fill it "
+                      "and stop a save of the configuration", (unsigned)total,
+                 (unsigned)(FS_BLOCKS * 4096u));
+    }
     return s_mounted;
 }
 

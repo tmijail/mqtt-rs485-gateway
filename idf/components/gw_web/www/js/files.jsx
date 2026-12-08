@@ -207,7 +207,7 @@ function Files() {
         <p class="hint" id="pf-note" style="margin:6px 0 10px">{`You cannot remove a file that the saved configuration uses. Select another file in the card MQTT or Firmware updates, save, and then remove it. The gateway never sends a private key back to the browser.${known ? "" : " The gateway cannot read the saved configuration, so it removes no file."}`}</p>
         <div class="row"><button type="button" id="pf-load" disabled={!!(fs && i.max_files && i.count >= i.max_files)} onClick={() => pfDialog(null)}>Load a file…</button>
             <span class="mut">{fs ? `${plur(i.count || fs.length, "file")} · ${kib(i.total_bytes || 0)}` : ""}</span>
-            {i.max_files ? <span class="hint">{`Up to ${i.max_files} files, ${Math.round(i.max_file_bytes / 1024)} KB each${i.max_total_bytes ? `, ${Math.round(i.max_total_bytes / 1024)} KB in total` : ""}.`}</span> : null}</div>
+            {i.max_files ? <span class="hint">{`Up to ${i.max_files} files, ${Math.round(i.max_file_bytes / 1024)} KB each, ${Math.round(i.max_total_bytes / 1024)} KB in total.`}</span> : null}</div>
         <Msg id="pf-msg" m={pfMsg} />
     </>;
 }

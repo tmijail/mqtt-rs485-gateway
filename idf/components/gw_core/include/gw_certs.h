@@ -37,12 +37,12 @@ extern "C" {
  * take 144 blocks. The worst case of the configuration takes 132 blocks: config.json,
  * config.prev.json, config.next.json and config.json.tmp, each CONFIG_GW_CONFIG_MAX_BYTES
  * (128 KiB, 33 blocks). The superblock takes 2. That leaves 122 blocks for the PEM files. With
- * the total below, the PEM files take 113 blocks at most (384 KiB / 4088 bytes of data for each
+ * the total below, the PEM files take 112 blocks at most (384 KiB / 4088 bytes of data for each
  * block, plus a part block for each of the 16 files), thus a save of the configuration always
- * has its space. */
+ * has its space. gw_storage.c examines this budget at compile time. */
 #define GW_PEM_FILES_MAX       16       /* PEM files in the LittleFS partition */
 #define GW_PEM_FILE_MAX_BYTES  32768    /* one PEM file (a chain of certificates, a key) */
-#define GW_PEM_TOTAL_MAX_BYTES 393216   /* all PEM files together (384 KiB) */
+#define GW_PEM_TOTAL_MAX_BYTES (12 * GW_PEM_FILE_MAX_BYTES)   /* all PEM files (384 KiB) */
 
 typedef enum {
     GW_PEM_OTHER = 0,     /* not a PEM certificate or an unencrypted PEM private key */
@@ -129,11 +129,11 @@ bool gw_pem_file_size_ok(const char *name, size_t len, char *why, size_t why_cap
 /**
  * #443: the PEM files of the partition after a load: GW_PEM_FILES_MAX files at most and
  * GW_PEM_TOTAL_MAX_BYTES together at most. @p files_now is the number of the files before the
- * load; @p files_after and @p bytes_after are the number and the total size after it (the
- * stored files that the load does not replace, and the files of the load). False with the
- * reason in @p why.
+ * load, @p added the files of the load with a new name, and @p bytes_after the total size after
+ * the load (the stored files that the load does not replace, and the files of the load). False
+ * with the reason in @p why.
  */
-bool gw_pem_store_ok(size_t files_now, size_t files_after, size_t bytes_after, char *why,
+bool gw_pem_store_ok(size_t files_now, size_t added, size_t bytes_after, char *why,
                      size_t why_cap);
 
 /**

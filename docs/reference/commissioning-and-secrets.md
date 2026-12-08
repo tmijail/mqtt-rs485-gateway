@@ -88,7 +88,7 @@ The PEM files for MQTT TLS and for the image server stay in the LittleFS partiti
   - 393216 bytes (384 KiB) for all the PEM files together (`GW_PEM_TOTAL_MAX_BYTES`, #443). Thus 12 files of 32768 bytes fill the total.
 - The `storage` partition has 1 MiB (256 blocks of 4 KiB). LittleFS gives one block or more to each file. A file of 32768 bytes uses 9 blocks, because LittleFS keeps pointers in each block after the first block.
 - The worst case of the configuration uses 132 blocks: four documents of 128 KiB (`config.json`, its temporary copy during a save, `config.prev.json` and `config.next.json`). The superblock uses 2 blocks. Thus 122 blocks stay for the PEM files.
-- Without the total, 16 files of 32768 bytes use 144 blocks. Then a save of the configuration can fail. With the total, the PEM files use 113 blocks at most.
+- Without the total, 16 files of 32768 bytes use 144 blocks. Then a save of the configuration can fail. With the total, the PEM files use 112 blocks at most. The firmware build examines this budget, and the boot logs an error when the partition is smaller.
 - A load that goes above a limit gets the status `507` and the reason, for example `the maximum for all files together is 393216`. The web UI shows the reason at the file field or in the dialog of the card **Certificates**.
 - A load also examines the free space of the partition: the bytes of the new files, and 8 KiB for each file.
 - The information of a file gives the number of all its certificates. It gives the subject and the last day of the first 4 certificates only (`GW_PEM_CERTS_MAX`).
