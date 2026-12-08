@@ -109,6 +109,7 @@ Thus an old `sdkconfig` can keep old values. The project has no installed gatewa
 | `MBEDTLS_ECP_DP_SECP384R1_ENABLED` | P-384, the first key exchange group of the TLS clients and of the HTTPS server. The HTTPS server has no X25519 and no P-256 (#441). Refer to [TLS key exchange](tls-key-exchange.md) |
 | `MBEDTLS_CLIENT_SSL_SESSION_TICKETS`, `MBEDTLS_SERVER_SSL_SESSION_TICKETS`, `MBEDTLS_SSL_TLS1_3_KEXM_PSK_EPHEMERAL` | The TLS 1.3 session tickets of the HTTPS server, with the mode `psk_dhe_ke` (#448). Refer to [TLS key exchange](tls-key-exchange.md#session-resumption-448) |
 | `MBEDTLS_SSL_TLS1_3_KEXM_PSK`, `MBEDTLS_SSL_EARLY_DATA` | Off. The build has no `psk_ke` (a PSK without ECDHE) and no early data (0-RTT) (#448) |
+| `GW_WEB_TLS_TICKETS` | On: the TLS 1.3 session tickets of the HTTPS server (#448). It depends on the options above and on the ticket and certificate hooks of esp-tls off. When one of these is wrong, the option falls to off, and this check stops the build |
 | `UART_ISR_IN_IRAM` | The UART releases the RS485 DE line also while the cache is off (MB-2) |
 | `ESP_TASK_WDT_EN`, `_INIT`, `_TIMEOUT_S`, `_PANIC`, `_CHECK_IDLE_TASK_CPU0`, `_CHECK_IDLE_TASK_CPU1` | The task watchdog on the critical tasks and the idle tasks (REL-1) |
 | `BOOTLOADER_APP_ROLLBACK_ENABLE` | A new image that does not confirm itself goes back to the earlier image (FW-1) |

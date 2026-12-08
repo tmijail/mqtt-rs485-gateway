@@ -32,6 +32,8 @@ set(GW_SDKCONFIG_REQUIRED
     MBEDTLS_SSL_TLS1_3_KEXM_PSK_EPHEMERAL
     MBEDTLS_SSL_TLS1_3_KEXM_PSK
     MBEDTLS_SSL_EARLY_DATA
+    # #448: the tickets themselves; they fall to n when an option of their Kconfig depends is wrong
+    GW_WEB_TLS_TICKETS
     # MB-2: RS485 DE released in the TX_DONE interrupt even while the cache is off
     UART_ISR_IN_IRAM
     # REL-1: task watchdog on the critical tasks and the idle tasks, with a panic

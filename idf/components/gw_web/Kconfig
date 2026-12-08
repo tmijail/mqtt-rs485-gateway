@@ -53,6 +53,8 @@ menu "Gateway: web"
         depends on MBEDTLS_SERVER_SSL_SESSION_TICKETS && MBEDTLS_CLIENT_SSL_SESSION_TICKETS
         depends on MBEDTLS_SSL_TLS1_3_KEXM_PSK_EPHEMERAL && !MBEDTLS_SSL_TLS1_3_KEXM_PSK
         depends on !MBEDTLS_SSL_EARLY_DATA
+        depends on !ESP_TLS_SERVER_SESSION_TICKETS
+        depends on !ESP_TLS_SERVER_CERT_SELECT_HOOK && !ESP_HTTPS_SERVER_CERT_SELECT_HOOK
         default y
         help
             Issue #448: the HTTPS server sends a TLS 1.3 NewSessionTicket after each handshake,

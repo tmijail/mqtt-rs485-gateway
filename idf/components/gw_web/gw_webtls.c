@@ -29,6 +29,7 @@
 #include "esp_log.h"
 #include "gw_storage.h"
 #include "gw_rng.h"
+#include "mbedtls/platform_time.h"
 #include "mbedtls/ssl_ticket.h"
 #include "ssl_misc.h"   /* mbedtls_ssl_handshake_params (mbedtls/library: an include dir of mbedtls) */
 #endif
@@ -80,7 +81,8 @@ int __wrap_esp_mbedtls_free_rx_buffer(mbedtls_ssl_context *ssl)
  * Only the task of the HTTPS server then calls the wrapper below, so the context needs no lock.
  * If the setup fails, the server works without tickets, and the log gives one error. A key
  * rotation destroys one PSA key and imports a new one: the PSA key store frees and allocates
- * its memory (PSRAM) at run time, once for each lifetime. This is the only allocation after the
+ * its memory (PSRAM) at run time, once for each lifetime, and once after the first SNTP
+ * synchronization (the rotation uses the wall clock). This is the only allocation after the
  * start, and it is in Mbed TLS.
  */
 #define WEB_TICKET_ALG       PSA_ALG_GCM
@@ -89,32 +91,15 @@ int __wrap_esp_mbedtls_free_rx_buffer(mbedtls_ssl_context *ssl)
 #define WEB_TLS13_KEX_MODES  (MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_EPHEMERAL | \
                               MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_PSK_EPHEMERAL)
 
-#if defined(MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_PSK_ENABLED)
-#error "Issue #448: psk_ke (TLS 1.3 PSK without ECDHE) needs a decision of the product owner"
-#endif
-#if defined(MBEDTLS_SSL_EARLY_DATA)
-#error "Issue #448: no early data (0-RTT) on the HTTPS server"
-#endif
-#if CONFIG_ESP_TLS_SERVER_CERT_SELECT_HOOK || CONFIG_ESP_HTTPS_SERVER_CERT_SELECT_HOOK
-/* esp-tls would set its own certificate callback after mbedtls_ssl_config_defaults, in place of
- * client_hello_cb: no refusal of a ticket in TLS 1.2, and no NewSessionTicket */
-#error "Issue #448: client_hello_cb is the certificate callback of the HTTPS server"
-#endif
-#if CONFIG_ESP_TLS_SERVER_SESSION_TICKETS
-/* esp-tls would set its own ticket callbacks after mbedtls_ssl_config_defaults, without the
- * refusal of TLS 1.2 (set_server_config of esp_tls_mbedtls.c) */
-#error "Issue #448: the HTTPS server tickets are in gw_webtls.c, not in esp-tls"
-#endif
-#if !defined(MBEDTLS_SSL_TICKET_C) || !defined(MBEDTLS_SSL_SESSION_TICKETS) || \
-    !defined(MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_PSK_EPHEMERAL_ENABLED)
-#error "Issue #448: the tickets need MBEDTLS_SERVER_SSL_SESSION_TICKETS, \
-MBEDTLS_CLIENT_SSL_SESSION_TICKETS and MBEDTLS_SSL_TLS1_3_KEXM_PSK_EPHEMERAL"
-#endif
+/* The Kconfig option GW_WEB_TLS_TICKETS depends on the Mbed TLS options of the tickets, on psk_ke
+ * and early data off, and on the ticket and certificate hooks of esp-tls off: these would replace
+ * the callbacks of server_tickets(). It is a required option (gw_sdkconfig_check.cmake), so a
+ * build where it falls to n stops. */
 
 static const char *TAG = "web";
 static mbedtls_ssl_ticket_context *s_ticket;   /* PSRAM, for the whole run */
 static bool s_ticket_tried;
-static bool s_ticket_broken;   /* a ticket write failed: no more tickets until the restart */
+static mbedtls_ms_time_t s_ticket_off_until;   /* after a failed ticket write: no tickets before */
 
 static int ticket_write(void *p_ticket, const mbedtls_ssl_session *session, unsigned char *start,
                         const unsigned char *end, size_t *tlen, uint32_t *lifetime)
@@ -125,26 +110,19 @@ static int ticket_write(void *p_ticket, const mbedtls_ssl_session *session, unsi
         *lifetime = 0;
         return MBEDTLS_ERR_SSL_FEATURE_UNAVAILABLE;
     }
-    /* A failure here (for example no memory for the new key of a rotation) stops this handshake
-     * after its Finished: the TLS 1.3 code has no empty ticket. Later handshakes then get no
-     * ticket (ticket_count) and no resumption (ticket_parse), and work. ssl_ticket.c tries the
-     * rotation again at each write and parse, and each try destroys a key: no more tries. */
+    /* A failure here stops this handshake after its Finished: TLS 1.3 has no empty ticket. An
+     * example: a key rotation without memory for the new key. ssl_ticket.c sets the time of the
+     * new key before it makes the key, so the active key then stays not valid, and each write
+     * fails, until the next rotation one lifetime later. For that time, server_tickets() gives
+     * the new sessions no ticket callbacks: no ticket and no resumption, and the handshakes work.
+     * Then Mbed TLS tries a new key again. */
     int r = mbedtls_ssl_ticket_write(p_ticket, session, start, end, tlen, lifetime);
-    if (r != 0 && !s_ticket_broken) {
-        s_ticket_broken = true;
-        ESP_LOGE(TAG, "TLS session tickets off until the restart: mbedtls_ssl_ticket_write -0x%04x",
-                 -r);
+    if (r != 0) {
+        s_ticket_off_until = mbedtls_ms_time() + CONFIG_GW_WEB_TLS_TICKET_LIFETIME_S * 1000LL;
+        ESP_LOGE(TAG, "TLS session tickets off for %d s: mbedtls_ssl_ticket_write -0x%04x",
+                 CONFIG_GW_WEB_TLS_TICKET_LIFETIME_S, -r);
     }
     return r;
-}
-
-static int ticket_parse(void *p_ticket, mbedtls_ssl_session *session, unsigned char *buf,
-                        size_t len)
-{
-    if (s_ticket_broken) {
-        return MBEDTLS_ERR_SSL_SESSION_TICKET_EXPIRED;   /* a full handshake */
-    }
-    return mbedtls_ssl_ticket_parse(p_ticket, session, buf, len);
 }
 
 void gw_webtls_tickets_init(void)
@@ -173,28 +151,28 @@ void gw_webtls_tickets_init(void)
     s_ticket = t;
 }
 
+#if CONFIG_MBEDTLS_DYNAMIC_BUFFER
 /*
- * The count of NewSessionTicket messages of this handshake, set before Mbed TLS reads it:
- *  - the dynamic TLS buffers of ESP-IDF v6.1 replace mbedtls_ssl_setup (--wrap, port/dynamic/
- *    esp_ssl_tls.c). Their own copy of ssl_handshake_init does not copy new_session_tickets_count
- *    of the configuration into the handshake (library/ssl_tls.c does). The count stays 0, and the
- *    TLS 1.3 server sends no NewSessionTicket ("NewSessionTicket: all tickets have been sent" in
- *    the debug log of Mbed TLS). If a later ESP-IDF copies the count, this part has no effect;
- *  - after a failed ticket write (s_ticket_broken) the count is 0: no ticket.
+ * The dynamic TLS buffers of ESP-IDF v6.1 replace mbedtls_ssl_setup (--wrap, port/dynamic/
+ * esp_ssl_tls.c). Their own copy of ssl_handshake_init does not copy new_session_tickets_count of
+ * the configuration into the handshake (library/ssl_tls.c does). The count stays 0, and the TLS 1.3
+ * server sends no NewSessionTicket ("NewSessionTicket: all tickets have been sent" in the debug log
+ * of Mbed TLS). client_hello_cb() calls this before the count is read. If a later ESP-IDF copies
+ * the count, delete this function.
  */
-static void ticket_count(mbedtls_ssl_context *ssl)
+static void dynbuf_ticket_count(mbedtls_ssl_context *ssl)
 {
-    const mbedtls_ssl_config *conf = ssl->MBEDTLS_PRIVATE(conf);
     ssl->MBEDTLS_PRIVATE(handshake)->new_session_tickets_count =
-        s_ticket_broken ? 0 : conf->MBEDTLS_PRIVATE(new_session_tickets_count);
+        ssl->MBEDTLS_PRIVATE(conf)->MBEDTLS_PRIVATE(new_session_tickets_count);
 }
+#endif
 
 /*
  * The certificate callback of the server configuration. Mbed TLS calls it for each ClientHello,
  * after the extensions are parsed and before their result is used (ssl_tls12_server.c:
  * ssl_parse_client_hello; ssl_tls13_server.c: ssl_tls13_postprocess_client_hello). It does not
- * select a certificate: esp-tls sets its own callback only with cert_select_cb, and gw_web sets
- * none. The handshake has no public accessors: ssl_misc.h.
+ * select a certificate (the certificate hooks of esp-tls are off: Kconfig). The handshake has no
+ * public accessors: ssl_misc.h.
  *
  * This is the one place where the version of a resumption is enforced. Each ticket of this key
  * holds a TLS 1.3 session (ticket_write), and the ticket parse does not know the version of the
@@ -215,15 +193,19 @@ static int client_hello_cb(mbedtls_ssl_context *ssl)
                                      MBEDTLS_ERR_SSL_HANDSHAKE_FAILURE);
         return MBEDTLS_ERR_SSL_HANDSHAKE_FAILURE;
     }
-    ticket_count(ssl);
+#if CONFIG_MBEDTLS_DYNAMIC_BUFFER
+    dynbuf_ticket_count(ssl);
+#endif
     return 0;
 }
 
 static void server_tickets(mbedtls_ssl_config *conf)
 {
     mbedtls_ssl_conf_tls13_key_exchange_modes(conf, WEB_TLS13_KEX_MODES);
-    if (s_ticket != NULL) {
-        mbedtls_ssl_conf_session_tickets_cb(conf, ticket_write, ticket_parse, s_ticket);
+    /* each session of esp-tls has its own configuration: a new session after a failed ticket
+     * write gets no ticket callbacks, for one lifetime (ticket_write) */
+    if (s_ticket != NULL && mbedtls_ms_time() >= s_ticket_off_until) {
+        mbedtls_ssl_conf_session_tickets_cb(conf, ticket_write, mbedtls_ssl_ticket_parse, s_ticket);
         mbedtls_ssl_conf_cert_cb(conf, client_hello_cb);
     }
 }
