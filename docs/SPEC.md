@@ -911,7 +911,7 @@ The format is RFC 5424 on UDP (RFC 5426), with one message in each datagram. The
 |---|---|---|---|
 | `enabled` | bool | `true` | `false` = no web server with a valid configuration. The server starts in all cases with a rejected configuration, in commissioning, in the fault mode, and after a push of BOOT (NET-5, CFG-8) |
 | `port` | integer | `80` | 1–65535, HTTP. With `https` set to `true`, it redirects (301/308) to HTTPS. For the clients of the access point, it is also the port of the captive portal (NET-5, issue #274) |
-| `https` | bool | `true` | HTTPS with the certificate of the gateway (EC P-256, self-signed). The gateway makes it at the first boot and keeps it with the secrets in NVS. The console shows its SHA-256 fingerprint at each boot. `false` = plain HTTP |
+| `https` | bool | `true` | HTTPS with the certificate of the gateway (EC P-384, self-signed, #442). The gateway makes it at the first boot and keeps it with the secrets in NVS. The console shows its SHA-256 fingerprint at each boot. `false` = plain HTTP |
 | `https_port` | integer | `443` | 1–65535, not the same as `port` |
 | `username` | text | `"admin"` | 1–32 visible ASCII characters, without `:` |
 | `password` | text (secret) | `""` | Empty, or 8 to 63 characters, each one printable ASCII (a space to `~`, 0x20 to 0x7E). This is the rule of a WPA2 passphrase: the password is also the WPA2 key of the access point (NET-5, issue #187). Empty = the gateway accepts `admin` with its **commissioning password** (random; the console shows it). While it is empty, a push of BOOT opens the claim window (CFG-8), which sets it without a credential |

@@ -3948,7 +3948,7 @@ test("the HTTPS certificate: a new self-signed certificate, Discard and Restart 
         "POST /api/web/certificate/new": { status: 201, body: { ok: true } },
         "DELETE /api/web/certificate/pending": { status: 200, body: { ok: true } },
     }, () => w);
-    assert.match(await page.textContent("#wc"), /SourceSelf-signed by the gateway \(first boot\)SubjectCN=gw01, O=RS485 Sparkplug gatewaySANsDNS:gw01\.local, DNS:gw01Valid until2099-12-31SHA-256A7:3C:15/);
+    assert.match(await page.textContent("#wc"), /SourceSelf-signed by the gateway \(first boot\)SubjectCN=gw01, O=RS485 Sparkplug gatewaySANsDNS:gw01\.local, DNS:gw01Valid until2099-12-31KeyEC P-384SHA-256A7:3C:15/);
     await page.click("#wc-new");
     await dialog("Make a new self-signed certificate?");
     assert.equal(await page.textContent("#dlg .fact"), "Now: CN=gw01 · self-signed · until 2099-12-31");
@@ -8356,7 +8356,7 @@ test("a late final load of a closed load dialog does not close the next dialog (
     await waitText("#pf-msg", /^a\.pem loaded\./);
     await settle();
     assert.equal(await page.locator("#dlg[open]").count(), 1, "the new dialog stays open after the late final load of the closed dialog");
-    assert.match(await page.textContent("#dlg-b"), /The gateway makes a new key \(EC P-256\)/, "the new dialog keeps its body");
+    assert.match(await page.textContent("#dlg-b"), /The gateway makes a new key \(EC P-384\)/, "the new dialog keeps its body");
     assert.equal(await page.textContent("#dlg-t"), "Make a new self-signed certificate?");
     await page.click("#dlg-no");
 });

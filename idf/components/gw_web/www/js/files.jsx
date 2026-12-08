@@ -130,7 +130,7 @@ function Cert() {
                 <div><b>A new certificate waits for the restart.</b><br />{`${cn(p.subject)} · ${p.self_signed ? "self-signed" : `issuer ${cn(p.issuer)}`} · until ${p.not_after}`}<br /><span class="mut">Until the restart, this page uses the certificate below.</span></div>
                 <button type="button" id="wc-rst" onClick={wcRestart}>Restart now</button><button type="button" id="wc-dis" onClick={wcDiscard}>Discard</button>
             </div>}
-            {c ? <dl class="kv"><dt>Source</dt><dd>{WCSRC[c.source] || c.source}</dd><dt>Subject</dt><dd class="mono">{c.subject}</dd>{!c.self_signed && <><dt>Issuer</dt><dd class="mono">{c.issuer}</dd></>}<dt>SANs</dt><dd class="mono">{(c.sans || "none").replace(/,/g, ", ")}</dd><dt>Valid until</dt><dd>{wcUntil(c.not_after)}</dd><dt>SHA-256</dt><dd class="mono">{c.sha256}</dd></dl>
+            {c ? <dl class="kv"><dt>Source</dt><dd>{WCSRC[c.source] || c.source}</dd><dt>Subject</dt><dd class="mono">{c.subject}</dd>{!c.self_signed && <><dt>Issuer</dt><dd class="mono">{c.issuer}</dd></>}<dt>SANs</dt><dd class="mono">{(c.sans || "none").replace(/,/g, ", ")}</dd><dt>Valid until</dt><dd>{wcUntil(c.not_after)}</dd><dt>Key</dt><dd>{c.key_type}</dd><dt>SHA-256</dt><dd class="mono">{c.sha256}</dd></dl>
                 : <p class="mut">No certificate yet. The gateway makes one at the next boot with HTTPS on.</p>}
         </>}
         <div class="row"><button type="button" id="wc-load" onClick={wcLoad}>Load a certificate…</button><button type="button" id="wc-new" onClick={wcNew}>Make a new self-signed certificate</button></div>
@@ -143,7 +143,7 @@ async function wcNew() {
     const w = wc.value, c = w && w.current, h = w ? w.hostname : "gateway";
     if (!await ask({ title: "Make a new self-signed certificate?", action: "Make a new certificate", danger: true,
         fact: c ? `Now: ${cn(c.subject)} · ${wcShort(c)} · until ${c.not_after}` : "",
-        body: <ul><li>{`The gateway makes a new key (EC P-256) and a certificate for ${h}.local and ${h}, valid until 2099-12-31.`}</li><li>{c && c.source === "loaded" ? "It deletes the certificate of the plant and its key. To use them again, load them again." : "It replaces the current certificate and its key."}</li><li><b>The new certificate applies after a restart.</b></li><li>Then the browser gives a warning, because no CA signs the new certificate. Compare its SHA-256 fingerprint with the console of the gateway.</li></ul> })) return;
+        body: <ul><li>{`The gateway makes a new key (EC P-384) and a certificate for ${h}.local and ${h}, valid until 2099-12-31.`}</li><li>{c && c.source === "loaded" ? "It deletes the certificate of the plant and its key. To use them again, load them again." : "It replaces the current certificate and its key."}</li><li><b>The new certificate applies after a restart.</b></li><li>Then the browser gives a warning, because no CA signs the new certificate. Compare its SHA-256 fingerprint with the console of the gateway.</li></ul> })) return;
     const r = await api("POST", "/api/web/certificate/new");
     await loadCert();
     wcMsg.value = outcome(r, 201, "A new self-signed certificate waits for the restart.", "No new certificate");

@@ -43,10 +43,13 @@ The web password is also the WPA2 key of the access point. Its rule is 8 to 63 p
 
 ## The HTTPS certificate
 
-At the first boot, and after a factory reset, the gateway makes a self-signed certificate (EC P-256). The console shows its SHA-256 fingerprint at each boot: `web: HTTPS certificate SHA-256 fingerprint AB:CD:…`. Compare it with the fingerprint in the browser before you accept the certificate.
+At the first boot, and after a factory reset, the gateway makes a self-signed certificate with an EC P-384 key (#442). The console shows its SHA-256 fingerprint at each boot: `web: HTTPS certificate SHA-256 fingerprint AB:CD:…`. Compare it with the fingerprint in the browser before you accept the certificate.
 
 - The certificate has `CN=<hostname>` and the SANs `<hostname>.local` and `<hostname>`. It does not have the IP address, because DHCP can change the address.
 - The self-signed certificate is valid until 2099.
+- The gateway signs the self-signed certificate with ECDSA and SHA-384. In each full TLS handshake, the server signs with this P-384 key. A resumed handshake has no signature (#448).
+- A self-signed certificate of an earlier firmware has an EC P-256 key. The gateway keeps it. The row **Key** of the card **Certificates** shows the key type. To get a P-384 key, make a new self-signed certificate.
+- A certificate of the plant can have a different key type, for example EC P-256 or RSA. The gateway accepts it.
 - A change of the hostname does not change the certificate. The card **Certificates** then gives a warning. Make a new self-signed certificate.
 - The card **Certificates** loads the certificate of the plant, or makes a new self-signed certificate. Refer to [Manage the certificates](../how-to/manage-the-certificates.md).
 - There is no automatic renewal. Load a new certificate of the plant before its last day.
@@ -349,7 +352,7 @@ The command `web-password remove` is for a gateway whose web password nobody kno
 | Item | Value |
 |---|---|
 | HTTPS connections at the same time | 3. With `lru_purge_enable`, a new session replaces the oldest session |
-| TLS versions | TLS 1.2 and TLS 1.3 (#291). A client that offers the two versions gets TLS 1.3. A TLS 1.2 client needs a cipher suite for the key of the certificate: ECDHE-ECDSA for the self-signed certificate |
+| TLS versions | TLS 1.2 and TLS 1.3 (#291). A client that offers the two versions gets TLS 1.3. A TLS 1.2 client needs a cipher suite for the key of the certificate: ECDHE-ECDSA for the self-signed certificate (EC P-384) |
 | mbedTLS memory for each TLS session | Approximately 40 KB, in PSRAM |
 | Stack of the HTTPS server | 10 KB. The handshake and the validation of the configuration run in the same task |
 | The HTTP redirect | A second server: 3 KB of stack, 2 connections |

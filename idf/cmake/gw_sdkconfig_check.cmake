@@ -25,6 +25,8 @@ set(GW_SDKCONFIG_REQUIRED
     # the server has no X25519 and no P-256, so a build without P-384 refuses most browsers
     MBEDTLS_SSL_PROTO_TLS1_3
     MBEDTLS_ECP_DP_SECP384R1_ENABLED
+    # #442: the self-signed HTTPS certificate is signed with ECDSA and SHA-384 (gw_webcert.c)
+    MBEDTLS_SHA384_C
     # #448: TLS 1.3 session tickets of the HTTPS server only with psk_dhe_ke; a stale
     # sdkconfig must not bring psk_ke (no forward secrecy) or early data (0-RTT) into the build
     MBEDTLS_CLIENT_SSL_SESSION_TICKETS

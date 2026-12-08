@@ -26,7 +26,7 @@ typedef struct {
     char not_before[11];     /* "2025-01-01" (UTC) */
     char not_after[11];
     char fingerprint[96];    /* SHA-256 of the DER of the first certificate, "AB:CD:..." */
-    char key_type[24];       /* "EC P-256", "RSA 2048" */
+    char key_type[24];       /* "EC P-384", "RSA 2048" */
     unsigned chain;          /* certificates in the PEM */
     bool self_signed;        /* the issuer is the subject */
 } gw_webcert_info_t;

@@ -109,6 +109,7 @@ Thus an old `sdkconfig` can keep old values. The project has no installed gatewa
 | `MBEDTLS_CUSTOM_MEM_ALLOC` | The mbedTLS allocations go to PSRAM (MQTT-4, #135) |
 | `MBEDTLS_SSL_PROTO_TLS1_3` | TLS 1.3. A post-quantum key exchange is possible only with TLS 1.3 (#413, #441) |
 | `MBEDTLS_ECP_DP_SECP384R1_ENABLED` | P-384, the first key exchange group of the TLS clients and of the HTTPS server. The HTTPS server has no X25519 and no P-256 (#441). Refer to [TLS key exchange](tls-key-exchange.md) |
+| `MBEDTLS_SHA384_C` | SHA-384. The gateway signs its self-signed HTTPS certificate with ECDSA and SHA-384 (#442) |
 | `MBEDTLS_CLIENT_SSL_SESSION_TICKETS`, `MBEDTLS_SERVER_SSL_SESSION_TICKETS`, `MBEDTLS_SSL_TLS1_3_KEXM_PSK_EPHEMERAL` | The TLS 1.3 session tickets of the HTTPS server, with the mode `psk_dhe_ke` (#448). Refer to [TLS key exchange](tls-key-exchange.md#session-resumption-448) |
 | `MBEDTLS_SSL_TLS1_3_KEXM_PSK`, `MBEDTLS_SSL_EARLY_DATA` | Off. The build has no `psk_ke` (a PSK without ECDHE) and no early data (0-RTT) (#448) |
 | `GW_WEB_TLS_TICKETS` | On: the TLS 1.3 session tickets of the HTTPS server (#448). Its Kconfig `depends on` lines name the options above and the options of the next row. When one of them is wrong, Kconfig sets the option to n. The options of these rows are required, so this check then stops the build |
