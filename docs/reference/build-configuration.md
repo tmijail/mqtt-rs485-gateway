@@ -8,6 +8,8 @@ The firmware supports ESP-IDF 6.x. The project builds and tests with v6.1, and C
 
 `gw_edge.c` stops the build with `#error` outside 6.x. The reason: `gw_edge` chains its TLS verification onto the callback that `esp_crt_bundle_attach()` installs (issue #77). Before you extend the range, make sure that this function still installs its verification with `mbedtls_ssl_conf_verify()`.
 
+With `GW_WEB_TLS_TICKETS` on, `gw_webtls.c` stops the build with `#error` outside mbedTLS 4.1 (issue #448). The session tickets of the HTTPS server use private behaviour of mbedTLS. Before you extend the range, examine the list of facts in that file again.
+
 ## The `sdkconfig` files
 
 The build reads `sdkconfig.defaults`, then the overlays of `SDKCONFIG_DEFAULTS` in their sequence. For each file, it also reads the `.esp32s3` variant if it exists. The last value of an option wins. All files are in [`idf/`](https://github.com/tmijail/mqtt-rs485-gateway/tree/main/idf/).

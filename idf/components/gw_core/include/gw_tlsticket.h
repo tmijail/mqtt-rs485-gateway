@@ -4,9 +4,7 @@
  * The ticket module of Mbed TLS 4.1 (library/ssl_ticket.c, ssl_ticket_update_keys) keeps the
  * active key while its age on the wall clock (mbedtls_time(), in seconds) is in [0, lifetime).
  * Else, at the next ticket write or parse, it destroys the other key and makes a new active key.
- * It sets the time of the new key before it makes the key: after a failed rotation, the active key
- * is not valid until the next rotation. gw_webtls.c gives the new sessions no ticket callbacks for
- * that time, and uses this function with the same rule and the same clock.
+ * gw_webtls.c (ticket_write) uses this function with the same rule and the same clock.
  */
 #pragma once
 

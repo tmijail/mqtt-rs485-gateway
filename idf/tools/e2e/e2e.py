@@ -2329,7 +2329,8 @@ def check_tls_resumption(gw, work):
       * a client that offers psk_ke and psk_dhe_ke gets psk_dhe_ke (a key share in the
         ServerHello): the server never takes psk_ke;
       * a client with an X25519 key share (as a browser) resumes after the HelloRetryRequest;
-      * TLS 1.2: no resumption (a new session each time);
+      * TLS 1.2: no resumption (a new session each time), and a TLS 1.3 ticket in a TLS 1.2
+        ClientHello gets a handshake_failure alert (a control without a ticket: a full handshake);
       * the median time of a full and of a resumed handshake (QEMU: SHA and AES in software, not
         the times of the board), the heap and the stacks after the handshakes;
       * after a restart of the gateway, the old ticket is refused without an error: the client
@@ -5468,7 +5469,7 @@ def run_park_long_txn(args, work, slave):
         # offline probe (every 10 s at most): under 40 s of guest time, and the guest runs
         # slower than the host under load (#107)
         until(lambda: parks and any(t > parks[-1] for t in unit1_attempts()),
-              POST_PARK_ATTEMPT_S * ARGS.timeout_scale)
+              scaled(POST_PARK_ATTEMPT_S))
         unit1 = unit1_attempts()
         after = [t for t in unit1 if parks and t > parks[-1]]
         check("Issue #112 core 1 parked while the bus task is in an RS485 transaction of over 30 s "

@@ -79,7 +79,8 @@ int __wrap_esp_mbedtls_free_rx_buffer(mbedtls_ssl_context *ssl)
  *
  * gw_web_start() makes the context once (gw_webtls_tickets_init), before httpd_ssl_start and
  * after gw_net_start, when the radio is the source of the random values on the board (gw_rng.h).
- * Only the task of the HTTPS server then calls the wrapper below, so the context needs no lock.
+ * Only the task of the HTTPS server uses s_ticket and s_ticket_failed* (server_tickets() and the
+ * callbacks), so they need no lock.
  * If the setup fails, the server works without tickets, and the log gives one error. A key
  * rotation destroys one PSA key and imports a new one: the PSA key store frees and allocates
  * its memory (PSRAM) at run time: once for each lifetime, and after a step of the wall clock
@@ -104,6 +105,19 @@ int __wrap_esp_mbedtls_free_rx_buffer(mbedtls_ssl_context *ssl)
 #if defined(MBEDTLS_SSL_EARLY_DATA)
 #error "Issue #448: no early data (0-RTT) on the HTTPS server"
 #endif
+/* This code depends on private behaviour of Mbed TLS 4.1 and of ESP-IDF v6.1. Before you extend
+ * this range, examine these facts again in the new version:
+ *  1. handshake->resume is set before the certificate callback only by an accepted ticket;
+ *  2. the TLS 1.2 code (ssl_parse_session_ticket_ext) does not examine the version of a ticket
+ *     session (if it does, client_hello_cb() can stop the refusal);
+ *  3. the dynamic buffers of ESP-IDF do not copy new_session_tickets_count (dynbuf_ticket_count);
+ *  4. ssl_ticket_update_keys sets the time of a new key before it makes the key, with the rule of
+ *     gw_tlsticket_key_kept();
+ *  5. each session of esp-tls has its own mbedtls_ssl_config (server_tickets()).
+ * The E2E scenario tls examines 1, 2 and 3. */
+#if MBEDTLS_VERSION_NUMBER < 0x04010000 || MBEDTLS_VERSION_NUMBER >= 0x04020000
+#error "Issue #448: examine the private facts of the TLS session tickets for this Mbed TLS version"
+#endif
 
 static const char *TAG = "web";
 static mbedtls_ssl_ticket_context *s_ticket;   /* PSRAM, for the whole run */
@@ -125,12 +139,13 @@ static int ticket_write(void *p_ticket, const mbedtls_ssl_session *session, unsi
      * new key before it makes the key, so the active key then stays not valid, and each write
      * fails, until the next rotation. For that time, server_tickets() gives the new sessions no
      * ticket callbacks: no ticket and no resumption, and the handshakes work. Then Mbed TLS tries
-     * a new key again. The time is on the wall clock, as in ssl_ticket.c (gw_tlsticket.h). */
+     * a new key again. The time is on the wall clock, as in ssl_ticket.c (gw_tlsticket.h). If
+     * this rule drifts from Mbed TLS, only the time of the next try changes. */
     int r = mbedtls_ssl_ticket_write(p_ticket, session, start, end, tlen, lifetime);
     if (r != 0) {
         s_ticket_failed = true;
         s_ticket_failed_at = mbedtls_time(NULL);
-        ESP_LOGE(TAG, "TLS session tickets off until the next key (%d s at most): "
+        ESP_LOGE(TAG, "TLS session tickets off for %d s: "
                       "mbedtls_ssl_ticket_write -0x%04x", CONFIG_GW_WEB_TLS_TICKET_LIFETIME_S, -r);
     }
     return r;
@@ -213,11 +228,13 @@ static int client_hello_cb(mbedtls_ssl_context *ssl)
 static void server_tickets(mbedtls_ssl_config *conf)
 {
     mbedtls_ssl_conf_tls13_key_exchange_modes(conf, WEB_TLS13_KEX_MODES);
-    /* each session of esp-tls has its own configuration: a new session after a failed ticket
-     * write gets no ticket callbacks while ssl_ticket.c keeps the key of that time (ticket_write) */
-    bool off = s_ticket_failed && gw_tlsticket_key_kept(mbedtls_time(NULL), s_ticket_failed_at,
-                                                        CONFIG_GW_WEB_TLS_TICKET_LIFETIME_S);
-    if (s_ticket != NULL && !off) {
+    /* no callbacks for one lifetime after a failed write (see ticket_write); then the flag
+     * clears, so a later step of the wall clock does not turn the tickets off again */
+    if (s_ticket_failed && !gw_tlsticket_key_kept(mbedtls_time(NULL), s_ticket_failed_at,
+                                                  CONFIG_GW_WEB_TLS_TICKET_LIFETIME_S)) {
+        s_ticket_failed = false;
+    }
+    if (s_ticket != NULL && !s_ticket_failed) {
         mbedtls_ssl_conf_session_tickets_cb(conf, ticket_write, mbedtls_ssl_ticket_parse, s_ticket);
         mbedtls_ssl_conf_cert_cb(conf, client_hello_cb);
     }
