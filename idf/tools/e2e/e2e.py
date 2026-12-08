@@ -2179,7 +2179,8 @@ def tap_hello(tap, since, timeout=10):
 
 def s_client(port, *opts, timeout=120, no_ticket=True):
     """One TLS handshake of `openssl s_client` with 127.0.0.1:@port (a TlsTap) and @opts, then the
-    end of its input closes it. (True if the handshake completed, the last lines of its output).
+    end of its input closes it. (True if the handshake completed, the summary lines of its output,
+    in full: a caller cuts them for a detail).
     @no_ticket: -no_ticket (issue #448 gives False to offer a ticket with -sess_in)."""
     try:
         r = subprocess.run(["openssl", "s_client", "-connect", f"127.0.0.1:{port}",
@@ -2190,7 +2191,7 @@ def s_client(port, *opts, timeout=120, no_ticket=True):
         return False, "timeout"
     text = (r.stdout + r.stderr).strip().splitlines()
     return r.returncode == 0, " / ".join(ln.strip() for ln in text if re.search(
-        r"(?i)error|alert|Server Temp Key|Negotiated|^Protocol|^(New|Reused),", ln))[:300]
+        r"(?i)error|alert|Server Temp Key|Negotiated|^Protocol|^(New|Reused),", ln))
 
 
 def hello_text(h):
@@ -2373,7 +2374,7 @@ def check_tls_resumption(gw, work):
             since = time.monotonic()
             reused, out = s_client_resumed(web.port, sess, *opts)
             res[name] = {"reused": reused, "out": out, "hello": tap_hello(web, since)}
-        detail = "; ".join(f"{k}: reused {v['reused']}, {v['out']}, second "
+        detail = "; ".join(f"{k}: reused {v['reused']}, {v['out'][:300]}, second "
                            f"{hello_text(v['hello'])}, modes {v['hello'].get('psk_modes')}, "
                            f"psk {v['hello'].get('psk')}" for k, v in res.items())
         print(f"Issue #448 openssl s_client resumption: {detail}", flush=True)
