@@ -107,7 +107,7 @@ Thus an old `sdkconfig` can keep old values. The project has no installed gatewa
 | `MBEDTLS_CUSTOM_MEM_ALLOC` | The mbedTLS allocations go to PSRAM (MQTT-4, #135) |
 | `MBEDTLS_SSL_PROTO_TLS1_3` | TLS 1.3. A post-quantum key exchange is possible only with TLS 1.3 (#413, #441) |
 | `MBEDTLS_ECP_DP_SECP384R1_ENABLED` | P-384, the first key exchange group of the TLS clients and of the HTTPS server. The HTTPS server has no X25519 and no P-256 (#441). Refer to [TLS key exchange](tls-key-exchange.md) |
-| `MBEDTLS_CLIENT_SSL_SESSION_TICKETS`, `MBEDTLS_SERVER_SSL_SESSION_TICKETS`, `MBEDTLS_SSL_TLS1_3_KEXM_PSK_EPHEMERAL` | The TLS 1.3 session tickets of the HTTPS server, with the mode `psk_dhe_ke` (prototype of #448). Refer to [TLS key exchange](tls-key-exchange.md#session-resumption-prototype-448) |
+| `MBEDTLS_CLIENT_SSL_SESSION_TICKETS`, `MBEDTLS_SERVER_SSL_SESSION_TICKETS`, `MBEDTLS_SSL_TLS1_3_KEXM_PSK_EPHEMERAL` | The TLS 1.3 session tickets of the HTTPS server, with the mode `psk_dhe_ke` (#448). Refer to [TLS key exchange](tls-key-exchange.md#session-resumption-448) |
 | `MBEDTLS_SSL_TLS1_3_KEXM_PSK`, `MBEDTLS_SSL_EARLY_DATA` | Off. The build has no `psk_ke` (a PSK without ECDHE) and no early data (0-RTT) (#448) |
 | `UART_ISR_IN_IRAM` | The UART releases the RS485 DE line also while the cache is off (MB-2) |
 | `ESP_TASK_WDT_EN`, `_INIT`, `_TIMEOUT_S`, `_PANIC`, `_CHECK_IDLE_TASK_CPU0`, `_CHECK_IDLE_TASK_CPU1` | The task watchdog on the critical tasks and the idle tasks (REL-1) |

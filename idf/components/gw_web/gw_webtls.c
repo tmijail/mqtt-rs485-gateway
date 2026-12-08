@@ -49,7 +49,8 @@ int __wrap_esp_mbedtls_free_rx_buffer(mbedtls_ssl_context *ssl)
 
 #if CONFIG_GW_WEB_TLS_TICKETS
 /*
- * Issue #448 (prototype, refs #413): TLS 1.3 session resumption of the HTTPS server.
+ * Issue #448 (refs #413): TLS 1.3 session resumption of the HTTPS server. Decision of the product
+ * owner (2026-12-08, #448 and decision 10 of #413): on, with the choices below.
  *
  * All the choices are here, in one place:
  *  - Key exchange modes of TLS 1.3: the certificate handshake (ephemeral) and psk_dhe_ke

@@ -133,6 +133,10 @@ For the procedure, refer to [Connect to a broker with TLS](../how-to/connect-to-
 - The correction wraps `esp_mbedtls_free_rx_buffer`, an internal function of ESP-IDF. If a new ESP-IDF renames this function, the build fails.
 - A client that stops in its TLS handshake holds the server for `CONFIG_GW_WEB_STALL_S` (8 s). The other clients wait for this time, but they keep their sessions.
 - A client that stops after its handshake, in a request, also holds the server for 8 s. Then the watchdog closes all the sessions of the server, because it cannot find the session that holds the server.
+- Session resumption (#448) is only for TLS 1.3. A new browser process has no ticket and does a full handshake. A restart of the gateway and a ticket older than its lifetime also give a full handshake.
+- A resumed handshake keeps the HelloRetryRequest of a browser. A client that sends its second ClientHello late holds the server, as a full handshake does (#448).
+- The session tickets use private fields of Mbed TLS (`ssl_misc.h`). They also correct a defect of the dynamic TLS buffers of ESP-IDF v6.1: the count of tickets. A new ESP-IDF or Mbed TLS can break them without a build error. The E2E scenario `tls` examines the resumption and the refusal of a ticket in TLS 1.2. Refer to [TLS key exchange](tls-key-exchange.md#session-resumption-448).
+- After a failed TLS handshake, `esp_http_server` of ESP-IDF v6.1 closes the socket of that session two times. The second close can close the socket of another task. `gw_web.c` gives the HTTPS server its own close function, which closes the socket one time (#450). If a new ESP-IDF closes the socket one time, remove that function.
 
 For the detail, refer to [The limits of the web server](commissioning-and-secrets.md#the-limits-of-the-web-server).
 

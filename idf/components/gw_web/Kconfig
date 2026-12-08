@@ -49,7 +49,7 @@ menu "Gateway: web"
             drain of a refused authenticated upload), its sessions are shut down.
 
     config GW_WEB_TLS_TICKETS
-        bool "TLS 1.3 session resumption of the HTTPS server (issue #448, prototype)"
+        bool "TLS 1.3 session resumption of the HTTPS server (issue #448)"
         default y
         help
             Issue #448: the HTTPS server sends a TLS 1.3 NewSessionTicket after each handshake,

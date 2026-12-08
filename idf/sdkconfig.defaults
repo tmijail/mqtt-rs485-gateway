@@ -103,7 +103,7 @@ CONFIG_MBEDTLS_CUSTOM_MEM_ALLOC=y
 # (PUT: 503).
 CONFIG_MBEDTLS_DYNAMIC_BUFFER=y
 CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_CMN=y
-# Issue #448 (prototype): TLS 1.3 session tickets of the HTTPS server (gw_webtls.c), only with the
+# Issue #448: TLS 1.3 session tickets of the HTTPS server (gw_webtls.c), only with the
 # mode psk_dhe_ke. The IDF defaults have tickets and the three key exchange modes on: the lines make
 # them required options, and psk_ke (a PSK without ECDHE, no forward secrecy) goes out of the build.
 # No early data (0-RTT, the IDF default is off)

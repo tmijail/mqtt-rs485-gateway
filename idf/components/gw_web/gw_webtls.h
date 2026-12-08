@@ -1,5 +1,5 @@
 /*
- * Issue #448 (prototype): the TLS 1.3 session tickets of the HTTPS server (gw_webtls.c).
+ * Issue #448: the TLS 1.3 session tickets of the HTTPS server (gw_webtls.c).
  */
 #pragma once
 

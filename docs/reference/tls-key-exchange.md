@@ -40,9 +40,9 @@ The HTTPS server uses the server list.
 
 Why the server has no X25519 and no P-256: in TLS 1.3, the order of the server list cannot change the result for a client with an X25519 key share. The measurements on the board are in #413.
 
-## Session resumption (prototype, #448)
+## Session resumption (#448)
 
-The HTTPS server can resume a TLS 1.3 session with a session ticket. This is a prototype: the product owner decides if it stays on, and with which mode (#448). The Kconfig option `GW_WEB_TLS_TICKETS` turns it on or off. It is on in the branch of the prototype. Before a merge to `main`, set its default to the decision of the product owner.
+The HTTPS server resumes a TLS 1.3 session with a session ticket. The product owner decided this on 2026-12-08, with the values of the table below (#448, decision 10 of #413). The Kconfig option `GW_WEB_TLS_TICKETS` turns it on or off. It is on by default.
 
 A resumed handshake has no Certificate and no CertificateVerify. Thus the server does not sign. The resumed handshake keeps its ECDHE key exchange with the server list, and the HelloRetryRequest of a browser stays.
 
