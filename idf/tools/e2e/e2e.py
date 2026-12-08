@@ -4879,7 +4879,7 @@ def check_tls12(gw, since):
     freed it first, and the server waited for a record that never came, until the stall watchdog
     shut down all the sessions of the server. Here, after check_slow_client (1 stall):
       1. a client that offers only TLS 1.2 gets its session at once (ECDHE-ECDSA: the device
-         certificate is P-256) and GET /api/status gives 200 over it; a client that offers both
+         certificate is P-384, #442) and GET /api/status gives 200 over it; a client that offers both
          versions still gets TLS 1.3;
       2. a TLS 1.2 client whose cipher suites do not agree with the certificate (ECDHE-RSA only)
          gets its refusal (an alert or the close) before the watchdog, not silence;

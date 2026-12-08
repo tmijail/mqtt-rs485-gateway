@@ -58,10 +58,12 @@ static int make_key(mbedtls_pk_context *pk, mbedtls_md_type_t *md)
     psa_set_key_algorithm(&a, PSA_ALG_ECDSA(PSA_ALG_SHA_384));
     *md = MBEDTLS_MD_SHA384;
     mbedtls_svc_key_id_t id;
+    int64_t t0 = esp_timer_get_time();
     psa_status_t st = psa_generate_key(&a, &id);
     if (st != PSA_SUCCESS) {
         return (int)st;
     }
+    ESP_LOGI(TAG, "HTTPS: key made in %u ms", (unsigned)((esp_timer_get_time() - t0) / 1000));
     int r = mbedtls_pk_copy_from_psa(id, pk);
     psa_destroy_key(id);
     return r;
@@ -73,14 +75,12 @@ static bool generate(const char *hostname, char *cert, size_t ccap, char *key, s
     mbedtls_pk_context pk;
     mbedtls_pk_init(&pk);
     mbedtls_md_type_t md = MBEDTLS_MD_NONE;
-    int64_t t0 = esp_timer_get_time();
     int r = make_key(&pk, &md);
     if (r != 0) {
         ESP_LOGE(TAG, "HTTPS: key generation failed (%d)", r);
         mbedtls_pk_free(&pk);
         return false;
     }
-    ESP_LOGI(TAG, "HTTPS: key made in %u ms", (unsigned)((esp_timer_get_time() - t0) / 1000));
 
     mbedtls_x509write_cert crt;
     mbedtls_x509write_crt_init(&crt);

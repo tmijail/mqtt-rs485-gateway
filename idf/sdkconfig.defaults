@@ -95,6 +95,9 @@ CONFIG_MBEDTLS_SSL_PROTO_TLS1_3=y
 # Issue #441: P-384 is the first key exchange group of the TLS clients and of the HTTPS server
 # (gw_tlsgroups.c). The IDF default is on; the line makes it a required option of the build
 CONFIG_MBEDTLS_ECP_DP_SECP384R1_ENABLED=y
+# Issue #442: the self-signed HTTPS certificate has a P-384 key and an ECDSA signature with
+# SHA-384 (gw_webcert.c make_key). The IDF default is on; the line makes it a required option
+CONFIG_MBEDTLS_SHA384_C=y
 CONFIG_MBEDTLS_HAVE_TIME_DATE=y
 CONFIG_MBEDTLS_CUSTOM_MEM_ALLOC=y
 # Issue #80: TX/RX record buffers allocated while a record is in flight, not for the whole

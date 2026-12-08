@@ -127,6 +127,7 @@ For the procedure, refer to [Connect to a broker with TLS](../how-to/connect-to-
 
 - The server accepts TLS 1.2 and TLS 1.3. A TLS 1.2 client must offer a cipher suite for the key of the certificate. The self-signed certificate (EC P-384) needs ECDHE-ECDSA.
 - A client must accept an ECDSA signature with P-384 and SHA-384 for the self-signed certificate (`ecdsa_secp384r1_sha384`). Browsers, OpenSSL and Python accept it.
+- A TLS 1.2 client must also have P-384 in its list of groups for the self-signed certificate. Mbed TLS selects an ECDSA certificate only on a curve of the client list (RFC 8422).
 - A client of the web UI must have P-384 or another group of the server list (#441). The server list has no X25519 and no P-256. A client with only these groups gets no session, and the server sends no TLS alert (#446). Refer to [TLS key exchange](tls-key-exchange.md#https-server).
 - A browser sends an X25519 key share, so each full handshake has a HelloRetryRequest. This adds one round trip, and P-384 needs more time than X25519 (#413).
 - A client with X448 before P-384 in its list gets X448, not P-384. The default list of OpenSSL 3.0 to 3.5 (`curl`, Python) is an example.
