@@ -25,6 +25,23 @@ set(GW_SDKCONFIG_REQUIRED
     # the server has no X25519 and no P-256, so a build without P-384 refuses most browsers
     MBEDTLS_SSL_PROTO_TLS1_3
     MBEDTLS_ECP_DP_SECP384R1_ENABLED
+    # #448: TLS 1.3 session tickets of the HTTPS server only with psk_dhe_ke; a stale
+    # sdkconfig must not bring psk_ke (no forward secrecy) or early data (0-RTT) into the build
+    MBEDTLS_CLIENT_SSL_SESSION_TICKETS
+    MBEDTLS_SERVER_SSL_SESSION_TICKETS
+    MBEDTLS_SSL_TLS1_3_KEXM_PSK_EPHEMERAL
+    MBEDTLS_SSL_TLS1_3_KEXM_PSK
+    MBEDTLS_SSL_EARLY_DATA
+    # #448: the tickets themselves, and the options of their Kconfig depends that are not above.
+    # Kconfig sets GW_WEB_TLS_TICKETS to n and leaves it out of sdkconfig when a depends is
+    # false, and this check skips an option that is not in sdkconfig: so each depends is here.
+    # The hooks of esp-tls would replace the ticket and certificate callbacks of gw_webtls.c;
+    # MBEDTLS_HAVE_TIME gives the key rotation and the age of a ticket
+    GW_WEB_TLS_TICKETS
+    ESP_TLS_SERVER_SESSION_TICKETS
+    ESP_TLS_SERVER_CERT_SELECT_HOOK
+    ESP_HTTPS_SERVER_CERT_SELECT_HOOK
+    MBEDTLS_HAVE_TIME
     # MB-2: RS485 DE released in the TX_DONE interrupt even while the cache is off
     UART_ISR_IN_IRAM
     # REL-1: task watchdog on the critical tasks and the idle tasks, with a panic

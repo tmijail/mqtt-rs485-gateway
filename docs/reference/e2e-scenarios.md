@@ -153,6 +153,12 @@ MQTT-4, MQTT-5 and the memory checks of #80, #84 and #91.
   - The HTTPS server, with `openssl s_client`: a TLS 1.3 client with X25519 and P-384 and an X25519 key share gets a HelloRetryRequest for P-384, then P-384. A TLS 1.2 client gets P-384. A client with only X25519 or only P-256 gets no session. The default groups of OpenSSL must also give a session.
   - The stacks of the web tasks after these handshakes (#110).
   - A broker with X25519 only (a TLS server of the harness in front of the plain listener): the MQTT client gets a HelloRetryRequest for X25519 and connects again.
+- **#448 (`GW12`):** the TLS 1.3 session resumption of the HTTPS server, at the client and at the server side of each connection:
+  - A TLS 1.3 client gets a NewSessionTicket. Its next 5 connections resume the session with `psk_dhe_ke`: the ServerHello has a `pre_shared_key` and a P-384 key share.
+  - A client with X25519 and P-384 and an X25519 key share resumes after the HelloRetryRequest for P-384. A client that offers `psk_ke` and `psk_dhe_ke` gets `psk_dhe_ke`. A TLS 1.2 client gets no ticket and no resumption. A TLS 1.2 ClientHello of the harness with a TLS 1.3 ticket gets a `handshake_failure` alert. The same ClientHello without a ticket gets a full handshake.
+  - The log of the run gives the median time of a full handshake and of a resumed handshake. QEMU calculates SHA and AES in software, so these times are not the times of the board.
+  - The stacks of the web tasks after the resumed handshakes (#110).
+  - After a restart of the gateway, the harness waits for the log line of the new ticket keys. Then the client offers its old ticket. The server does a full handshake without an error, and the client gets a new ticket.
 - **#221:** PEM files loaded from the web UI, the limits, `DELETE /api/files/<name>`, and the check that the client key agrees with the client certificate.
 - **#80 (`GW29`):** the memory thresholds at the worst case (refer to [Memory thresholds](e2e-harness.md#memory-thresholds)), and the stacks of the web tasks (#110).
 - **#91:** the validated document prints into one block of its size.
@@ -190,6 +196,7 @@ Node `GW22`.
 - **#106:** a refused 1.5 MB upload is cut early, and a `GET` on another session answers fast. An authenticated upload that is not an image is discarded completely.
 - **#110:** a slowloris client does not stop a `GET`, and the stack thresholds of `httpd`. `--web-stress N` adds N rounds of cut sessions, `PUT`s and uploads.
 - **#291:** a client with only TLS 1.2 gets its session (ECDHE-ECDSA), and a client with TLS 1.2 and 1.3 gets TLS 1.3. A TLS 1.2 client with only ECDHE-RSA suites gets its refusal before the watchdog. A client that stops in its TLS handshake does not close the keep-alive session of another client: the watchdog closes only the session in the handshake.
+- **#450:** 30 clients each send a TLS 1.3 ClientHello with only X25519 and close the connection, one at a time. The server has no X25519, so each handshake fails before its key exchange. This is more than the sockets of lwIP. Each handshake must give one `session creation failed` on the console. Then three keep-alive HTTPS sessions at the same time answer two requests each on the same socket, and the HTTP redirect answers. Thus no socket of a failed handshake stays open. This check does not find the double `close()` of ESP-IDF v6.1. The check of #64 finds it: without the close function of the HTTPS server in `gw_web.c`, its `PUT` often gets no answer.
 - **#205:** the web certificate of the plant: `GET`, `dry_run`, load, restart, and `POST /api/web/certificate/new`.
 
 ## time

@@ -8,6 +8,8 @@ The firmware supports ESP-IDF 6.x. The project builds and tests with v6.1, and C
 
 `gw_edge.c` stops the build with `#error` outside 6.x. The reason: `gw_edge` chains its TLS verification onto the callback that `esp_crt_bundle_attach()` installs (issue #77). Before you extend the range, make sure that this function still installs its verification with `mbedtls_ssl_conf_verify()`.
 
+With `GW_WEB_TLS_TICKETS` on, `gw_webtls.c` stops the build with `#error` outside mbedTLS 4.1 (issue #448). The session tickets of the HTTPS server use private behaviour of mbedTLS. Before you extend the range, examine the list of facts in that file again.
+
 ## The `sdkconfig` files
 
 The build reads `sdkconfig.defaults`, then the overlays of `SDKCONFIG_DEFAULTS` in their sequence. For each file, it also reads the `.esp32s3` variant if it exists. The last value of an option wins. All files are in [`idf/`](https://github.com/tmijail/mqtt-rs485-gateway/tree/main/idf/).
@@ -107,6 +109,10 @@ Thus an old `sdkconfig` can keep old values. The project has no installed gatewa
 | `MBEDTLS_CUSTOM_MEM_ALLOC` | The mbedTLS allocations go to PSRAM (MQTT-4, #135) |
 | `MBEDTLS_SSL_PROTO_TLS1_3` | TLS 1.3. A post-quantum key exchange is possible only with TLS 1.3 (#413, #441) |
 | `MBEDTLS_ECP_DP_SECP384R1_ENABLED` | P-384, the first key exchange group of the TLS clients and of the HTTPS server. The HTTPS server has no X25519 and no P-256 (#441). Refer to [TLS key exchange](tls-key-exchange.md) |
+| `MBEDTLS_CLIENT_SSL_SESSION_TICKETS`, `MBEDTLS_SERVER_SSL_SESSION_TICKETS`, `MBEDTLS_SSL_TLS1_3_KEXM_PSK_EPHEMERAL` | The TLS 1.3 session tickets of the HTTPS server, with the mode `psk_dhe_ke` (#448). Refer to [TLS key exchange](tls-key-exchange.md#session-resumption-448) |
+| `MBEDTLS_SSL_TLS1_3_KEXM_PSK`, `MBEDTLS_SSL_EARLY_DATA` | Off. The build has no `psk_ke` (a PSK without ECDHE) and no early data (0-RTT) (#448) |
+| `GW_WEB_TLS_TICKETS` | On: the TLS 1.3 session tickets of the HTTPS server (#448). Its Kconfig `depends on` lines name the options above and the options of the next row. When one of them is wrong, Kconfig sets the option to n. The options of these rows are required, so this check then stops the build |
+| `ESP_TLS_SERVER_SESSION_TICKETS`, `ESP_TLS_SERVER_CERT_SELECT_HOOK`, `ESP_HTTPS_SERVER_CERT_SELECT_HOOK` (off), `MBEDTLS_HAVE_TIME` (on) | The hooks of esp-tls would replace the ticket and certificate callbacks of `gw_webtls.c`. `MBEDTLS_HAVE_TIME` gives the key rotation and the age of a ticket (#448) |
 | `UART_ISR_IN_IRAM` | The UART releases the RS485 DE line also while the cache is off (MB-2) |
 | `ESP_TASK_WDT_EN`, `_INIT`, `_TIMEOUT_S`, `_PANIC`, `_CHECK_IDLE_TASK_CPU0`, `_CHECK_IDLE_TASK_CPU1` | The task watchdog on the critical tasks and the idle tasks (REL-1) |
 | `BOOTLOADER_APP_ROLLBACK_ENABLE` | A new image that does not confirm itself goes back to the earlier image (FW-1) |

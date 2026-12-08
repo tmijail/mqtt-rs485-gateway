@@ -1,4 +1,5 @@
 #include "gw_web.h"
+#include "gw_webtls.h"
 
 #include <stdarg.h>
 #include <stdatomic.h>
@@ -3124,6 +3125,28 @@ static esp_err_t redirect_any(httpd_req_t *req)
     return httpd_resp_send(req, NULL, 0);
 }
 
+/*
+ * The close function of the HTTPS server. esp_http_server of ESP-IDF v6.1 closes the socket of a
+ * new session two times when its open_fn fails: httpd_sess_delete() closes it (close_fn, else
+ * close()), then httpd_accept_conn() closes new_fd again. esp_https_server makes the TLS
+ * handshake in that open_fn, so a client that closes or stalls in its handshake causes the
+ * second close() (log: "httpd_accept_conn: session creation failed", then "error in select (9)").
+ * Between the two calls another task can get the same socket number from accept() or socket():
+ * the second close() then closes the socket of that task. In the E2E (scenario https) it closed
+ * the session of a PUT on the HTTP redirect server before its answer.
+ * A session of this server has its TLS context only after its handshake (the same fact as
+ * guard_shut). Without it, the session is in the failed open_fn: httpd_accept_conn() closes the
+ * socket, one time. With it, this function closes the socket as esp_http_server does.
+ * If a later ESP-IDF closes the socket of a failed open_fn only one time, delete this function:
+ * else each failed handshake keeps its socket open (#450).
+ */
+static void https_close(httpd_handle_t hd, int sockfd)
+{
+    if (httpd_sess_get_transport_ctx(hd, sockfd) != NULL) {
+        close(sockfd);
+    }
+}
+
 static esp_err_t start_redirect(uint16_t port)
 {
     httpd_config_t hc = HTTPD_DEFAULT_CONFIG();
@@ -3234,12 +3257,14 @@ esp_err_t gw_web_start(const gw_web_ctx_t *ctx)
     if (s_https) {
         /* issue #64: HTTPS with the device certificate; a TLS session's mbedTLS buffers come
          * from the PSRAM (gw_storage_init, #135) */
+        gw_webtls_tickets_init();   /* #448: once, before the first TLS configuration */
         httpd_ssl_config_t sc = HTTPD_SSL_CONFIG_DEFAULT();
         sc.httpd = hc;
         sc.httpd.server_port = 0;
         sc.httpd.ctrl_port = ESP_HTTPD_DEF_CTRL_PORT + 1;
         sc.httpd.stack_size = 10240;   /* handshake + configuration validation */
         sc.httpd.max_open_sockets = 3;
+        sc.httpd.close_fn = https_close;   /* one close() for a failed handshake (see above) */
         sc.port_secure = ctx->cfg->web.https_port;
         sc.servercert = (const uint8_t *)cert;
         sc.servercert_len = strlen(cert) + 1;
