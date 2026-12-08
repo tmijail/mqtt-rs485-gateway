@@ -36,10 +36,11 @@ extern "C" {
  * (the CTZ list of LittleFS keeps pointers in the blocks after the first one), thus 16 of them
  * take 144 blocks. The worst case of the configuration takes 132 blocks: config.json,
  * config.prev.json, config.next.json and config.json.tmp, each CONFIG_GW_CONFIG_MAX_BYTES
- * (128 KiB, 33 blocks). The superblock takes 2. That leaves 122 blocks for the PEM files. With
- * the total below, the PEM files take 112 blocks at most (384 KiB / 4088 bytes of data for each
- * block, plus a part block for each of the 16 files), thus a save of the configuration always
- * has its space. gw_storage.c examines this budget at compile time. */
+ * (128 KiB, 33 blocks). The superblock takes 2, and 6 stay for metadata. That leaves 116
+ * blocks for the PEM files. With the total below, the PEM files take 112 blocks at most
+ * (384 KiB / 4088 bytes of data for each block, plus a part block for each of the 16 files),
+ * thus a save of the configuration always has its space. gw_storage.c examines this budget at
+ * compile time. */
 #define GW_PEM_FILES_MAX       16       /* PEM files in the LittleFS partition */
 #define GW_PEM_FILE_MAX_BYTES  32768    /* one PEM file (a chain of certificates, a key) */
 #define GW_PEM_TOTAL_MAX_BYTES (12 * GW_PEM_FILE_MAX_BYTES)   /* all PEM files (384 KiB) */

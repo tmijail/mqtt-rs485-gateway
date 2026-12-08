@@ -2639,13 +2639,14 @@ def big_ca(pki):
 def check_pem_size(pki):
     """#443 on GW15: the limit of 32768 bytes for one PEM file, and of 393216 bytes for all of them.
     A CA file of exactly 32768 bytes (RSA-4096 certificates and the E2E CA) replaces missing.pem
-    (201, all its certificates counted); one byte more is refused (413). Copies of the E2E CA,
-    padded, fill the partition to the worst case: 16 files of exactly 393216 bytes together. A
-    replace that makes the smallest copy larger is refused (507, the total). In the worst case the
-    LittleFS partition still has the space of four documents of CONFIG_GW_CONFIG_MAX_BYTES
-    (config.json, its .tmp, config.prev.json and config.next.json); the free bytes also count the
-    blocks of the config.json of the test. The copies are then removed. Returns the number of
-    certificates of the CA file, for the restart."""
+    (201, all its certificates counted); one byte more is refused (413). A client certificate of
+    exactly 32768 bytes without a line end at its end, with its key as one body (the web UI puts a
+    line end between them), passes a dry run. Copies of the E2E CA, padded, fill the partition to
+    the worst case: 16 files of exactly 393216 bytes together. A replace that makes a copy larger is
+    refused (507, the total). In the worst case the LittleFS partition still has the space of four
+    documents of CONFIG_GW_CONFIG_MAX_BYTES (config.json, its .tmp, config.prev.json and
+    config.next.json); the free bytes also count the blocks of the config.json of the test. The
+    copies are then removed. Returns the number of certificates of the CA file, for the restart."""
     def listing():
         return as_json(http("GET", "/api/files")[2]) or {}
 
@@ -2654,16 +2655,25 @@ def check_pem_size(pki):
     over = pem_put("over.pem", b"\n" + big)
     at = pem_put("missing.pem", big, "&replace=1")
     f = at[1].get("files", [{}])[0]
+    crt = pem_padded(pki["client.crt"].read_bytes().rstrip(b"\n"))   # no line end at the end
+    pair = pem_put("big.crt", crt + b"\n" + pki["client.key"].read_bytes(),
+                   "&key_name=big.key&dry_run=1")
+    pf = pair[1].get("files", [{}, {}])
     j0 = listing()
-    # the worst case: up to 16 files, exactly the total; the last copy takes the rest
-    k = 16 - (j0.get("count") or 0)
-    rest = PEM_TOTAL_MAX - (j0.get("total_bytes") or 0) - (k - 1) * PEM_FILE_MAX
-    sizes = [PEM_FILE_MAX] * (k - 1) + [rest]
-    possible = k > 0 and len(ca) + 64 < rest <= PEM_FILE_MAX
+    # the worst case: the free places up to 16 files take the rest of the total; each copy has
+    # PEM_FILE_MAX bytes at most and the size of the padded CA at least
+    k, low = 16 - (j0.get("count") or 0), len(ca) + 64
+    left, sizes = PEM_TOTAL_MAX - (j0.get("total_bytes") or 0), []
+    for i in range(max(k, 0)):
+        sizes.append(min(PEM_FILE_MAX, left - (k - i - 1) * low))
+        left -= sizes[-1]
+    possible = k > 0 and left == 0 and all(low <= n <= PEM_FILE_MAX for n in sizes)
     fill = [pem_put(f"fill{i}.pem", pem_padded(ca, n))[0] for i, n in enumerate(sizes)] \
         if possible else []
     j1 = listing()
-    above = pem_put(f"fill{k - 1}.pem", pem_padded(ca, rest + 1), "&replace=1")
+    # a replace of the last copy (the smallest one) with one byte more
+    above = pem_put(f"fill{k - 1}.pem", pem_padded(ca, sizes[-1] + 1), "&replace=1") \
+        if fill else (0, {})
     free = (j1.get("fs_total_bytes") or 0) - (j1.get("fs_used_bytes") or 0)
     # LittleFS: n / 4088 + 1 blocks of 4 KiB for a file of n bytes (gw_storage.c, #443)
     need = 4 * (sdkconfig_int(ARGS.sdkconfig, "GW_CONFIG_MAX_BYTES") // 4088 + 1) * 4096
@@ -2671,13 +2681,15 @@ def check_pem_size(pki):
           f"{j1.get('fs_used_bytes')} of {j1.get('fs_total_bytes')} bytes used", flush=True)
     removed = [http("DELETE", f"/api/files/fill{i}.pem")[0] for i in range(len(fill))]
     check("Issue #443 a PEM file of 32768 bytes (RSA-4096 certificates and the E2E CA) is "
-          "accepted with all its certificates, a file of 32769 bytes is refused (413); GET "
-          "/api/files gives the limits (32768 bytes, 393216 in total); 16 PEM files of 393216 "
-          "bytes together are accepted, a replace above the total is refused (507), and the "
-          "partition keeps the space of four configuration documents of "
-          "CONFIG_GW_CONFIG_MAX_BYTES",
+          "accepted with all its certificates, a file of 32769 bytes is refused (413), a client "
+          "certificate of 32768 bytes with its key in one body passes; GET /api/files gives the "
+          "limits (32768 bytes, 393216 in total); 16 PEM files of 393216 bytes together are "
+          "accepted, a replace above the total is refused (507), and the partition keeps the "
+          "space of four configuration documents of CONFIG_GW_CONFIG_MAX_BYTES",
           over[0] == 413 and at[0] == 201 and f.get("size") == PEM_FILE_MAX
           and f.get("count") == count and f.get("replaced") is True
+          and len(crt) == PEM_FILE_MAX and pair[0] == 200
+          and [x.get("size") for x in pf] == [PEM_FILE_MAX, len(pki["client.key"].read_bytes())]
           and j0.get("max_file_bytes") == PEM_FILE_MAX
           and j0.get("max_total_bytes") == PEM_TOTAL_MAX and possible
           and all(c == 201 for c in fill) and j1.get("count") == 16
@@ -2685,9 +2697,10 @@ def check_pem_size(pki):
           and above[0] == 507 and "for all files together" in above[1].get("error", "")
           and free >= need and all(c == 200 for c in removed),
           f"32769 B {over[0]}; 32768 B {at[0]} size {f.get('size')} count {f.get('count')}/"
-          f"{count}; limits {j0.get('max_file_bytes')}/{j0.get('max_total_bytes')}; {k} copies "
-          f"(last {rest} B) {fill} -> {j1.get('count')} files, {j1.get('total_bytes')} B, free "
-          f"{free} B (need {need}); replace +1 B {above[0]} "
+          f"{count}; pair {pair[0]} {[x.get('size') for x in pf]} "
+          f"{pair[1].get('error', '')[:60]!r}; limits {j0.get('max_file_bytes')}/"
+          f"{j0.get('max_total_bytes')}; copies {sizes} {fill} -> {j1.get('count')} files, "
+          f"{j1.get('total_bytes')} B, free {free} B (need {need}); replace +1 B {above[0]} "
           f"{above[1].get('error', '')[:90]!r}; removed {removed}")
     return count
 

@@ -2215,6 +2215,11 @@ static bool split_pair(const char *body, size_t len, char **cert, size_t *clen, 
     memcpy(*cert, body, off);
     memcpy(*cert + off, body + off + kn, len - off - kn);
     *clen = len - kn;
+    /* #443: the web UI puts a line end between a certificate without one and its key
+     * (pemJoin); that byte is not part of the certificate file */
+    if (*clen > GW_PEM_FILE_MAX_BYTES && (*cert)[*clen - 1] == '\n') {
+        (*clen)--;
+    }
     (*cert)[*clen] = '\0';
     return true;
 }
@@ -2267,7 +2272,8 @@ static esp_err_t files_put(httpd_req_t *req)
     }
     bool pair = query_get(req, "key_name", key_name, sizeof(key_name)) && key_name[0] != '\0';
     bool replace = query_one(req, "replace"), dry_run = query_one(req, "dry_run");
-    /* a pair: the two files and the line end that the web UI puts between them (pemJoin) */
+    /* a pair: the two files and the line end that the web UI puts between them (pemJoin,
+     * split_pair) */
     size_t max = pair ? 2 * GW_PEM_FILE_MAX_BYTES + 1 : GW_PEM_FILE_MAX_BYTES;
     if (req->content_len > max) {
         char msg[80];

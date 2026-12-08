@@ -15,7 +15,7 @@ menu "Gateway: storage"
 
     config GW_CONFIG_MAX_BYTES
         int "Largest accepted /cfg/config.json (bytes)"
-        range 4096 139264
+        range 4096 131072
         default 131072
         help
             The spec maximum (16 devices, 256 tags with every field) is about 46 KB of
@@ -25,8 +25,9 @@ menu "Gateway: storage"
             rejected: the gateway then stays stopped with the configuration error state.
             The maximum of the range comes from the LittleFS partition of 1 MiB (#443):
             four documents of this size (config.json, its temporary file,
-            config.prev.json and config.next.json) and the PEM files
-            (GW_PEM_TOTAL_MAX_BYTES) must fit. gw_storage.c examines this at compile time.
+            config.prev.json and config.next.json), the PEM files
+            (GW_PEM_TOTAL_MAX_BYTES) and a margin for the metadata must fit.
+            gw_storage.c examines this at compile time.
 
     choice GW_SF_SPILL
         prompt "Store & forward spill (SPB-14, sparkplug.store_forward.sd)"
