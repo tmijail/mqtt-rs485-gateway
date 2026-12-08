@@ -3635,6 +3635,16 @@ def run_store_forward(args, work, slave):
 
 
 STACK_MARGIN_B = 1024   # see run_stack_margin
+OTA_404_ATTEMPTS = 10   # issue #454: OTA attempts by NCMD that get a 404 (run_ota part "ncmd")
+
+
+def sparkplug_stack(gw):
+    """The lowest free stack of the Sparkplug task since the boot (shell 'status'), in bytes (None
+    without the line), and the 'stack' line of the answer."""
+    asked, _ = gw.shell("status", [r"^stack\s+sparkplug \d+ "])
+    line = (gw.find(r"^stack\s+sparkplug \d+ ", asked) or [""])[0]
+    m = re.search(r"sparkplug (\d+)", line)
+    return (int(m.group(1)) if m else None), line
 
 
 # #276: the parameters of the device type Pump in the scenarios, one of each type, and the values
@@ -3726,9 +3736,7 @@ def run_stack_margin(args, work, slave):
                  and x[2].metrics[0].is_historical and datatype_of(x[1], x[2].metrics[0]) == 19]
     hist_raw = [x for x in after if x[1] == f"{T}/DDATA/{node}/Raw"
                 and any(y.is_historical and datatype_of(x[1], y) == 17 for y in x[2].metrics)]
-    asked, h = gw.shell("status", [r"^stack\s+sparkplug \d+ "])
-    line = (gw.find(r"^stack\s+sparkplug \d+ ", asked) or [""])[0]
-    free = int(re.search(r"sparkplug (\d+)", line).group(1)) if line else None
+    free, line = sparkplug_stack(gw)
     print(f"stack after the deep paths: {line}", flush=True)
     gw.kill()
     relay.stop()
@@ -5543,9 +5551,11 @@ def run_ota(args, work, part):
     each with its own boot, so that the CI can run them in different groups.
     @part "ncmd" (FW-1 OTA by NCMD, GW40): the NBIRTH metrics of an update; updates by NCMD
     (HTTPS download with the CA from ota.ca_file); bad images and bad URLs rejected without a
-    restart; the parks of a rejected upload (#111) and a download cut in the middle (#98); then an
-    update by NCMD whose new image on trial is installed by its self-check (issue #144: NBIRTH
-    "testing <v>", then "installed <v>", and "installed <v>" again after a power cut).
+    restart; the parks of a rejected upload (#111) and a download cut in the middle (#98);
+    downloads that get a 404, then the free stack of the Sparkplug task (#454); then an update by
+    NCMD whose new image on trial is installed by its self-check (issue #144: NBIRTH "testing
+    <v>", then "installed <v>", and "installed <v>" again after a power cut), and the free stack
+    of the Sparkplug task of the new image (#454).
     @part "web" (FW-1 OTA by web upload, GW45): an upload whose SHA-256 does not agree (#215); an
     upload on trial: the other-slot button, NCMD Boot Other Slot and a configuration save are
     refused, and the self-check installs it; a reset during the trial of the next update (panic)
@@ -5594,6 +5604,7 @@ def run_ota(args, work, part):
                      f"state {fw_state(nb[2])!r}" if nb else "no NBIRTH"):
             return
         gw.wait_log(r"edge: time synchronised", 10, t0)   # the image server's certificate dates
+        free_boot = sparkplug_stack(gw)[0] if part == "ncmd" else None   # issue #454
 
         def update(url, sha256=None):
             # issue #215: the SHA-256 after the URL in the same NCMD still applies to it
@@ -5697,6 +5708,37 @@ def run_ota(args, work, part):
               f"{(gw.find(r'NCMD: undecodable payload', asked) or ['no log'])[0][:140]}; state "
               f"{fw_state(too_long[2]) if too_long else None!r}")
 
+        # Issue #454: on the board the Sparkplug task had its lowest free stack after OTA attempts
+        # that NCMDs started and that installed no image (the server answered 404). Each attempt
+        # here has a Firmware SHA-256 too, so that the NCMD runs the two metric paths. With the
+        # attempts above (refused, undecodable, a rejected image after its full download with
+        # progress, a cut download), the task ran each step of an update by NCMD that runs in it
+        # (the NCMD decode, gw_fw_start_url() with the read of ota.ca_file, a refusal with its log
+        # line, the state and progress NDATA) except the restart, after which no shell can read
+        # the stack of the old image.
+        free_pre = sparkplug_stack(gw)[0]
+        asked = time.monotonic()
+        missing = []
+        for _ in range(OTA_404_ATTEMPTS):
+            t = time.monotonic()
+            update(f"https://10.0.2.2:{fw_port}/missing.bin", "ab" * 32)
+            missing.append(obs.wait(ndata_t, 120, lambda p: (fw_state(p) or "").startswith(
+                "failed: cannot download"), since=t))
+            if missing[-1] is None:
+                break
+        took_404 = time.monotonic() - asked
+        free_ota, line_ota = sparkplug_stack(gw)
+        print(f"stack after the OTA attempts by NCMD: {line_ota}", flush=True)
+        check(f"Issue #454 the Sparkplug task keeps >= {STACK_MARGIN_B} B of its 6 KB stack free "
+              "after the OTA attempts that NCMDs started (http:// refused, a rejected image, a cut "
+              "download, an undecodable NCMD, a refused URL of 256 characters and "
+              f"{OTA_404_ATTEMPTS} downloads with a Firmware SHA-256 that got a 404)",
+              len(missing) == OTA_404_ATTEMPTS and all(missing) and free_ota is not None
+              and free_ota >= STACK_MARGIN_B,
+              f"{sum(1 for x in missing if x)} of {OTA_404_ATTEMPTS} 404 attempts failed as "
+              f"expected in {took_404:.0f} s; free after the boot {free_boot} B, before the 404 "
+              f"attempts {free_pre} B; {line_ota or 'no stack line'}")
+
         # NCMD with the URL: download with progress, restart into it, on trial ("testing"), then
         # installed by its self-check (issue #144); a 250-character URL (issue #87: whole)
         asked = time.monotonic()
@@ -5736,6 +5778,13 @@ def run_ota(args, work, part):
               f"{(dl_stack or ['no stack log'])[-1].strip()}")
         _, h = gw.shell("status", [r"^ota\s+e2e-v2 in ota_1, other slot \S+ \(previous\) \| "
                                    r"firmware e2e-v2 installed"])
+        free_new, line_new = sparkplug_stack(gw)
+        print(f"stack of the new image after its update by NCMD: {line_new}", flush=True)
+        check(f"Issue #454 the Sparkplug task of the new image keeps >= {STACK_MARGIN_B} B of its "
+              "stack free after the update by NCMD (the births on trial, the self-check and the "
+              "'installed' NDATA)",
+              conf2 is not None and free_new is not None and free_new >= STACK_MARGIN_B,
+              f"installed {conf2 is not None}; {line_new or 'no stack line'}")
         # a power cut after the confirmation: still the new image, and its NBIRTH publishes the
         # result of the last update (issue #144 item 5)
         gw.kill()
