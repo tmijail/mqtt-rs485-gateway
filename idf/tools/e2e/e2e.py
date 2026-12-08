@@ -2214,7 +2214,7 @@ class TlsResumer:
         self.ctx = tls_client_ctx()
         v = ssl.TLSVersion.TLSv1_2 if tls12 else ssl.TLSVersion.TLSv1_3
         self.ctx.minimum_version = self.ctx.maximum_version = v
-        if not tls12:   # TLS 1.2: the default groups, with P-256 of the certificate (RFC 8422)
+        if not tls12:   # TLS 1.2: the default groups, with P-384 of the certificate (RFC 8422)
             self.ctx.set_ecdh_curve("secp384r1")
         self.session = None
 
@@ -2353,7 +2353,8 @@ def check_tls_resumption(gw, work):
         ms_res = [round(r["seconds"] * 1000) for r in resumed if r["ok"]]
         med = {k: f"{statistics.median_high(v)} ms" if v else None
                for k, v in (("full", ms_full), ("res", ms_res))}
-        print(f"Issue #448 TLS 1.3 handshakes with P-384 (QEMU, software SHA and AES): full median "
+        print(f"Issue #448 TLS 1.3 handshakes with P-384 and the certificate of the first boot "
+              f"(EC P-384 since #442; QEMU, software SHA and AES): full median "
               f"{med['full']} (n={len(ms_full)}), resumed median {med['res']} (n={len(ms_res)}); "
               f"all: full {ms_full} ms, resumed {ms_res} ms", flush=True)
         check("Issue #448 a TLS 1.3 client of the HTTPS server gets a NewSessionTicket, and its "
@@ -2728,35 +2729,22 @@ def cert_algs(der):
 def check_web_cert_key(gw, t0):
     """Issue #442 (stage 1 of #413) on GW22: the self-signed certificate of the first boot has an
     EC P-384 key and an ECDSA signature with SHA-384 (key_type of GET /api/web/certificate and the
-    certificate presented). Measurements for the pull request: the time to make the key (the log
-    line of gw_webcert.c) and the time of 5 full TLS 1.3 handshakes with P-384 (a new client for
-    each, so no resumption). Then the stacks of the web server tasks after these handshakes."""
+    certificate presented), and the log gives the time to make the key (for the pull request).
+    The time of a full handshake with this certificate and the stack of the HTTPS server after it
+    are in check_tls_resumption (#448, GW12)."""
     st, _, body = http("GET", "/api/web/certificate")
     cur = (as_json(body) or {}).get("current") or {}
     curve, sig = cert_algs(PEER_CERT.get("der", b""))
     made = gw.find(r"HTTPS: key made in (\d+) ms", t0)
-    ms = re.search(r"in (\d+) ms", made[0]) if made else None
-    hs = [TlsResumer(HTTPS_PORT).connect() for _ in range(5)]
-    secs = [h["seconds"] for h in hs if h["ok"] and not h["reused"]]
-    med = f"{statistics.median(secs) * 1000:.0f} ms" if secs else "none"
-    print(f"Issue #442 the P-384 key of the first boot made in {ms.group(1) if ms else '?'} ms; "
-          f"full TLS 1.3 handshakes (P-384 group, P-384 certificate): median {med}, "
-          f"{', '.join(f'{x * 1000:.0f}' for x in secs)} ms", flush=True)
+    ms = re.search(r"in (\d+) ms", made[-1]).group(1) if made else None
+    print(f"Issue #442 the P-384 key of the first boot made in {ms or '?'} ms", flush=True)
     check("Issue #442 the self-signed certificate of the first boot has an EC P-384 key and an "
           "ECDSA signature with SHA-384 (key_type of GET /api/web/certificate, and the certificate "
-          "presented); the log gives the time to make the key; 5 full TLS 1.3 handshakes with "
-          "new clients pass",
+          "presented); the log gives the time to make the key",
           st == 200 and cur.get("key_type") == "EC P-384" and cur.get("source") == "first-boot"
-          and curve == "secp384r1" and sig == "ecdsa-with-SHA384" and ms is not None
-          and len(secs) == 5,
+          and curve == "secp384r1" and sig == "ecdsa-with-SHA384" and ms is not None,
           f"GET {st} key_type {cur.get('key_type')!r}; presented {curve or '?'} {sig or '?'}; "
-          f"key {ms.group(1) + ' ms' if ms else 'no log line'}; handshakes "
-          f"{[h['error'] or ('reused' if h['reused'] else 'ok') for h in hs]}")
-    _, hits = gw.shell("status", [r"^stack\s.* httpd \d+"])
-    line = (gw.find(r"^stack\s", list(hits.values())[0] or time.monotonic()) or [""])[-1]
-    print(f"Stacks after the full handshakes of #442: {line.strip()}", flush=True)
-    check_web_stacks(line, "after the full TLS 1.3 handshakes of #442 (P-384 certificate)",
-                     redirect=False)
+          f"key {ms + ' ms' if ms else 'no log line'}")
 
 
 # Issue #267 (gw_rng.h): the steps of the entropy sources in a first boot, in this order

@@ -39,8 +39,10 @@ static char s_src[16];
 
 /* #442 (#413, decision 2 of the product owner): the one place that selects the algorithm of a
  * key that the gateway makes itself, and the hash of its signatures: EC P-384 (secp384r1) with
- * ECDSA and SHA-384. The CSR of #438 must use this function too (export it then). A key that the
- * owner loads can be of another type (P-256, RSA): gw_webcert_put does not examine the type.
+ * ECDSA and SHA-384. The CSR of #438 must use this function too (export it then); a signature
+ * with a key that the gateway did not make now (an older P-256 key, a loaded key) takes the hash
+ * of that key, not MBEDTLS_MD_SHA384. A key that the owner loads can be of another type (P-256,
+ * RSA): gw_webcert_put does not examine the type.
  * Makes the key into @p pk (initialized by the caller) and gives the hash for its signatures in
  * @p md. 0, or an error of PSA or mbedTLS. */
 static int make_key(mbedtls_pk_context *pk, mbedtls_md_type_t *md)
