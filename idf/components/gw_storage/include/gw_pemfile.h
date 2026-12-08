@@ -69,8 +69,9 @@ typedef struct {
 /**
  * #221: the load of the card Certificates: one file, or a certificate (@p f[0]) and its key
  * (@p f[1]) together. Each file must be PEM certificates or an unencrypted PEM private key, up
- * to GW_PEM_FILE_MAX_BYTES; the partition holds GW_PEM_FILES_MAX files at most. Without
- * @p replace, an existing name is refused (ESP_ERR_INVALID_STATE). When the saved configuration
+ * to GW_PEM_FILE_MAX_BYTES; the partition holds GW_PEM_FILES_MAX files and
+ * GW_PEM_TOTAL_MAX_BYTES at most (#443). Without @p replace, an existing name is refused
+ * (ESP_ERR_INVALID_STATE). When the saved configuration
  * uses a file, the new content must be of the same kind, and the client key must still agree
  * with the client certificate (gw_pemload_plan). With @p dry_run nothing is written.
  * Errors: ESP_ERR_INVALID_ARG (the content, the name, the pair: @p path gives the JSON path of a

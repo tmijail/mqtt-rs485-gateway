@@ -207,7 +207,7 @@ function Files() {
         <p class="hint" id="pf-note" style="margin:6px 0 10px">{`You cannot remove a file that the saved configuration uses. Select another file in the card MQTT or Firmware updates, save, and then remove it. The gateway never sends a private key back to the browser.${known ? "" : " The gateway cannot read the saved configuration, so it removes no file."}`}</p>
         <div class="row"><button type="button" id="pf-load" disabled={!!(fs && i.max_files && i.count >= i.max_files)} onClick={() => pfDialog(null)}>Load a file…</button>
             <span class="mut">{fs ? `${plur(i.count || fs.length, "file")} · ${kib(i.total_bytes || 0)}` : ""}</span>
-            {i.max_files ? <span class="hint">{`Up to ${i.max_files} files, ${Math.round(i.max_file_bytes / 1024)} KB each.`}</span> : null}</div>
+            {i.max_files ? <span class="hint">{`Up to ${i.max_files} files, ${Math.round(i.max_file_bytes / 1024)} KB each${i.max_total_bytes ? `, ${Math.round(i.max_total_bytes / 1024)} KB in total` : ""}.`}</span> : null}</div>
         <Msg id="pf-msg" m={pfMsg} />
     </>;
 }
@@ -248,13 +248,15 @@ function pfLine(f) {
     const c = (f.certs || [])[0] || {};
     return `${kindText(f) ?? "Not PEM"} · ${cn(c.subject)} · until ${c.not_after || "?"}${f.count > 1 ? ` (and ${f.count - 1} more)` : ""}`;
 }
+/* the limit of one PEM file: from GET /api/files, else GW_PEM_FILE_MAX_BYTES (#443) */
+const pemMax = () => (pf.value && pf.value.max_file_bytes) || 32768;
 /* a certificate and its key in one PEM text */
 const pemJoin = (a, b) => a.text + (a.text.endsWith("\n") ? "" : "\n") + b.text;
 const nameOk = (n) => /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,31}$/.test(n) && !/\.(json|tmp)$/.test(n) && !n.startsWith("config.json");
 
 /* Load (f null) or Replace (f: the file of the list) of the PEM files */
 function pfDialog(f) {
-    const fs = filesOf() || [], max = (pf.value && pf.value.max_file_bytes) || 16384;
+    const fs = filesOf() || [], max = pemMax();
     const ckey = fs.find((x) => (x.used_by || []).includes("mqtt.tls.key_file")), ccert = fs.find((x) => (x.used_by || []).includes("mqtt.tls.cert_file"));
     /* a replaced certificate can come with its key: the configured key, else a key that agrees with it */
     const pkey = f && f.kind === "certificates" ? (ccert && ccert.name === f.name && ckey ? ckey.name : (fs.find((x) => x.kind === "key" && (x.agrees_with || []).includes(f.name)) || {}).name) : null;
@@ -387,7 +389,7 @@ async function fieldLoad(e, to) {
     e.target.value = "";
     if (!f || !to) return;
     const m = $(to.p.startsWith("ota.") ? "#ota-msg" : "#tls-msg"), say = (t, c) => { m.textContent = t; m.className = c; };
-    const max = (pf.value && pf.value.max_file_bytes) || 16384;
+    const max = pemMax();
     if (f.size > max) { say(`${f.name}: ${f.size} B. The maximum is ${max} B.`, "bad"); return; }
     say(`Loading ${f.name}…`, "mut");
     const r = await pemPut(`/api/files?name=${encodeURIComponent(f.name)}`, await f.text()), j = r.json;

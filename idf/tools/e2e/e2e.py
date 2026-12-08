@@ -2585,15 +2585,104 @@ def check_pem_files(gw, obs, node, pki, t0):
           f"{j6.get('path')} {j6.get('error', '')[:80]!r}; match {st7}")
 
     check_pem_manage(gw, pki)
+    count = check_pem_size(pki)
 
-    # the restart: the CA is now there, the session comes up over TLS
+    # the restart: the CA file of 32 KiB (#443) is now there, the session comes up over TLS
     asked = time.monotonic()
     rs = http("POST", "/api/restart", b"")[0]
-    used = gw.wait_log(r"TLS: ca_file: 1 certificate\(s\) from /cfg/missing\.pem", 60, asked)
+    used = gw.wait_log(r"TLS: ca_file: %d certificate\(s\) from /cfg/missing\.pem" % count, 60,
+                       asked)
     nb = obs.wait(f"{T}/NBIRTH/{node}", 60) if used else None
-    check("Issue #221 after the load of the CA file and a restart, the gateway connects to the "
-          "TLS broker with it (NBIRTH)", rs == 202 and used and nb is not None,
-          f"restart {rs}; {(used and 'CA loaded') or 'no CA line'}; NBIRTH {nb is not None}")
+    check("Issue #221 #443 after the load of a CA file of 32768 bytes (the E2E CA and RSA-4096 "
+          "certificates) and a restart, the gateway connects to the TLS broker with it (NBIRTH)",
+          rs == 202 and used and nb is not None,
+          f"restart {rs}; {(used and f'{count} certificates loaded') or 'no CA line'}; "
+          f"NBIRTH {nb is not None}")
+
+
+PEM_FILE_MAX = 32768       # #443: GW_PEM_FILE_MAX_BYTES
+PEM_TOTAL_MAX = 393216     # #443: GW_PEM_TOTAL_MAX_BYTES
+CFG_MAX_BLOCKS = 33        # CONFIG_GW_CONFIG_MAX_BYTES (128 KiB) in blocks of 4 KiB of LittleFS
+
+
+def big_ca(pki, size=PEM_FILE_MAX):
+    """#443: a CA file of exactly @size bytes: RSA-4096 certificates (one key, self-signed, as a
+    CA file for a migration can hold) and the E2E CA last, after explanatory text (RFC 7468,
+    section 5.2: text before a block is permitted) that gives the exact size. Returns (bytes, the
+    number of certificates)."""
+    d = pki["ca.pem"].parent
+    key = d / "rsa4096.key"
+    if not key.exists():
+        subprocess.run(["openssl", "genrsa", "-out", str(key), "4096"], check=True,
+                       capture_output=True)
+    ca = pki["ca.pem"].read_bytes()
+    certs = []
+    while True:
+        i = len(certs)
+        out = d / f"rsa4096-{i}.pem"
+        if not out.exists():
+            subprocess.run(["openssl", "req", "-x509", "-new", "-key", str(key), "-sha256",
+                            "-days", "30", "-subj", f"/CN=E2E RSA-4096 CA {i}", "-out", str(out)],
+                           check=True, capture_output=True)
+        c = out.read_bytes()
+        if sum(map(len, certs)) + len(c) + len(ca) + 128 > size:
+            break
+        certs.append(c)
+    body = b"".join(certs) + ca
+    pad = size - len(body)
+    text = b"E2E CA file of #443: RSA-4096 certificates and the E2E test CA" \
+        .ljust(pad - 1, b".") + b"\n"
+    return text + body, len(certs) + 1
+
+
+def check_pem_size(pki):
+    """#443 on GW15: the limit of 32768 bytes for one PEM file, and of 393216 bytes for all of them.
+    A CA file of exactly 32768 bytes replaces missing.pem (201, all its certificates counted); one
+    byte more is refused (413). Copies of it fill the partition to the total: the copy that goes
+    above it is refused (507), and the LittleFS partition still has the space of the worst case of
+    the configuration (four documents of 128 KiB: config.json, its .tmp, config.prev.json and
+    config.next.json). The copies are then removed. Returns the number of certificates of the
+    file, for the restart."""
+    def put(name, data, q=""):
+        st, _, body = http("PUT", f"/api/files?name={name}{q}", data,
+                           headers={"Content-Type": "application/x-pem-file"})
+        return st, as_json(body) or {}
+
+    def listing():
+        return as_json(http("GET", "/api/files")[2]) or {}
+
+    big, count = big_ca(pki)
+    over = put("over.pem", b"\n" + big)
+    at = put("missing.pem", big, "&replace=1")
+    f = at[1].get("files", [{}])[0]
+    j0 = listing()
+    # the copies: up to the total, then one more
+    room = PEM_TOTAL_MAX - (j0.get("total_bytes") or 0)
+    k = room // PEM_FILE_MAX
+    fill = [put(f"big{i}.pem", big)[0] for i in range(k)]
+    j1 = listing()
+    above = put("big-over.pem", big)
+    free = (j1.get("fs_total_bytes") or 0) - (j1.get("fs_used_bytes") or 0)
+    print(f"  #443 LittleFS with {j1.get('count')} PEM files of {j1.get('total_bytes')} bytes: "
+          f"{j1.get('fs_used_bytes')} of {j1.get('fs_total_bytes')} bytes used", flush=True)
+    removed = [http("DELETE", f"/api/files/big{i}.pem")[0] for i in range(k)]
+    check("Issue #443 a PEM file of 32768 bytes (RSA-4096 certificates and the E2E CA) is "
+          "accepted with all its certificates, a file of 32769 bytes is refused (413); GET "
+          "/api/files gives the limits (32768 bytes, 393216 in total); the PEM files fill to the "
+          "total, the next file is refused (507), and the partition keeps the space of four "
+          "configuration documents of 128 KiB",
+          over[0] == 413 and at[0] == 201 and f.get("size") == PEM_FILE_MAX
+          and f.get("count") == count and f.get("replaced") is True
+          and j0.get("max_file_bytes") == PEM_FILE_MAX
+          and j0.get("max_total_bytes") == PEM_TOTAL_MAX and k > 0 and all(c == 201 for c in fill)
+          and j1.get("count", 0) <= 16 and (j1.get("total_bytes") or 0) <= PEM_TOTAL_MAX
+          and above[0] == 507 and "for all files together" in above[1].get("error", "")
+          and free >= 4 * CFG_MAX_BLOCKS * 4096 and all(c == 200 for c in removed),
+          f"32769 B {over[0]}; 32768 B {at[0]} size {f.get('size')} count {f.get('count')}/"
+          f"{count}; limits {j0.get('max_file_bytes')}/{j0.get('max_total_bytes')}; copies {fill} "
+          f"-> {j1.get('count')} files, {j1.get('total_bytes')} B, free {free} B; next {above[0]} "
+          f"{above[1].get('error', '')[:90]!r}; removed {removed}")
+    return count
 
 
 def check_pem_manage(gw, pki):
@@ -2627,13 +2716,13 @@ def check_pem_manage(gw, pki):
     pair = put("name=gw15b.crt&key_name=gw15b.key", crt + key)
     _, _, f2, b2 = listing()
     check("Issue #221 GET /api/files gives the keys of the saved configuration that use each file, "
-          "the limits (16 files, 16384 bytes) and the space of the LittleFS partition; a dry run "
+          "the limits (16 files, 32768 bytes) and the space of the LittleFS partition; a dry run "
           "writes nothing; a key in place of the configured CA file is refused at "
           "mqtt.tls.ca_file; a certificate and its key load together (201, both listed, the key "
           "agrees), a key that does not agree is refused, and one file with both is refused",
           st0 == 200 and f0.get("missing.pem", {}).get("used_by") == ["mqtt.tls.ca_file"]
           and f0.get("gw15.crt", {}).get("used_by") == [] and j0.get("max_files") == 16
-          and j0.get("max_file_bytes") == 16384 and j0.get("config_known") is True
+          and j0.get("max_file_bytes") == PEM_FILE_MAX and j0.get("config_known") is True
           and (j0.get("fs_total_bytes") or 0) > (j0.get("fs_used_bytes") or 0) > 0
           and kind[0] == 400 and kind[1].get("path") == "mqtt.tls.ca_file"
           and dry_pair[0] == 200 and [f.get("kind") for f in dry_pair[1].get("files", [])]

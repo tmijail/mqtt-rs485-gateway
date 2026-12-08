@@ -201,6 +201,33 @@ static void test_san_host(void)
     TEST_ASSERT_FALSE(gw_san_has_host("DNS:gw01", ""));
 }
 
+/* #443: a PEM file of 32 KiB (a post-quantum chain), and the total of the PEM files */
+static void test_pem_limits(void)
+{
+    char why[200];
+    TEST_ASSERT_EQUAL_INT(32768, GW_PEM_FILE_MAX_BYTES);
+    /* a file at the limit, and a file above it */
+    TEST_ASSERT_TRUE(gw_pem_file_size_ok("ca.pem", GW_PEM_FILE_MAX_BYTES, why, sizeof(why)));
+    TEST_ASSERT_TRUE(gw_pem_file_size_ok("ca.pem", 1, why, sizeof(why)));
+    TEST_ASSERT_FALSE(gw_pem_file_size_ok("ca.pem", GW_PEM_FILE_MAX_BYTES + 1, why, sizeof(why)));
+    TEST_ASSERT_EQUAL_STRING("ca.pem: 32769 bytes (1 to 32768)", why);
+    TEST_ASSERT_FALSE(gw_pem_file_size_ok("ca.pem", 0, why, sizeof(why)));
+    /* the number of files: 16 at most */
+    TEST_ASSERT_TRUE(gw_pem_store_ok(15, 16, 1000, why, sizeof(why)));
+    TEST_ASSERT_FALSE(gw_pem_store_ok(16, 17, 1000, why, sizeof(why)));
+    TEST_ASSERT_EQUAL_STRING("the gateway holds 16 PEM files and the maximum is 16: remove a file "
+                             "first", why);
+    /* the total: 12 files at the limit fit; a byte more does not */
+    TEST_ASSERT_EQUAL_INT(12 * GW_PEM_FILE_MAX_BYTES, GW_PEM_TOTAL_MAX_BYTES);
+    TEST_ASSERT_TRUE(gw_pem_store_ok(11, 12, GW_PEM_TOTAL_MAX_BYTES, why, sizeof(why)));
+    TEST_ASSERT_FALSE(gw_pem_store_ok(12, 12, GW_PEM_TOTAL_MAX_BYTES + 1, why, sizeof(why)));
+    TEST_ASSERT_EQUAL_STRING("after the load, the PEM files have 393217 bytes and the maximum for "
+                             "all files together is 393216: remove a file first", why);
+    /* the count comes first */
+    TEST_ASSERT_FALSE(gw_pem_store_ok(16, 17, GW_PEM_TOTAL_MAX_BYTES + 1, why, sizeof(why)));
+    TEST_ASSERT_NOT_NULL(strstr(why, "PEM files and the maximum is 16"));
+}
+
 /* #205: the NVS space of the certificate that waits for the restart */
 static void test_nvs_need(void)
 {
@@ -241,5 +268,6 @@ int main(void)
     RUN_TEST(test_plan_refused_requests);
     RUN_TEST(test_san_host);
     RUN_TEST(test_nvs_need);
+    RUN_TEST(test_pem_limits);
     return UNITY_END();
 }

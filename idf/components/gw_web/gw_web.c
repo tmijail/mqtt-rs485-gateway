@@ -2172,9 +2172,11 @@ static esp_err_t files_get(httpd_req_t *req)
         size_t fs_total = 0, fs_used = 0;
         gw_storage_fs_info(&fs_total, &fs_used);
         jb_add(&j, "],\"count\":%u,\"total_bytes\":%u,\"max_files\":%d,\"max_file_bytes\":%d,"
-               "\"config_known\":%s,\"fs_total_bytes\":%u,\"fs_used_bytes\":%u}\n",
+               "\"max_total_bytes\":%d,\"config_known\":%s,\"fs_total_bytes\":%u,"
+               "\"fs_used_bytes\":%u}\n",
                (unsigned)all, (unsigned)total, GW_PEM_FILES_MAX, GW_PEM_FILE_MAX_BYTES,
-               known ? "true" : "false", (unsigned)fs_total, (unsigned)fs_used);
+               GW_PEM_TOTAL_MAX_BYTES, known ? "true" : "false", (unsigned)fs_total,
+               (unsigned)fs_used);
         r = jb_send(req, "200 OK", &j);
     }
     gw_storage_free(n.names);

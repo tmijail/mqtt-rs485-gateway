@@ -28,9 +28,21 @@ extern "C" {
 #endif
 
 /* #221, decision of the product owner: the implementation measures the free space of LittleFS
- * and proposes the limits (docs/reference/commissioning-and-secrets.md#the-pem-files). The product owner approves them later. */
-#define GW_PEM_FILES_MAX      16      /* PEM files in the LittleFS partition */
-#define GW_PEM_FILE_MAX_BYTES 16384   /* one PEM file (a chain of certificates, a key) */
+ * and proposes the limits (docs/reference/commissioning-and-secrets.md#the-pem-files). The product owner approves them later.
+ * #443 (#413): 32 KiB for one file, for a post-quantum chain (about 21 KiB with ML-DSA-65 and
+ * 27 KiB with ML-DSA-87 for a key, a leaf and an intermediate).
+ *
+ * #443: the total. The partition has 256 blocks of 4 KiB. A file of 32768 bytes takes 9 blocks
+ * (the CTZ list of LittleFS keeps pointers in the blocks after the first one), thus 16 of them
+ * take 144 blocks. The worst case of the configuration takes 132 blocks: config.json,
+ * config.prev.json, config.next.json and config.json.tmp, each CONFIG_GW_CONFIG_MAX_BYTES
+ * (128 KiB, 33 blocks). The superblock takes 2. That leaves 122 blocks for the PEM files. With
+ * the total below, the PEM files take 113 blocks at most (384 KiB / 4088 bytes of data for each
+ * block, plus a part block for each of the 16 files), thus a save of the configuration always
+ * has its space. */
+#define GW_PEM_FILES_MAX       16       /* PEM files in the LittleFS partition */
+#define GW_PEM_FILE_MAX_BYTES  32768    /* one PEM file (a chain of certificates, a key) */
+#define GW_PEM_TOTAL_MAX_BYTES 393216   /* all PEM files together (384 KiB) */
 
 typedef enum {
     GW_PEM_OTHER = 0,     /* not a PEM certificate or an unencrypted PEM private key */
@@ -106,6 +118,22 @@ typedef struct {
  */
 bool gw_pemload_plan(const gw_filerefs_t *refs, const gw_pemload_file_t *files, size_t n,
                      gw_pemload_plan_t *plan, char *path, size_t path_cap, char *why,
+                     size_t why_cap);
+
+/**
+ * #443: the size of one PEM file of a load: 1 to GW_PEM_FILE_MAX_BYTES. False with the reason
+ * in @p why.
+ */
+bool gw_pem_file_size_ok(const char *name, size_t len, char *why, size_t why_cap);
+
+/**
+ * #443: the PEM files of the partition after a load: GW_PEM_FILES_MAX files at most and
+ * GW_PEM_TOTAL_MAX_BYTES together at most. @p files_now is the number of the files before the
+ * load; @p files_after and @p bytes_after are the number and the total size after it (the
+ * stored files that the load does not replace, and the files of the load). False with the
+ * reason in @p why.
+ */
+bool gw_pem_store_ok(size_t files_now, size_t files_after, size_t bytes_after, char *why,
                      size_t why_cap);
 
 /**

@@ -93,7 +93,7 @@ The responses of `PUT /api/config`:
 
 The files are for `mqtt.tls.ca_file`, `mqtt.tls.cert_file`, `mqtt.tls.key_file` and `ota.ca_file`. A load does not change the configuration. Select the file in the configuration, then save it. A replaced file keeps its name: the gateway uses the new content after the next restart.
 
-The gateway keeps 16 PEM files at most, and each file has 16384 bytes at most.
+The gateway keeps 16 PEM files at most, and each file has 32768 bytes at most. All the PEM files together have 393216 bytes (384 KiB) at most. For the reasons, refer to [The PEM files](commissioning-and-secrets.md#the-pem-files).
 
 A save or a dry run of `PUT /api/config` examines the files that the document names:
 
@@ -253,8 +253,8 @@ Each network has these fields. The list is strongest first, with one item for ea
            "used_by":["mqtt.tls.ca_file"]},
           {"name":"gw01.key","size":227,"kind":"key","key_type":"EC P-256",
            "agrees_with":["gw01.crt"],"used_by":["mqtt.tls.key_file"]}],
- "count":2,"total_bytes":1529,"max_files":16,"max_file_bytes":16384,"config_known":true,
- "fs_total_bytes":1048576,"fs_used_bytes":28672}
+ "count":2,"total_bytes":1529,"max_files":16,"max_file_bytes":32768,
+ "max_total_bytes":393216,"config_known":true,"fs_total_bytes":1048576,"fs_used_bytes":28672}
 ```
 
 | Field | Content |
@@ -266,7 +266,7 @@ Each network has these fields. The list is strongest first, with one item for ea
 | `agrees_with` | For a key: the certificate files whose first certificate has the public key of this key |
 | `used_by` | The keys of the saved configuration that name the file, for example `mqtt.tls.ca_file`. An empty list = the file is not in use |
 | `count`, `total_bytes` | The number of files and their bytes |
-| `max_files`, `max_file_bytes` | The limits: 16 files, 16384 bytes for each file |
+| `max_files`, `max_file_bytes`, `max_total_bytes` | The limits: 16 files, 32768 bytes for each file, and 393216 bytes for all the files together |
 | `config_known` | `false` when the gateway cannot read the saved configuration. Then `used_by` is empty, and `DELETE` refuses each file |
 | `fs_total_bytes`, `fs_used_bytes` | The size of the LittleFS partition and the bytes in use |
 
@@ -294,8 +294,8 @@ The gateway also compares the load with the saved configuration:
 | `201` | `{"ok":true,"saved":true,"files":[…],"file":{…}}`. `file` is the first file |
 | `400` | The name is not correct, the body is not PEM certificates or an unencrypted PEM private key, the key does not agree, or the content does not agree with the key of the configuration. `path` gives that key, for example `mqtt.tls.ca_file`. A body with a certificate and a key without `key_name` is also refused |
 | `409` | A file with this name exists, and `replace=1` is not in the query |
-| `413` | A file is larger than 16384 bytes |
-| `507` | The gateway holds 16 files, or there is not sufficient space in the LittleFS partition, or the write failed |
+| `413` | A file is larger than 32768 bytes |
+| `507` | The gateway holds 16 files, all the PEM files together have more than 393216 bytes after the load, there is not sufficient space in the LittleFS partition, or the write failed |
 
 ```sh
 curl -k -u admin:<web password> -H "X-Requested-With: curl" -X PUT \

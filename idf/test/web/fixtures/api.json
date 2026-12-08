@@ -52,7 +52,8 @@
         "used_by": ["mqtt.tls.cert_file"] },
       { "name": "gw01.key", "size": 227, "kind": "key", "key_type": "EC P-256", "agrees_with": ["gw01.crt"],
         "used_by": ["mqtt.tls.key_file"] } ],
-    "count": 3, "total_bytes": 2629, "max_files": 16, "max_file_bytes": 16384, "config_known": true,
+    "count": 3, "total_bytes": 2629, "max_files": 16, "max_file_bytes": 32768, "max_total_bytes": 393216,
+    "config_known": true,
     "fs_total_bytes": 1048576, "fs_used_bytes": 28672
   },
   "GET /api/web/certificate": {

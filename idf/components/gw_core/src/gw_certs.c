@@ -197,6 +197,33 @@ bool gw_pemload_plan(const gw_filerefs_t *refs, const gw_pemload_file_t *files, 
     return true;
 }
 
+bool gw_pem_file_size_ok(const char *name, size_t len, char *why, size_t why_cap)
+{
+    if (len == 0 || len > GW_PEM_FILE_MAX_BYTES) {
+        snprintf(why, why_cap, "%s: %u bytes (1 to %d)", name, (unsigned)len,
+                 GW_PEM_FILE_MAX_BYTES);
+        return false;
+    }
+    return true;
+}
+
+bool gw_pem_store_ok(size_t files_now, size_t files_after, size_t bytes_after, char *why,
+                     size_t why_cap)
+{
+    if (files_after > GW_PEM_FILES_MAX) {
+        snprintf(why, why_cap, "the gateway holds %u PEM files and the maximum is %d: remove a "
+                 "file first", (unsigned)files_now, GW_PEM_FILES_MAX);
+        return false;
+    }
+    if (bytes_after > GW_PEM_TOTAL_MAX_BYTES) {
+        snprintf(why, why_cap, "after the load, the PEM files have %u bytes and the maximum for "
+                 "all files together is %d: remove a file first", (unsigned)bytes_after,
+                 GW_PEM_TOTAL_MAX_BYTES);
+        return false;
+    }
+    return true;
+}
+
 size_t gw_nvs_str_entries(size_t len)
 {
     return 1u + (len + 1u + GW_NVS_ENTRY_BYTES - 1u) / GW_NVS_ENTRY_BYTES;

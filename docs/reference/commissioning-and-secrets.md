@@ -82,9 +82,16 @@ If the NVS has not sufficient free entries, the response is `507`, and a certifi
 
 The PEM files for MQTT TLS and for the image server stay in the LittleFS partition, not in NVS. esp-mqtt needs the full client key in memory. For the keys that name the files, refer to [`mqtt.tls`](configuration.md#mqtttls). For the routes, refer to [The REST API](rest-api.md#the-pem-files).
 
-- The limits are 16 files (`GW_PEM_FILES_MAX`) and 16384 bytes for each file (`GW_PEM_FILE_MAX_BYTES`), in `gw_certs.h` (decision of the product owner, #221).
-- The `storage` partition has 1 MiB (256 blocks of 4 KiB). LittleFS gives one block or more to each file.
-- The worst case is approximately 800 KiB, less than the partition: 16 files of 16 KiB, three documents of 128 KiB (`config.json`, `config.prev.json` and `config.next.json`), and a temporary copy of a file during a write.
+- The limits are in `gw_certs.h`:
+  - 16 files (`GW_PEM_FILES_MAX`, decision of the product owner, #221).
+  - 32768 bytes for each file (`GW_PEM_FILE_MAX_BYTES`, #443). A post-quantum identity (a key, a leaf certificate and an intermediate certificate) has approximately 21 KiB with ML-DSA-65 and 27 KiB with ML-DSA-87 (an estimate of #413).
+  - 393216 bytes (384 KiB) for all the PEM files together (`GW_PEM_TOTAL_MAX_BYTES`, #443). Thus 12 files of 32768 bytes fill the total.
+- The `storage` partition has 1 MiB (256 blocks of 4 KiB). LittleFS gives one block or more to each file. A file of 32768 bytes uses 9 blocks, because LittleFS keeps pointers in each block after the first block.
+- The worst case of the configuration uses 132 blocks: four documents of 128 KiB (`config.json`, its temporary copy during a save, `config.prev.json` and `config.next.json`). The superblock uses 2 blocks. Thus 122 blocks stay for the PEM files.
+- Without the total, 16 files of 32768 bytes use 144 blocks. Then a save of the configuration can fail. With the total, the PEM files use 113 blocks at most.
+- A load that goes above a limit gets the status `507` and the reason, for example `the maximum for all files together is 393216`. The web UI shows the reason at the file field or in the dialog of the card **Certificates**.
+- A load also examines the free space of the partition: the bytes of the new files, and 8 KiB for each file.
+- The information of a file gives the number of all its certificates. It gives the subject and the last day of the first 4 certificates only (`GW_PEM_CERTS_MAX`).
 - A replaced file keeps its name, thus the configuration does not change. The gateway uses the new content after the next restart. When the saved configuration uses the file, the new content must be of the same kind, and the client key must still agree with the client certificate.
 - The replace dialog has no Restart button (decision of the product owner). Thus the operator can replace some files and restart one time.
 - The gateway refuses to remove a file that the saved configuration uses (`409`).

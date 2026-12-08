@@ -3747,6 +3747,8 @@ async function filesRoute(list, put, del = () => ({ status: 200, body: { ok: tru
     return seen;
 }
 const PEM = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n";
+/* #443: the refusal of the gateway when the PEM files together are above GW_PEM_TOTAL_MAX_BYTES */
+const TOTAL_ERR = "after the load, the PEM files have 393300 bytes and the maximum for all files together is 393216: remove a file first";
 const newCa = { name: "new-ca.pem", size: 1200, kind: "certificates", count: 1, certs: [{ subject: "CN=New CA", not_after: "2035-01-01", ca: true }], used_by: [] };
 
 test("Load a file… of a file field loads the PEM file and selects it (#221, #330)", async () => {
@@ -3754,6 +3756,7 @@ test("Load a file… of a file field loads the PEM file and selects it (#221, #3
     let files = FILES0();
     await filesRoute(() => files, (q) => {
         if (q.get("name") === "ca.pem") return { status: 409, body: { error: "exists" } };
+        if (q.get("name") === "full.pem") return { status: 507, body: { error: TOTAL_ERR } };
         files = { ...files, files: [...files.files, { ...newCa, name: q.get("name") }], count: 4 };
         return { status: 201, body: { file: { ...newCa, name: q.get("name"), kind: q.get("name").endsWith(".key") ? "key" : "certificates" } } };
     });
@@ -3773,9 +3776,15 @@ test("Load a file… of a file field loads the PEM file and selects it (#221, #3
     // a file with the same name: refused (409)
     await load(btn, "ca.pem");
     await waitText("#tls-msg", /^ca\.pem is already in the gateway\. Replace it in the card Certificates, or give the file another name\.$/, "attached");
+    // #443: a file at the limit goes to the gateway
+    await load('[data-load="ota.ca_file"]', "atmax.pem", "x".repeat(32768));
+    await waitText("#ota-msg", /^atmax\.pem is in the gateway\. The field .+ shows it\. Select Save and restart to use it\.$/);
+    // the total of the PEM files: the error of the gateway at the field (#191)
+    await load('[data-load="ota.ca_file"]', "full.pem", PEM);
+    await waitText("#ota-msg", new RegExp(`^full\\.pem is not loaded \\(507\\): ${TOTAL_ERR}$`));
     // too large
-    await load('[data-load="ota.ca_file"]', "big.pem", "x".repeat(16385));
-    await waitText("#ota-msg", /^big\.pem: 16385 B\. The maximum is 16384 B\.$/);
+    await load('[data-load="ota.ca_file"]', "big.pem", "x".repeat(32769));
+    await waitText("#ota-msg", /^big\.pem: 32769 B\. The maximum is 32768 B\.$/);
     await tab("json");
     assert.equal((await rawJson()).mqtt.tls.ca_file, "new-ca.pem");
 });
@@ -4331,11 +4340,18 @@ test("Load a file… of the card is disabled at max_files (#330)", async () => {
 
 test("Load a file… of the card refuses a file too large and a bad key name (#330)", async () => {
     await openFiles();
-    await filesRoute(() => FILES0(), () => ({ status: 200, body: { files: [newCa] } }));
+    await filesRoute(() => FILES0(), (q) => (q.get("name") === "full.pem" ? { status: 507, body: { error: TOTAL_ERR } } : { status: 200, body: { files: [newCa] } }));
     await page.click("#pf-load");
     await dialog("Load a file");
-    await pick("f", "big.pem", "-----BEGIN CERTIFICATE-----\n" + "x".repeat(16400));
-    await waitText("#pf-ex", /^Not loaded: big\.pem has \d+ bytes\.The maximum is 16384 bytes\.$/);
+    // #443: a file at the limit goes to the examination of the gateway
+    const head = "-----BEGIN CERTIFICATE-----\n";
+    await pick("f", "atmax.pem", head + "x".repeat(32768 - head.length));
+    await waitText("#pf-ex", /^The gateway examined the file\./);
+    // the total of the PEM files: the refusal of the gateway in the dialog
+    await page.fill("#pf-n", "full.pem");
+    await waitText("#pf-ex", new RegExp(`^Not loaded: ${TOTAL_ERR}$`));
+    await pick("f", "big.pem", "-----BEGIN CERTIFICATE-----\n" + "x".repeat(32800));
+    await waitText("#pf-ex", /^Not loaded: big\.pem has \d+ bytes\.The maximum is 32768 bytes\.$/);
     await pick("f", "a.pem");
     await pick("k", "a.key", KEYPEM);
     await page.waitForFunction(() => document.getElementById("pf-kn").value === "a.key");

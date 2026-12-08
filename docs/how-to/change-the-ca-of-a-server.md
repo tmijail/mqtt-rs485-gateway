@@ -57,7 +57,7 @@ You need:
 - The certificate of the old CA, as a PEM file. The gateway never sends a file back to the browser, so use your copy.
 - A text editor.
 
-A file has 16384 bytes at most, with the two CAs.
+A file has 32768 bytes at most, with the two CAs.
 
 The MQTT connection uses a replaced file only after a restart. A restart stops the polling and the Sparkplug session for some seconds, and the gateway sends the NDEATH.
 
