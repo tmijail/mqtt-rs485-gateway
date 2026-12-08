@@ -433,7 +433,7 @@ esp_err_t gw_webcert_new(const char *hostname, gw_webcert_info_t *out, char *why
     } else if (!generate(hostname, cert, GW_WEBCERT_PEM_MAX, key, GW_WEBCERT_KEY_MAX) ||
                !describe(cert, strlen(cert), out)) {
         snprintf(why, why_cap, "the certificate could not be made");
-        r = ESP_FAIL;
+        r = ESP_ERR_NOT_FINISHED;   /* 500: not a fault of the store */
     } else if ((r = gw_storage_set_web_tls_pending(cert, key, GW_WEBCERT_SRC_NEW)) != ESP_OK) {
         store_why(r, why, why_cap);
         r = ESP_FAIL;   /* 507 */

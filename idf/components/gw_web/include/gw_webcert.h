@@ -57,7 +57,11 @@ bool gw_webcert_get(bool pending, gw_webcert_info_t *out);
 esp_err_t gw_webcert_put(const char *cert, size_t clen, const char *key, size_t klen, bool store,
                          gw_webcert_info_t *out, char *why, size_t why_cap);
 
-/** #205: make a new key and self-signed certificate for @p hostname; it waits for the restart. */
+/**
+ * #205: make a new key and self-signed certificate for @p hostname; it waits for the restart.
+ * ESP_ERR_NO_MEM, ESP_ERR_NOT_FINISHED when the key or the certificate could not be made, or
+ * ESP_FAIL when the store in NVS fails, as in gw_webcert_put. The reason is in @p why.
+ */
 esp_err_t gw_webcert_new(const char *hostname, gw_webcert_info_t *out, char *why, size_t why_cap);
 
 /** #205: discard the certificate that waits for the restart. ESP_ERR_NOT_FOUND: there is none. */

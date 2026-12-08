@@ -2513,7 +2513,8 @@ static esp_err_t web_cert_put(httpd_req_t *req)
 }
 
 /* POST /api/web/certificate/new: a new key and self-signed certificate for the hostname; it
- * waits for the restart (201) and replaces one that waited. */
+ * waits for the restart (201) and replaces one that waited. 507 only when the store in NVS
+ * fails (ESP_FAIL); a key or a certificate that could not be made is 500. */
 static esp_err_t web_cert_new_post(httpd_req_t *req)
 {
     if (!same_origin(req) || !authorized(req)) {
@@ -2525,7 +2526,8 @@ static esp_err_t web_cert_new_post(httpd_req_t *req)
                             : ESP_ERR_NO_MEM;
     esp_err_t r = e == ESP_OK ? send_cert(req, "201 Created", "\"saved\":true,\"restart\":true", c)
                               : send_error(req, e == ESP_ERR_NO_MEM ? "503 Service Unavailable"
-                                                                    : "507 Insufficient Storage",
+                                                : e == ESP_FAIL     ? "507 Insufficient Storage"
+                                                                    : "500 Internal Server Error",
                                            NULL, why);
     gw_storage_free(c);
     return r;
