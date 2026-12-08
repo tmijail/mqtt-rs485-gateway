@@ -5724,7 +5724,8 @@ def run_ota(args, work, part):
         # (the NCMD decode, gw_fw_start_url() with the read of ota.ca_file, a refusal with its log
         # line, the state and progress NDATA) except restart_now(), after which no shell can read
         # the stack of the old image. restart_now() is the same for each restart; with the spill
-        # on, its deepest step logs the stack (spill_before_restart, scenarios of sf).
+        # on, spill_before_restart() logs the stack after its flush (scenarios of sf). The NDEATH
+        # and the DISCONNECT after it are not measured, and this scenario has no spill.
         free_pre = sparkplug_stack(gw)[0]
         asked = time.monotonic()
         failed = 0
@@ -5742,7 +5743,8 @@ def run_ota(args, work, part):
               f"the OTA attempts by NCMD above and {OTA_404_ATTEMPTS} downloads with a Firmware "
               "SHA-256 that got a 404",
               failed == OTA_404_ATTEMPTS and free_ota is not None and free_ota >= STACK_MARGIN_B
-              and free_pre is not None and free_ota <= free_pre,   # one boot: the mark only goes down
+              # a restart in the attempts gives a new, higher mark: the measurement is then lost
+              and free_pre is not None and free_ota <= free_pre,
               f"{failed} of {OTA_404_ATTEMPTS} 404 attempts failed as expected in {took_404:.0f} "
               f"s; free before the 404 attempts {free_pre} B; {line_ota or 'no stack line'}")
 
