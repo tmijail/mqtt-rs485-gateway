@@ -4278,8 +4278,9 @@ def run_https(args, work):
           + " | ".join(gw.find(r"^web\s", asked)))
 
 
-# Issue #450: TLS handshakes that the client stops; more than the sessions of the HTTPS server (3)
-ABANDONED_HANDSHAKES = 12
+# Issue #450: TLS handshakes that the client stops; more than all the sockets of lwIP
+# (CONFIG_LWIP_MAX_SOCKETS 24), so one socket that stays open for each of them stops the server
+ABANDONED_HANDSHAKES = 30
 
 
 def client_hello_bytes():
@@ -4297,55 +4298,59 @@ def client_hello_bytes():
     return out.read()
 
 
+def stop_handshake(hello, tries=3):
+    """Issue #450: one connection to the HTTPS port that sends @hello (a ClientHello) and closes
+    before the end of the handshake. A connection that times out before it opens is sent again
+    (a SYN that the emulated Ethernet dropped, #113). True when the ClientHello went out."""
+    for _ in range(tries):
+        try:
+            with socket.create_connection(("127.0.0.1", HTTPS_PORT), timeout=scaled(10)) as c:
+                c.sendall(hello)
+            return True
+        except TimeoutError:
+            continue
+        except OSError:
+            return False
+    return False
+
+
 def check_abandoned_handshakes(gw):
-    """Issue #450 on GW22: TLS handshakes that the client stops, while another client uses the HTTP
-    redirect server. Each TLS client sends a ClientHello and closes its connection before the end
-    of the handshake, so the open_fn of esp_https_server fails ("httpd_accept_conn: session
-    creation failed"). esp_http_server of ESP-IDF v6.1 then closed the socket two times. Between
-    the two calls, the task of the redirect server could accept a connection with the same socket
-    number, and the second close() closed it: the client got no answer ("Remote end closed
-    connection without response"). With the close_fn of gw_web.c (https_close):
-      * each plain HTTP request that runs during the stopped handshakes gets its 301;
-      * the console gives one "session creation failed" for each stopped handshake;
-      * no session stays open: the HTTPS server then serves three keep-alive sessions at the same
-        time (max_open_sockets 3), two requests on each, and the redirect answers again."""
+    """Issue #450 on GW22: TLS handshakes that the client stops. Each client sends a ClientHello and
+    closes its connection before the end of the handshake, so the open_fn of esp_https_server
+    fails ("httpd_accept_conn: session creation failed"). esp_http_server of ESP-IDF v6.1 closes
+    such a socket two times; the close_fn of gw_web.c (https_close) leaves the close of such a
+    session to httpd_accept_conn(). This check examines that each of these sockets is closed:
+      * one at a time, each stopped handshake gives its "session creation failed" (up to a bound);
+      * there are more of them than sockets in lwIP, so one open socket for each would stop the
+        server: then three keep-alive HTTPS sessions at the same time answer two requests each, on
+        the same socket, and the HTTP redirect answers.
+    The second close() of ESP-IDF closes a socket of another task only when that task gets the same
+    socket number in a short time between the two calls. The check of #64 (a PUT to the redirect
+    just after a stopped handshake of the boot) shows that fault; this check does not."""
     hello = client_hello_bytes()
-    t = time.monotonic()
-    done = threading.Event()
-    redirects = []
-
-    def plain_load():   # new connections to the redirect server while the handshakes fail
-        while not done.is_set():
-            st, _, why = http("GET", "/api/status?x=450", auth=None, plain=True, timeout=10)
-            redirects.append(st if st is not None else why.decode(errors="replace")[:60])
-
-    load = threading.Thread(target=plain_load, daemon=True)
-    load.start()
     rx = r"httpd_accept_conn: session creation failed"
-    end = time.monotonic() + scaled(180)
-    try:
-        for i in range(ABANDONED_HANDSHAKES):
-            try:
-                with socket.create_connection(("127.0.0.1", HTTPS_PORT), timeout=scaled(10)) as c:
-                    c.sendall(hello)
-            except OSError:
-                pass
-            # the next one after the server processed this one, so each failure meets the load
-            while len(gw.find(rx, t)) <= i and wait_left(end) > 0:
-                time.sleep(0.1)
-    finally:
-        time.sleep(1)
-        done.set()
-        load.join(scaled(15))
+    # each handshake must add a line; a late line of check_tls12 (its stopped half handshake) can
+    # add one more, so the total is at least ABANDONED_HANDSHAKES
+    t = time.monotonic()
+    missing = None
+    for i in range(ABANDONED_HANDSHAKES):
+        before = len(gw.find(rx, t))
+        sent = stop_handshake(hello)
+        end = time.monotonic() + scaled(30)
+        while sent and len(gw.find(rx, t)) <= before and wait_left(end) > 0:
+            time.sleep(0.1)
+        if not sent or len(gw.find(rx, t)) <= before:
+            missing = f"handshake {i + 1}: " + ("not sent" if not sent else "no log line")
+            break
     failed = len(gw.find(rx, t))
-    lost = [r for r in redirects if r != 301]
-    conns, answers = [], []
+    conns, answers, same = [], [], False
     try:
         for _ in range(3):
             c = _GatewayHTTPS("127.0.0.1", HTTPS_PORT, timeout=scaled(30))
             c._what = "keep-alive session of #450"
             c.connect()
             conns.append(c)
+        socks = []
         for _ in range(2):
             for c in conns:
                 c.request("GET", "/api/status", headers={
@@ -4354,22 +4359,22 @@ def check_abandoned_handshakes(gw):
                 r = c.getresponse()
                 r.read()
                 answers.append(r.status)
+            socks.append([c.sock for c in conns])
+        same = socks[0] == socks[1] and all(sk is not None for sk in socks[0])
     except (OSError, httplib.HTTPException, ssl.SSLError) as e:
         answers.append(f"{type(e).__name__}: {e}")
     finally:
         for c in conns:
             c.close()
     st_r, _, why_r = http("GET", "/api/status?x=450", auth=None, plain=True)
-    check(f"Issue #450 {ABANDONED_HANDSHAKES} TLS handshakes that the client stops, while a client "
-          "sends plain HTTP requests: each request gets its 301 (no socket of the redirect server "
-          "closed by the HTTPS server), one 'session creation failed' for each stopped "
-          "handshake; then three keep-alive HTTPS sessions at the same time answer two requests "
-          "each (no session stayed open), and the HTTP redirect answers",
-          failed == ABANDONED_HANDSHAKES and len(redirects) >= ABANDONED_HANDSHAKES and not lost
-          and answers == [200] * 6 and st_r == 301,
-          f"failed handshakes {failed}; redirect requests {len(redirects)}, without a 301 "
-          f"{len(lost)} {lost[:3]}; keep-alive answers {answers}; redirect after {st_r} "
-          f"{why_r[:60]!r}")
+    check(f"Issue #450 {ABANDONED_HANDSHAKES} TLS handshakes that the client stops (more than the "
+          "sockets of lwIP), one at a time: each gives its 'session creation failed'; then three "
+          "keep-alive HTTPS sessions at the same time answer two requests each on the same "
+          "socket (no socket of a stopped handshake stayed open), and the HTTP redirect answers",
+          missing is None and failed >= ABANDONED_HANDSHAKES and answers == [200] * 6 and same
+          and st_r == 301,
+          f"failed handshakes {failed}; {missing or 'each one logged'}; keep-alive answers "
+          f"{answers}, same sockets {same}; redirect {st_r} {why_r[:60]!r}")
 
 
 Y2020_MS = 1577836800000   # 2020-01-01T00:00:00Z: a timestamp before it counts from 1970
