@@ -153,7 +153,7 @@ For the procedure, refer to [Recover a gateway](../how-to/recover-the-gateway.md
 
 ### The size limit and the memory
 
-- The maximum size of the file is 128 KiB (`CONFIG_GW_CONFIG_MAX_BYTES`, menu `Gateway: storage`).
+- The maximum size of the file is 128 KiB (`CONFIG_GW_CONFIG_MAX_BYTES`, menu `Gateway: storage`). The option accepts 139264 bytes at most. Four documents of this size and the PEM files must fit in the LittleFS partition (refer to [The PEM files](commissioning-and-secrets.md#the-pem-files)).
 - The largest document of the schema (16 devices, 256 tags with all their keys) is approximately 46 KB in compact JSON, and 82 KB with an indent of 2 spaces.
 - At boot, the firmware allocates the file buffer and the cJSON tree in PSRAM: approximately 200 KB for 256 tags. It releases them before it starts the tasks.
 - The log gives the free heap before the parse: `/cfg/config.json: N bytes; free heap: internal … (largest block …), PSRAM …`.

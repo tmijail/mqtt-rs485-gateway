@@ -12,6 +12,9 @@
 
 static const char *TAG = "pem";
 
+#define NOT_PEM "%s is not PEM: give PEM certificates or an unencrypted PEM private key (a PEM " \
+                "file is text that starts with -----BEGIN)"
+
 static bool set_err(gw_cfg_err_t *err, const char *path, const char *fmt, ...)
     __attribute__((format(printf, 3, 4)));
 
@@ -231,9 +234,18 @@ esp_err_t gw_pem_load(gw_pem_load_t *f, size_t n, bool replace, bool dry_run, ch
             return ESP_ERR_INVALID_SIZE;
         }
     }
+    /* the cheap refusals before the listing: the same name two times (the text of
+     * gw_pemload_plan, which examines the pair again), a body that is not PEM text (a DER file) */
     if (n == 2 && strcmp(f[0].name, f[1].name) == 0) {
-        snprintf(why, why_cap, "give the certificate and the key two different names");
+        snprintf(why, why_cap, "the certificate and the key need two names (both are %s)",
+                 f[0].name);
         return ESP_ERR_INVALID_ARG;
+    }
+    for (size_t i = 0; i < n; i++) {
+        if (strstr(f[i].pem, "-----BEGIN ") == NULL) {
+            snprintf(why, why_cap, NOT_PEM, f[i].name);
+            return ESP_ERR_INVALID_ARG;
+        }
     }
     /* the files of the partition, before the parse (#443): a load above a limit costs no parse */
     count_t c = {.names = gw_storage_calloc(GW_PEM_FILES_MAX + 4, sizeof(stored_t)),
@@ -268,13 +280,12 @@ esp_err_t gw_pem_load(gw_pem_load_t *f, size_t n, bool replace, bool dry_run, ch
         gw_pem_info_text(f[i].pem, f[i].len, &f[i].info);
         snprintf(f[i].info.name, sizeof(f[i].info.name), "%s", f[i].name);
         if (f[i].info.kind == GW_PEM_OTHER) {
-            snprintf(why, why_cap, "%s is not PEM: give PEM certificates or an unencrypted PEM "
-                     "private key (a PEM file is text that starts with -----BEGIN)", f[i].name);
+            snprintf(why, why_cap, NOT_PEM, f[i].name);
             return ESP_ERR_INVALID_ARG;
         }
     }
-    /* the blocks of the new files (a file of GW_PEM_FILE_MAX_BYTES takes 9 blocks of 4 KiB) and
-     * a block for the metadata of each */
+    /* the bytes of the new files, and two blocks of 4 KiB for each: the part block and the CTZ
+     * pointers (a file of GW_PEM_FILE_MAX_BYTES takes 9 blocks), and the metadata */
     size_t total = 0, used = 0;
     if (gw_storage_fs_info(&total, &used) && total - used < bytes + 2 * 4096 * n) {
         snprintf(why, why_cap, "not enough free space in the LittleFS partition (%u of %u bytes "

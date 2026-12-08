@@ -2253,6 +2253,8 @@ typedef struct {
     size_t len;
 } kept_file_t;
 
+static char *read_whole(const char *path, size_t *len);
+
 static size_t keep_files(kept_file_t *kept)
 {
     size_t n = 0;
@@ -2261,10 +2263,14 @@ static size_t keep_files(kept_file_t *kept)
         if (!gw_config_file_name_ok(e->d_name)) {
             continue;   /* config.json, its temporary file */
         }
-        char why[96];
-        kept[n].data = gw_storage_read_file(e->d_name, &kept[n].len, why, sizeof(why));
+        /* the documents config.prev.json and config.next.json have up to CFG_MAX bytes, more
+         * than a PEM file (GW_STORAGE_FILE_MAX): read each file with the larger limit (#443) */
+        char path[sizeof(CFG_MOUNT) + GW_FILE_SIZE + 1];
+        snprintf(path, sizeof(path), CFG_MOUNT "/%s", e->d_name);   /* < GW_FILE_SIZE: checked */
+        kept[n].data = read_whole(path, &kept[n].len);
         if (kept[n].data == NULL) {
-            ESP_LOGE(TAG, "%s: not kept across the wipe", why);
+            ESP_LOGE(TAG, "%s: not kept across the wipe (empty, larger than %d bytes, or not "
+                          "readable)", path, CFG_MAX);
             continue;
         }
         memcpy(kept[n].name, e->d_name, strlen(e->d_name) + 1);   /* < GW_FILE_SIZE: checked */
