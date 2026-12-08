@@ -2729,18 +2729,19 @@ def cert_algs(der):
 def check_web_cert_key(gw, t0):
     """Issue #442 (stage 1 of #413) on GW22: the self-signed certificate of the first boot has an
     EC P-384 key and an ECDSA signature with SHA-384 (key_type of GET /api/web/certificate and the
-    certificate presented), and the log gives the time to make the key (for the pull request).
+    certificate presented), and the log gives the time to make the key and the certificate (for the pull request).
     The time of a full handshake with this certificate and the stack of the HTTPS server after it
     are in check_tls_resumption (#448, GW12)."""
     st, _, body = http("GET", "/api/web/certificate")
     cur = (as_json(body) or {}).get("current") or {}
     curve, sig = cert_algs(PEER_CERT.get("der", b""))
-    made = gw.find(r"HTTPS: key made in (\d+) ms", t0)
+    made = gw.find(r"HTTPS: key and certificate made in (\d+) ms", t0)
     ms = re.search(r"in (\d+) ms", made[-1]).group(1) if made else None
-    print(f"Issue #442 the P-384 key of the first boot made in {ms or '?'} ms", flush=True)
+    print(f"Issue #442 the P-384 key and the certificate of the first boot made in {ms or '?'} ms",
+          flush=True)
     check("Issue #442 the self-signed certificate of the first boot has an EC P-384 key and an "
           "ECDSA signature with SHA-384 (key_type of GET /api/web/certificate, and the certificate "
-          "presented); the log gives the time to make the key",
+          "presented); the log gives the time to make the key and the certificate",
           st == 200 and cur.get("key_type") == "EC P-384" and cur.get("source") == "first-boot"
           and curve == "secp384r1" and sig == "ecdsa-with-SHA384" and ms is not None,
           f"GET {st} key_type {cur.get('key_type')!r}; presented {curve or '?'} {sig or '?'}; "
