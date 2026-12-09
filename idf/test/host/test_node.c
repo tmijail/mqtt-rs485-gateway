@@ -2950,6 +2950,7 @@ static void test_firmware_update_after_decode(void)
     TEST_ASSERT_EQUAL_STRING("https://fw.example/a.bin", g_rec.fw_url);
     TEST_ASSERT_TRUE(g_rec.fw_url_arg == node.cmd_fw_url);   /* the copy, after the decode */
     TEST_ASSERT_EQUAL_HEX8(0x01, g_rec.fw_at_dout);          /* DO/1 was applied in the decode */
+    TEST_ASSERT_EQUAL_STRING("", node.cmd_fw_url);           /* the URL does not stay */
     TEST_ASSERT_EQUAL(0, g_rec.fw_at_count);                 /* before each confirmation */
     TEST_ASSERT_TRUE(g_rec.count >= 2);
     msg(0);                                                  /* DO/1 confirmed */

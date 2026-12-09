@@ -247,7 +247,7 @@ The shell command `status` gives the core of each task (`tasks rs485_bus 1 spark
 
 - The task does all the operations on the microSD card of the spill. When a format needs the card (#139), the task stops the spill between two card operations, closes its files and releases the card.
 - Before a planned restart, the task moves the RAM ring to the card, in a time limit of 5 s (#136). Refer to [Store & forward](store-and-forward.md).
-- The task does the `gw_fw` operations of an NCMD (`Firmware Update`, `Boot Other Slot`) after the decode of the NCMD, not in the callback of the decoder (#454). The engine keeps a copy of the URL in `gw_node_t`. Thus the flash, LittleFS and the log lines of `gw_fw` do not use the stack together with the frames of the decoder. Keep this rule for a new NCMD that calls `gw_fw` or the file system.
+- The task does the `gw_fw` operations of an NCMD (`Firmware Update`, `Boot Other Slot`) after the decode of the NCMD (#454). The callback of the decoder does not do them. The engine keeps a copy of the URL in `gw_node_t`. Thus the flash, LittleFS and the log lines of `gw_fw` do not use the stack together with the frames of the decoder. Keep this rule for a new NCMD that calls `gw_fw` or the file system.
 - The task sends the NCMDs for the DOs to the queue of `local_io` (`gw_io_set_do`, a wait of up to 500 ms). The web server sends the DO commands of the Status tab (`POST /api/do`, #204) to the same queue, with its own answer queue.
 
 ### The `local_io` task

@@ -1703,8 +1703,10 @@ void gw_node_handle_message(gw_node_t *n, const char *topic, size_t topic_len,
         }
         spb_decode(payload, len, NULL, on_ncmd_metric, n);
         /* #454: the gw_fw operations, after the decode (so after the DOs and the Scan Rate of the
-         * NCMD) and before their confirmations. Boot Other Slot first: before #454 the decode
-         * called it, and the URL started in a later pass */
+         * NCMD) and before their confirmations, the rebirth
+         * (tck-id-operational-behavior-data-commands-ncmd-rebirth-verb) and the NDEATH of a reboot
+         * (tck-id-topics-ndeath-payload). Boot Other Slot first: before #454 the decode called it,
+         * and the URL started in a later pass */
         if (n->cmd_boot_other) {
             GW_LOGW(TAG, "NCMD Boot Other Slot");
             n->ops.boot_other(n->ops.ctx);
@@ -1717,6 +1719,7 @@ void gw_node_handle_message(gw_node_t *n, const char *topic, size_t topic_len,
                 GW_LOGW(TAG, "NCMD Firmware Update from %s", n->cmd_fw_url);
                 n->ops.firmware_update(n->ops.ctx, n->cmd_fw_url);   /* #215: the SHA came first */
             }
+            n->cmd_fw_url[0] = '\0';   /* gw_fw has its own copy: a token in the URL goes */
         }
         if (n->cmd_do_mask) {
             publish_io(n, n->cmd_do_mask);
