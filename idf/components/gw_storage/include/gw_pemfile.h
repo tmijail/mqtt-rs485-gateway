@@ -24,7 +24,9 @@ extern "C" {
  * GW_PEM_FILE_MAX_BYTES / 509 = 64, so the information gives each certificate of a file in
  * practice (a CA file for a migration has the old CA and the new one). gw_pem_info_t has about
  * 108 bytes for each certificate: keep it in the PSRAM, never on a stack. */
-#define GW_PEM_CERTS_MAX   64
+#define GW_PEM_CERT_MIN_BYTES 509
+#define GW_PEM_CERTS_MAX   (GW_PEM_FILE_MAX_BYTES / GW_PEM_CERT_MIN_BYTES)
+_Static_assert(GW_PEM_CERTS_MAX <= 255, "gw_pem_info_t.count is a uint8_t");
 #define GW_PEM_SUBJECT_MAX 96
 
 typedef struct {

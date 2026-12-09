@@ -2108,13 +2108,22 @@ static void jb_used(jbuf_t *j, unsigned mask)
     jb_add(j, "]");
 }
 
-/* #443: the bytes of jb_info() and of the fields after it (agrees_with: up to FILES_MAX names,
- * used_by, replaced) for the file @p f: the certificates that it lists, each with its subject
- * escaped (2 bytes for each character at most) */
+/* #443: the certificates of @p f that jb_info() lists */
+static unsigned pem_listed(const gw_pem_info_t *f)
+{
+    return f->count < GW_PEM_CERTS_MAX ? f->count : GW_PEM_CERTS_MAX;
+}
+
+/* #443: the bytes of jb_info() and of the fields after it (used_by, replaced; for a key
+ * agrees_with, up to FILES_MAX names) for the file @p f: each listed certificate with its
+ * subject escaped (2 bytes for each character at most) */
 static size_t info_cap(const gw_pem_info_t *f)
 {
-    size_t certs = f->count < GW_PEM_CERTS_MAX ? f->count : GW_PEM_CERTS_MAX;
-    return 300 + FILES_MAX * (GW_FILE_SIZE + 3) + certs * (2 * GW_PEM_SUBJECT_MAX + 64);
+    size_t n = 300 + (f->kind == GW_PEM_KEY ? FILES_MAX * (GW_FILE_SIZE + 3) : 0);
+    for (unsigned i = 0; i < pem_listed(f); i++) {
+        n += 2 * strlen(f->certs[i].subject) + 64;
+    }
+    return n;
 }
 
 static void jb_info(jbuf_t *j, const gw_pem_info_t *f)
@@ -2125,7 +2134,7 @@ static void jb_info(jbuf_t *j, const gw_pem_info_t *f)
            f->kind == GW_PEM_CERTS ? "certificates" : f->kind == GW_PEM_KEY ? "key" : "other");
     if (f->kind == GW_PEM_CERTS) {
         jb_add(j, ",\"count\":%u,\"certs\":[", f->count);
-        for (unsigned i = 0; i < f->count && i < GW_PEM_CERTS_MAX; i++) {
+        for (unsigned i = 0; i < pem_listed(f); i++) {
             jb_add(j, "%s{", i ? "," : "");
             jb_str(j, "subject", f->certs[i].subject);
             jb_add(j, ",\"not_after\":\"%s\",\"ca\":%s}", f->certs[i].not_after,
@@ -2323,8 +2332,10 @@ static esp_err_t files_put(httpd_req_t *req)
                         sizeof(why))) {
             e = strcmp(why, "no memory") == 0 ? ESP_ERR_NO_MEM : ESP_ERR_INVALID_ARG;
         } else {
-            f[0] = (gw_pem_load_t){.name = name, .pem = cert, .len = clen};
-            f[1] = (gw_pem_load_t){.name = key_name, .pem = key, .len = klen};
+            /* the fields one by one: a compound literal of gw_pem_load_t (about 7 KB with
+             * GW_PEM_CERTS_MAX) can be a copy on the stack of httpd (#443) */
+            f[0].name = name, f[0].pem = cert, f[0].len = clen;
+            f[1].name = key_name, f[1].pem = key, f[1].len = klen;
             n = 2;
         }
     } else {
@@ -2335,7 +2346,7 @@ static esp_err_t files_put(httpd_req_t *req)
                      "as a pair (key_name=...)", name);
             e = ESP_ERR_INVALID_ARG;
         }
-        f[0] = (gw_pem_load_t){.name = name, .pem = body, .len = len};
+        f[0].name = name, f[0].pem = body, f[0].len = len;
     }
     if (e == ESP_OK) {
         e = gw_pem_load(f, n, replace, dry_run, path, sizeof(path), why, sizeof(why));

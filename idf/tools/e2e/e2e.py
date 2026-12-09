@@ -2605,7 +2605,6 @@ def check_pem_files(gw, obs, node, pki, t0):
 
 PEM_FILE_MAX = 32768       # #443: GW_PEM_FILE_MAX_BYTES, the value that GET /api/files must give
 PEM_TOTAL_MAX = 393216     # #443: GW_PEM_TOTAL_MAX_BYTES, the same
-PEM_CERTS_MAX = 64         # #443: GW_PEM_CERTS_MAX, the certificates that GET /api/files lists
 
 
 def pem_padded(body, size=PEM_FILE_MAX):
@@ -2652,8 +2651,8 @@ def check_pem_size(gw, pki):
     free bytes also count the blocks of the config.json of the test. The files are then removed.
     Returns the number of certificates of the CA file, for the restart."""
     def listing():
-        st, _, body = http("GET", "/api/files")
-        return as_json(body) or {}, len(body or b"")
+        body = http("GET", "/api/files")[2] or b""
+        return as_json(body) or {}, len(body)
 
     big, count = big_ca(pki)
     ca = pki["ca.pem"].read_bytes()
@@ -2683,12 +2682,13 @@ def check_pem_size(gw, pki):
         if possible else []
     j1, size1 = listing()
     full = [x for x in j1.get("files", []) if x.get("name", "").startswith("fill")]
-    listed = all(len(x.get("certs", [])) == min(x.get("count", 0), PEM_CERTS_MAX)
-                 and x.get("count", 0) >= 2 for x in full)
-    certs1 = sum(len(x.get("certs", [])) for x in j1.get("files", []))
+    # each file of the fill holds fewer than GW_PEM_CERTS_MAX certificates: all are listed
+    listed = all(len(x.get("certs", [])) == x.get("count", 0) >= 2 for x in full)
     asked, _ = gw.shell("status", [r"^heap\s+internal", r"^stack\s.* httpd \d+"])
     lines = gw.find(r"^(heap|stack)\s", asked)
-    print(f"  #443 GET /api/files with 16 files ({certs1} certificates listed): {size1} bytes; "
+    print(f"  #443 GET /api/files with 16 files "
+          f"({sum(len(x.get('certs', [])) for x in j1.get('files', []))} certificates listed): "
+          f"{size1} bytes; "
           f"{' | '.join(ln.strip() for ln in lines)}", flush=True)
     check_web_stacks(([ln for ln in lines if ln.startswith("stack")] or [""])[-1],
                      "after GET /api/files of 16 PEM files at the total (#443)", redirect=False)
