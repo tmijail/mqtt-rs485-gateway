@@ -1,7 +1,8 @@
 /*
  * Issue #226: text checks that many inputs use (the configuration, the web UI, MQTT, the log):
  * gw_utf8_valid and gw_utf8_seq, gw_parse_ipv6 (against inet_pton of the C library),
- * gw_hostname_from, gw_config_file_name_ok, gw_logtag_valid and gw_loglevel_parse; and the log
+ * gw_hostname_from, gw_config_file_name_ok, gw_logtag_valid, gw_loglevel_parse and gw_tlsinfo_sig
+ * (the OID of a certificate from the network, #445); and the log
  * lines, which hold text from outside (names, topics, addresses): gw_syslog_parse_line and
  * gw_syslog_format (remote syslog), gw_logring_put, gw_logring_copy and gw_logring_tag (the live
  * log of the web UI), gw_logtags_add.
@@ -14,6 +15,7 @@
 #include "gw_config.h"
 #include "gw_logring.h"
 #include "gw_syslog.h"
+#include "gw_tlsinfo.h"
 #include "gw_utf8.h"
 
 static void checks(const char *s, size_t len)
@@ -62,6 +64,12 @@ static void checks(const char *s, size_t len)
     }
     int lv = gw_loglevel_parse(s);
     FZ_CHECK(lv >= -1 && lv <= GW_LOGLV_VERBOSE);
+
+    char sig[GW_TLSINFO_SIG_MAX], sig2[6];
+    gw_tlsinfo_sig((const uint8_t *)s, len, sig, sizeof(sig));
+    FZ_CHECK(strlen(sig) < sizeof(sig));
+    gw_tlsinfo_sig((const uint8_t *)s, len, sig2, sizeof(sig2));
+    FZ_CHECK(strncmp(sig, sig2, sizeof(sig2) - 1) == 0);
 }
 
 static void log_line(const char *s, size_t len)

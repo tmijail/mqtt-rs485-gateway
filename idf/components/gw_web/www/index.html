@@ -91,6 +91,12 @@ input.err,select.err{border-color:var(--bad)}
 /* #192 #193 */
 /* a wide table of the Status tab scrolls in its card: a page wider than the phone moves the dialog sheet off the screen */
 #tab-status .card{overflow-x:auto}
+/* #445: the card Security of the connections. At the width of a phone each connection is a block,
+   with a line between the blocks, and each value has its column header as a label */
+#st-sec th[scope=row]{font-weight:600;vertical-align:top}#st-sec td{vertical-align:top}#st-sec .mk{font-size:12px;font-weight:400}#st-sec td.gap{color:var(--mut)}
+@media (max-width:600px){#st-sec table,#st-sec tbody,#st-sec tr,#st-sec th,#st-sec td{display:block}#st-sec tr.hd{display:none}
+ #st-sec tr{padding:8px 0;border-bottom:1px solid var(--line)}#st-sec tr:last-child{border-bottom:0}#st-sec th,#st-sec td{border:0;padding:2px 0;overflow-wrap:anywhere}
+ #st-sec td[data-l]::before{content:attr(data-l);display:block;font-size:12px;color:var(--mut)}}
 :root{--badbg:#fbeceb;--dgo:#b3261e}@media (prefers-color-scheme:dark){:root{--badbg:#2e1f20;--dgo:#da3633}}
 button.danger{border-color:var(--bad);color:var(--bad)}button.dgo{background:var(--dgo);border-color:var(--dgo);color:#fff}#dlg button:disabled{opacity:.45;cursor:default}
 .refuse{border:1px solid var(--bad);background:var(--badbg);border-radius:6px;padding:10px 12px;margin:8px 0}.refuse h3{font-size:14px;margin:0 0 6px;color:var(--bad);overflow-wrap:anywhere}
@@ -248,6 +254,8 @@ button.coll .car{display:inline-block;width:1.1em;color:var(--mut)}
   <div id="st-cd" class="row hidden"><span id="cd-txt" class="bad"></span><a id="cd-get" href="/api/coredump" download>Download</a><button id="cd-del">Erase</button><span id="cd-msg" class="mut"></span></div></div>
  <div class="card"><h2>Network and MQTT</h2><div id="st-net"></div>
   <div class="row"><button id="rebirth" title="Send the NBIRTH and every DBIRTH again, with the same bdSeq. Use it when a host shows alias_N in place of the tag names.">Rebirth</button><span id="rb-msg" class="mut"></span></div></div>
+ <!-- #445: the card Security of the connections (security.jsx) -->
+ <div class="card hidden" id="sec-card"><h2 class="lbl">Security of the connections<button type="button" class="qi" data-x="sec" data-t="Security of the connections" aria-label="About Security of the connections" aria-expanded="false" aria-controls="xpl">?</button></h2><div id="st-sec"></div></div>
  <div class="card"><h2>Access point</h2><div id="st-ap" class="mut"></div>
   <div class="row"><button id="ap-stop" class="hidden" title="Stop the Wi-Fi access point now. To start it again, push the BOOT button for 2 to 10 s.">Close the access point</button><span id="ap-msg" class="mut"></span></div></div>
  <div class="card"><h2>Modbus devices</h2><div id="st-mb" class="mut">no devices</div></div>
@@ -304,7 +312,7 @@ button.coll .car{display:inline-block;width:1.1em;color:var(--mut)}
  <div class="card cc" data-cc="v6" data-t="IPv6"><div class="grid" id="f-v6"></div></div>
  <div class="card cc" data-cc="ntp" data-t="Time"><div id="f-ntp"></div></div>
  <div class="grp">MQTT and Sparkplug</div>
- <div class="card cc" data-cc="mqtt" data-t="MQTT"><div class="grid" id="f-mqtt"></div>
+ <div class="card cc" data-cc="mqtt" data-t="MQTT" id="c-mqtt"><div class="grid" id="f-mqtt"></div>
   <div class="tsec"><h2 class="lbl">Backup brokers<button type="button" class="qi" data-x="bk" data-t="Backup brokers" aria-label="About Backup brokers" aria-expanded="false" aria-controls="xpl">?</button></h2>
    <div id="f-bk" data-perr="mqtt.backup_brokers" tabindex="-1"><div id="f-bkm" style="display:contents"></div></div><div class="grid" id="f-bk2" style="margin-top:10px"></div></div>
   <div class="tsec"><h2 class="lbl">TLS<button type="button" class="qi" data-x="tls" data-t="TLS" aria-label="About TLS" aria-expanded="false" aria-controls="xpl">?</button></h2>
@@ -318,7 +326,7 @@ button.coll .car{display:inline-block;width:1.1em;color:var(--mut)}
    <div class="grid" id="f-sf" data-perr="sparkplug.store_forward" tabindex="-1"><div id="f-sfm" style="display:contents"></div></div></div></div>
  <div class="card cc" data-cc="ota" data-t="Firmware updates" id="c-ota"><div class="grid" id="f-ota"></div><div id="ota-msg" class="mut" aria-live="polite"></div><p class="mut" style="margin:10px 0 0">Install an image in the card Firmware of the Status tab.</p></div>
  <div class="grp">Services</div>
- <div class="card cc" data-cc="web" data-t="Web interface"><div class="grid" id="f-web"></div></div>
+ <div class="card cc" data-cc="web" data-t="Web interface" id="c-web"><div class="grid" id="f-web"></div></div>
  <!-- #205 #221: the card Certificates. Its buttons change the gateway at once, without Save and restart -->
  <div class="card cc" data-cc="certs" data-t="Certificates" id="certs"><p class="mut" style="margin:0 0 8px">The buttons of this card change the gateway at once. They do not wait for Save and restart.</p>
   <h2 class="lbl">HTTPS certificate of this page<button type="button" class="qi" data-x="wcert" data-t="HTTPS certificate of this page" aria-label="About HTTPS certificate of this page" aria-expanded="false" aria-controls="xpl">?</button></h2><div id="wc"><p class="mut">Reading…</p></div>

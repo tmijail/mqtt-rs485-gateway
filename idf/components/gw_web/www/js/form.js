@@ -1,7 +1,7 @@
 // Issue #311: the Configuration form: renderForms, the agreement of the form and the JSON tab
 // (sync), and the tabs (show).
 import { $, cfg, msg, setCfg, setTab, tab } from "./core.js";
-import { ccSum } from "./cards.js";
+import { ccReveal, ccSum } from "./cards.js";
 import { tblUpd } from "./tags.jsx";
 import { renderLio } from "./localio.jsx";
 import { renderTypes } from "./types.jsx";
@@ -43,3 +43,6 @@ export function show(t){
  if(cfg&&t==="json")$("#raw").value=JSON.stringify(cfg,null,2);
  upd191();
 }
+/** A link of the Status tab to a card of the Configuration tab (@p cc: its data-cc): the tab, the
+ *  card open and at the top of the window (the card Firmware, #223; Security of the connections, #445). */
+export function goCard(e,cc){e.preventDefault();show("config");const c=document.querySelector(`.card[data-cc="${cc}"]`);if(c){ccReveal(c.firstElementChild);c.scrollIntoView({block:"start"})}}

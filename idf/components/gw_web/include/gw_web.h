@@ -44,6 +44,7 @@
  */
 #pragma once
 
+#include "gw_tlsinfo.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -120,6 +121,11 @@ void gw_web_get_access(gw_web_access_t *out);
 /** Issue #144 item 1: the web server is running and its loop answered the watchdog's ping (or a
  *  handler ran) in the last @p max_age_ms. False when no server runs. */
 bool gw_web_loop_alive(uint32_t max_age_ms);
+
+/** Issue #445: the certificate of the HTTPS server into @p out, and the handshake of its last
+ *  session that succeeded into @p last. False when the server uses plain HTTP or the certificate
+ *  is not known. Any task, after gw_web_start(). */
+bool gw_web_tls_cert(gw_tlscert_t *out, gw_tlshs_t *last);
 
 /** Issue #110: lowest free stack since boot (B) of the web server's task and of the HTTP
  *  redirect server's task (both are named "httpd"); 0 = not running (yet). */

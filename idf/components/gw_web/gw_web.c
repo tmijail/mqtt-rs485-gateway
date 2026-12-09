@@ -47,6 +47,7 @@
 #include "gw_storage.h"
 #include "gw_tagdb.h"
 #include "gw_temp.h"
+#include "gw_tls.h"
 #include "gw_webcert.h"
 #include "lwip/sockets.h"
 
@@ -2927,6 +2928,137 @@ static __attribute__((noinline)) void status_ap(out_t *o, httpd_req_t *req)
          claim_from_ap(req) ? "true" : "false");
 }
 
+/*
+ * Issue #445 (refs #413): the row "Web UI" of the card "Security of the connections" gives the
+ * connection of the browser that shows the page (decision (a) of 2026-12-09). The server task
+ * runs each handshake, then the user_cb of esp_https_server for the new session: the callback
+ * copies the values of that handshake (gw_tls_get_last, gw_tlsconn.c) into this table, for each
+ * socket. https_close() and the callback free an entry. The server task is the only reader and
+ * writer. When no entry is free (a close that reached neither), a new session takes the next one.
+ */
+#define WEB_TLS_SESSIONS 3   /* sc.httpd.max_open_sockets: one entry for each session */
+static gw_tlssess_t s_sess_tls[WEB_TLS_SESSIONS];   /* the rules: gw_tlssess_* of gw_core */
+static unsigned s_sess_next;
+static gw_tlshs_t s_web_last;   /* the last session with a successful handshake (the shell) */
+static portMUX_TYPE s_web_last_mux = portMUX_INITIALIZER_UNLOCKED;   /* s_web_last: two tasks */
+
+static void https_session(esp_https_server_user_cb_arg_t *a)
+{
+    int fd = -1;
+    if (esp_tls_get_conn_sockfd(a->tls, &fd) != ESP_OK || fd < 0) {
+        return;
+    }
+    if (a->user_cb_state != HTTPD_SSL_USER_CB_SESS_CREATE) {
+        gw_tlssess_close(s_sess_tls, WEB_TLS_SESSIONS, fd);
+        return;
+    }
+    gw_tlshs_t hs;
+    gw_tls_get_last(GW_TLS_CONN_WEB, &hs, NULL);
+    gw_tlssess_open(s_sess_tls, WEB_TLS_SESSIONS, &s_sess_next, fd, &hs);
+    portENTER_CRITICAL(&s_web_last_mux);
+    s_web_last = hs;
+    portEXIT_CRITICAL(&s_web_last_mux);
+}
+
+/* #445: the handshake of the session of @p req, NULL when it is not known */
+static const gw_tlshs_t *req_tls(httpd_req_t *req)
+{
+    return gw_tlssess_find(s_sess_tls, WEB_TLS_SESSIONS, httpd_req_to_sockfd(req));
+}
+
+bool gw_web_tls_cert(gw_tlscert_t *out, gw_tlshs_t *last)
+{
+    bool made_here;
+    if (!s_https || !gw_webcert_tls(out, &made_here)) {
+        return false;
+    }
+    portENTER_CRITICAL(&s_web_last_mux);
+    *last = s_web_last;
+    portEXIT_CRITICAL(&s_web_last_mux);
+    return true;
+}
+
+/* #445: the server certificate of a row of "tls" (null when it is not known: @p t NULL, or no key) */
+static void tls_cert(out_t *o, const gw_tlscert_t *t)
+{
+    if (t == NULL || t->key[0] == '\0') {
+        outf(o, ",\"cert\":null");
+        return;
+    }
+    outf(o, ",\"cert\":{\"key\":");
+    out_str(o, t->key);
+    outf(o, ",\"sig\":");
+    out_str(o, t->sig);
+    outf(o, ",\"key_256\":%s,\"self_signed\":%s}", t->key_256 ? "true" : "false",
+         t->self_signed ? "true" : "false");
+}
+
+/* #445: the values of the handshake @p h (NULL: not known): the TLS version and the key exchange
+ * group, null when not known. A handshake without a key agreement that the wrap saw also gives
+ * null: the public functions cannot tell a TLS 1.2 resumption from a key agreement that the wrap
+ * did not see, and this configuration has no TLS 1.2 resumption (tls-key-exchange.md) */
+static void tls_hs(out_t *o, const gw_tlshs_t *h)
+{
+    const char *v = h != NULL && h->done ? gw_tlsinfo_version(h->version) : NULL;
+    char g[24];
+    bool g256 = false, known = h != NULL && gw_tlsinfo_hs_group(h, g, sizeof(g), &g256);
+    if (v != NULL) {
+        outf(o, "\"version\":\"%s\"", v);
+    } else {
+        outf(o, "\"version\":null");
+    }
+    if (known) {
+        outf(o, ",\"group\":\"%s\"", g);
+    } else {
+        outf(o, ",\"group\":null");
+    }
+    outf(o, ",\"group_256\":%s", g256 ? "true" : "false");
+}
+
+/*
+ * Issue #445 (refs #413): the card "Security of the connections": the MQTT connection, the last
+ * firmware download by URL and the connection of this browser, each with the values of its last
+ * handshake. Not inlined: the status of gw_edge stays off the stack frame of status_get.
+ */
+static __attribute__((noinline)) void status_tls(out_t *o, httpd_req_t *req,
+                                                 const gw_config_t *c, bool mqtt_up)
+{
+    const char *host;
+    uint16_t port;
+    if (!gw_edge_get_broker(&host, &port)) {
+        host = c->mqtt.host;
+        port = c->mqtt.port;
+    }
+    gw_tlshs_t hs;
+    gw_tlscert_t cert;
+    gw_tls_get_last(GW_TLS_CONN_MQTT, &hs, &cert);
+    outf(o, ",\"tls\":{\"mqtt\":{\"enabled\":%s,\"host\":",
+         c->mqtt.tls.enabled ? "true" : "false");
+    out_str(o, host);
+    outf(o, ",\"port\":%u,", port);
+    /* the values of a closed session do not stay: the record changes only at the next handshake */
+    tls_hs(o, mqtt_up ? &hs : NULL);
+    tls_cert(o, mqtt_up ? &cert : NULL);
+    outf(o, ",\"ca_file\":");
+    out_str(o, c->mqtt.tls.ca_file);
+    bool from_mqtt, started;
+    const char *ca = gw_fw_url_trust(c, &from_mqtt, &started);
+    gw_tls_get_last(GW_TLS_CONN_OTA, &hs, &cert);
+    outf(o, "},\"ota\":{\"started\":%s,", started ? "true" : "false");
+    tls_hs(o, &hs);
+    tls_cert(o, &cert);
+    outf(o, ",\"ca_file\":");
+    out_str(o, ca != NULL ? ca : "");
+    /* https_config: web.https, also when the server has no certificate and uses HTTP */
+    outf(o, ",\"ca_from_mqtt\":%s},\"web\":{\"https\":%s,\"https_config\":%s,",
+         from_mqtt ? "true" : "false", s_https ? "true" : "false",
+         c->web.https ? "true" : "false");
+    bool made_here = false, known = s_https && gw_webcert_tls(&cert, &made_here);
+    tls_hs(o, s_https ? req_tls(req) : NULL);
+    tls_cert(o, known ? &cert : NULL);
+    outf(o, ",\"by_gateway\":%s}}", known && made_here ? "true" : "false");
+}
+
 static esp_err_t status_get(httpd_req_t *req)
 {
     if (!authorized(req)) {
@@ -3126,6 +3258,10 @@ static esp_err_t status_get(httpd_req_t *req)
     out_str(o, rtc.present ? gw_rtc_status_str((gw_rtc_status_t)rtc.status) : "not answering");
     outf(o, ",\"stores\":%lu}}", (unsigned long)rtc.stores);
     status_card(o, c);
+    if (s_ctx.mode == GW_WEB_NORMAL) {
+        /* #445: the MQTT client and the downloads run only in normal mode */
+        status_tls(o, req, c, (f & GW_ST_MQTT_UP) != 0);
+    }
     status_ap(o, req);
     status_admin(o, c);
     {   /* #132: is a core dump in flash (no flash access; the summary is a route of its own) */
@@ -3197,6 +3333,7 @@ static esp_err_t redirect_any(httpd_req_t *req)
  */
 static void https_close(httpd_handle_t hd, int sockfd)
 {
+    gw_tlssess_close(s_sess_tls, WEB_TLS_SESSIONS, sockfd);   /* #445 */
     if (httpd_sess_get_transport_ctx(hd, sockfd) != NULL) {
         close(sockfd);
     }
@@ -3318,13 +3455,14 @@ esp_err_t gw_web_start(const gw_web_ctx_t *ctx)
         sc.httpd.server_port = 0;
         sc.httpd.ctrl_port = ESP_HTTPD_DEF_CTRL_PORT + 1;
         sc.httpd.stack_size = 10240;   /* handshake + configuration validation */
-        sc.httpd.max_open_sockets = 3;
+        sc.httpd.max_open_sockets = WEB_TLS_SESSIONS;
         sc.httpd.close_fn = https_close;   /* one close() for a failed handshake (see above) */
         sc.port_secure = ctx->cfg->web.https_port;
         sc.servercert = (const uint8_t *)cert;
         sc.servercert_len = strlen(cert) + 1;
         sc.prvtkey_pem = (const uint8_t *)key;
         sc.prvtkey_len = strlen(key) + 1;
+        sc.user_cb = https_session;   /* #445 */
         ESP_RETURN_ON_ERROR(httpd_ssl_start(&s_server, &sc), TAG, "httpd_ssl_start");
         if (start_redirect(ctx->cfg->web.port) != ESP_OK) {
             ESP_LOGE(TAG, "no HTTP redirect on port %u", ctx->cfg->web.port);

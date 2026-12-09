@@ -75,6 +75,10 @@ typedef struct {
 
 void gw_edge_get_status(gw_edge_status_t *out);
 
+/** #445: the host and the port of the current broker (host and port of gw_edge_status_t) without
+ *  the copy of the full status. False before the first connection attempt. */
+bool gw_edge_get_broker(const char **host, uint16_t *port);
+
 /** @p info (and its strings) must outlive the gateway. */
 esp_err_t gw_edge_start(const gw_config_t *cfg, const gw_node_info_t *info);
 

@@ -10,6 +10,7 @@
 #include "esp_app_format.h"
 #include "esp_attr.h"
 #include "esp_crt_bundle.h"
+#include "gw_tls.h"
 #include "esp_heap_caps.h"
 #include "esp_http_client.h"
 #include "esp_https_ota.h"
@@ -101,6 +102,7 @@ static char *s_ca_pem;                 /* read for a download only (#80), freed 
 static mbedtls_x509_crt *s_ca_chain;   /* s_ca_pem parsed by the download task (#441), PSRAM */
 static const char *s_ca_name;          /* CA file of the update server, NULL: public CAs */
 static const char *s_ca_key;           /* its configuration key, for the messages */
+static atomic_bool s_url_started;      /* #445: a download by URL started since the boot */
 /* Issue #215: the SHA-256 that the running transfer must agree with (s_sha_on) */
 static bool s_sha_on;
 static RTC_FAST_ATTR uint8_t s_sha[GW_OTA_SHA256_LEN];
@@ -1117,6 +1119,7 @@ static void *xfer_alloc(size_t size)
 
 static void download_release(void)
 {
+    gw_tls_conn_end(GW_TLS_CONN_OTA);   /* #445: the task of the download ends (nothing in another task) */
     gw_storage_free(s_ca_pem);
     s_ca_pem = NULL;
     if (s_ca_chain != NULL) {
@@ -1145,6 +1148,7 @@ static void log_task_stack(void)
  * (ota.ca_file, or mqtt.tls.ca_file) or the bundle of public CAs, as before with cert_pem. */
 static esp_err_t ota_tls_attach(void *conf)
 {
+    gw_tls_conn_begin(GW_TLS_CONN_OTA);   /* #445: this task, the record of this connection */
     mbedtls_ssl_conf_groups(conf, gw_tls_client_groups);
     if (s_ca_chain != NULL) {
         mbedtls_ssl_conf_ca_chain(conf, s_ca_chain, NULL);
@@ -1323,6 +1327,10 @@ esp_err_t gw_fw_start_url(const char *url, const uint8_t *sha256, bool force, ch
         refused(why);
         return ESP_ERR_INVALID_STATE;
     }
+    /* #445: before the CA file, the memory and the task: no value of an earlier download stays
+     * when this one fails before its handshake, and the reset never runs during the handshake */
+    gw_tls_conn_reset(GW_TLS_CONN_OTA);
+    atomic_store(&s_url_started, true);
     s_force = force;
     s_url = xfer_alloc(GW_OTA_URL_MAX);
     if (s_url == NULL) {
@@ -1355,6 +1363,13 @@ esp_err_t gw_fw_start_url(const char *url, const uint8_t *sha256, bool force, ch
         return ESP_ERR_NO_MEM;
     }
     return ESP_OK;
+}
+
+const char *gw_fw_url_trust(const gw_config_t *cfg, bool *from_mqtt, bool *started)
+{
+    *from_mqtt = cfg->ota.ca_file[0] == '\0' && cfg->mqtt.tls.enabled && cfg->mqtt.tls.ca_file[0];
+    *started = atomic_load(&s_url_started);
+    return cfg->ota.ca_file[0] ? cfg->ota.ca_file : *from_mqtt ? cfg->mqtt.tls.ca_file : NULL;
 }
 
 /* ---------- upload (web server task) ---------- */
@@ -1840,11 +1855,10 @@ esp_err_t gw_fw_init(const gw_config_t *cfg, bool mqtt, const gw_fw_hooks_t *hoo
     }
     gw_storage_set_commit_hook(on_commit);   /* issue #144 item 1 */
 
-    const char *ca = cfg->ota.ca_file[0] ? cfg->ota.ca_file
-                     : cfg->mqtt.tls.enabled && cfg->mqtt.tls.ca_file[0] ? cfg->mqtt.tls.ca_file
-                                                                          : NULL;
+    bool from_mqtt, started;
+    const char *ca = gw_fw_url_trust(cfg, &from_mqtt, &started);
     s_ca_name = ca;
-    s_ca_key = cfg->ota.ca_file[0] ? "ota.ca_file" : "mqtt.tls.ca_file";
+    s_ca_key = from_mqtt ? "mqtt.tls.ca_file" : "ota.ca_file";
     ESP_LOGI(TAG, "firmware %s in %s; updates by URL trust %s%s; updates from MQTT %s (ota.mqtt)",
              s_st.running, s_st.slot, ca != NULL ? "/cfg/" : "the public root CAs",
              ca != NULL ? ca : "", mqtt ? "on" : "off");

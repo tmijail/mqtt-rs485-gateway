@@ -9,6 +9,16 @@
       { "name": "wifi", "configured": true, "link": false, "usable": false, "active": false,
         "ipv4": "", "ipv6": [] } ] },
     "mqtt": { "connected": true },
+    "tls": {
+      "mqtt": { "enabled": true, "host": "192.168.1.10", "port": 8883,
+        "version": "TLS 1.3", "group": "P-384", "group_256": false,
+        "cert": { "key": "EC P-384", "sig": "ECDSA with SHA-384", "key_256": false, "self_signed": false },
+        "ca_file": "ca.pem" },
+      "ota": { "started": false, "version": null, "group": null, "group_256": false, "cert": null,
+        "ca_file": "ca.pem", "ca_from_mqtt": false },
+      "web": { "https": true, "https_config": true, "version": "TLS 1.3", "group": "P-384", "group_256": false,
+        "cert": { "key": "EC P-384", "sig": "ECDSA with SHA-384", "key_256": false, "self_signed": true },
+        "by_gateway": true } },
     "sparkplug": { "group_id": "Plant1", "edge_node_id": "GW01", "diagnostics_s": 60 },
     "devices": [
       { "name": "Meter1", "unit_id": 1, "enabled": true, "online": true, "cycles": 3600, "failed": 2, "ok": 14398,

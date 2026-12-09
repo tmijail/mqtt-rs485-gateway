@@ -31,6 +31,7 @@
 #include "gw_status.h"
 #include "gw_sfcard.h"
 #include "gw_temp.h"
+#include "gw_tls.h"
 #include "gw_tlsgroups.h"
 #include "gw_sfspill.h"
 #include "gw_storage.h"
@@ -481,6 +482,7 @@ static int tls_verify(void *ctx, mbedtls_x509_crt *crt, int depth, uint32_t *fla
  * for the groups, and esp-tls calls this hook for each connection before the handshake. */
 static esp_err_t tls_attach(void *conf)
 {
+    gw_tls_conn_begin(GW_TLS_CONN_MQTT);   /* #445: this task, the record of this connection */
     mbedtls_ssl_conf_groups(conf, gw_tls_client_groups);
     if (s_cfg->mqtt.tls.ca_file[0] != '\0') {
         mbedtls_ssl_conf_ca_chain(conf, &s_ca_chain, NULL);
@@ -1066,6 +1068,15 @@ void gw_edge_get_status(gw_edge_status_t *out)
     portENTER_CRITICAL(&s_st_mux);
     *out = s_st;
     portEXIT_CRITICAL(&s_st_mux);
+}
+
+bool gw_edge_get_broker(const char **host, uint16_t *port)
+{
+    portENTER_CRITICAL(&s_st_mux);
+    *host = s_st.host;
+    *port = s_st.port;
+    portEXIT_CRITICAL(&s_st_mux);
+    return *host != NULL;
 }
 
 /* SPB-3 / issue #161: the Will (with its bdSeq) is set before the attempt starts, so the attempt

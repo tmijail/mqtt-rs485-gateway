@@ -73,11 +73,68 @@ A resumed handshake has no Certificate and no CertificateVerify. Thus the server
 - **Check at boot:** At each boot, in each mode, `main` calls `gw_tls_check_groups()` of the component `gw_tls` one time, before a TLS connection. It compares the lists with the groups of the mbedTLS build (`mbedtls_ssl_get_supported_group_list()`). The check does not depend on the web server: the MQTT and OTA clients also run with `web.enabled` false. On a difference, the log gives one error line with the tag `tls`: `the key exchange groups of the build differ from the lists of issue #441`. No test examines this line.
 - **Build:** `MBEDTLS_SSL_PROTO_TLS1_3` and `MBEDTLS_ECP_DP_SECP384R1_ENABLED` are required options. Refer to [Build configuration](build-configuration.md#the-required-options).
 
-The firmware does not log the group of a connection. Mbed TLS 4.1 has no public function that gives it. The E2E reads the group at the other end of the connection.
+The firmware does not log the group of a connection. Mbed TLS 4.1 has no public function that gives it. The card **Security of the connections** gets it with a linker wrap. Refer to [How the firmware gets the values](#how-the-firmware-gets-the-values). The E2E reads the group at the other end of the connection, and compares it with the card.
+
+## Security of the connections
+
+The card **Security of the connections** of the Status tab gives the TLS values of each connection (#445). The card shows only in normal mode: in the other modes, the MQTT client and the firmware download do not run. The shell command `status` gives the same values in its `tls` lines. `GET /api/status` gives them in the object `tls`. Refer to [REST API](rest-api.md#get-apistatus).
+
+### Rows
+
+| Row | Connection |
+|---|---|
+| MQTT broker | The connection to the broker of the current MQTT session, with its host and port |
+| Firmware download | The connection to the image server of the last update by URL since the restart |
+| Web UI | The connection of the browser that shows the page. The shell gives the certificate of the HTTPS server |
+
+### Columns
+
+| Column | Value |
+|---|---|
+| TLS version | `TLS 1.2` or `TLS 1.3`, from the last handshake of the connection |
+| Key exchange | The short name of the group of the key exchange, for example `P-384`. Refer to [Groups](#groups) |
+| Server certificate | The type and the size of the key of the first certificate of the server, then its signature algorithm. For example `EC P-384 · ECDSA with SHA-384` |
+| Trust anchor | The name of the CA file, or "Public root CAs" for the CA bundle of ESP-IDF |
+
+- **Server certificate:** an algorithm without a name in the firmware shows as `OID` and the dotted form of its object identifier. The line "Self-signed by the gateway" shows when the gateway made the certificate of the web UI (at its first boot or on request).
+- **Trust anchor:** the firmware download uses `ota.ca_file`. When this key is empty and TLS of MQTT is on, the download uses `mqtt.tls.ca_file`, and the cell adds "The CA file of MQTT". For the web UI, the browser examines the certificate, so the cell is "—".
+- **—:** the firmware does not know the value. Refer to [How the firmware gets the values](#how-the-firmware-gets-the-values).
+
+### States of a row
+
+| Text | Meaning |
+|---|---|
+| Not connected | The MQTT session is not connected. The trust anchor stays |
+| No download since the restart | The gateway did not start an update by URL since the restart. The trust anchor stays |
+| No TLS: the connection is not encrypted | TLS of MQTT (`mqtt.tls.enabled`) or HTTPS of the web UI (`web.https`) is off. The link opens the card of that key. With `web.https` on, the server uses HTTP when it has no certificate: then the row has no link |
+
+### Marks
+
+- **256-bit curve:** the key exchange or the key of the certificate uses an elliptic curve of 256 bits: P-256, X25519, brainpoolP256r1 or Ed25519. The gateway prefers P-384, but the server and its CA select the curve. To remove the mark, change the configuration of the broker or of the image server, or get a certificate with a P-384 key.
+- **No post-quantum key exchange:** no group of this firmware is post-quantum. The explainer of the card says it, and the table has no mark for it (decision (b) of #445). Refer to [Known limitations](known-limitations.md#tls-mqtt-4-mqtt-5).
+
+### How the firmware gets the values
+
+Mbed TLS 4.1 gives the group of a connection by no public function. esp-mqtt and `esp_http_client` also give no public path to the TLS context of their connection. Thus `gw_tlsconn.c` of the component `gw_tls` has two linker wraps (decision of the product owner, 2026-12-09, option A of #445). The wraps call public functions of Mbed TLS and PSA only.
+
+| Wrap | What it gets |
+|---|---|
+| `mbedtls_ssl_handshake` | After a successful handshake: the TLS version (`mbedtls_ssl_get_version_number()`) and the server certificate of a client (`mbedtls_ssl_get_peer_cert()`) |
+| `psa_raw_key_agreement` | The ephemeral key of each key agreement in a handshake. Its PSA attributes give the family and the size of the key, thus the group |
+
+- **The connection of a value:** the task of the handshake identifies the connection. The hook `crt_bundle_attach` of the two clients binds the task to its connection and clears its values. The configuration of each session of the HTTPS server does the same.
+- **Values of an earlier connection:** a connection has values only after its handshake succeeded. While a handshake runs, and after a handshake that failed, the cells are "—".
+- **HelloRetryRequest:** the cell gives the group of the last key agreement of the handshake.
+- **No key agreement:** a resumed TLS 1.2 session has no key agreement. With the configuration of this firmware, this case does not occur. The clients keep no session. The HTTPS server resumes only TLS 1.3 sessions, with an ECDHE key agreement (#448). The public functions cannot tell a resumption from a key agreement that the wrap did not see. Thus a handshake without a key agreement gives "—".
+- **Other callers:** the wrap of `psa_raw_key_agreement` records a key only inside a handshake of a connection.
+- **An update of ESP-IDF or Mbed TLS:** a check in `gw_tlsconn.c` stops the build with another version. A later Mbed TLS can compute the secret with another function. Then the cell is "—", not a wrong value, and the E2E scenarios `tls` and `ota-fw1-ncmd` fail.
+- **The row Web UI:** the callback of `esp_https_server` copies the values of each new session into a table for each socket. `GET /api/status` gives the values of the session of its request.
 
 ## Tests
 
 - The host test `test_tlsticket` examines the rule of the key rotation (#448).
+- The host test `test_tlsinfo` examines the names of the card Security of the connections: the TLS versions, the keys, the signature algorithms and the mark "256-bit curve" (#445).
+- The browser tests examine the card Security of the connections and its explainer (#445). Refer to [Tests](tests.md#browser-tests-of-the-web-ui).
 - The host test `test_tlsgroups` examines the two lists: the IANA values, P-384 first, the groups of the default list, and the server list without X25519 and P-256. It also examines the check at boot.
 - The E2E scenario `tls` (node `GW12`) reads the handshakes of the MQTT client and of the HTTPS server, and the session resumption of #448. Refer to [E2E scenarios](e2e-scenarios.md#tls).
 - The E2E scenario `ota-fw1-ncmd` (node `GW40`) reads the handshakes of the firmware download. Refer to [E2E scenarios](e2e-scenarios.md#fw-1-ota-by-ncmd).
