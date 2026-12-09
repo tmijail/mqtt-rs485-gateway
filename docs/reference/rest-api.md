@@ -568,7 +568,8 @@ The object `tls` has an object for each connection of the card Security of the c
 | `web.https` | The web server uses HTTPS |
 | `web.by_gateway` | The gateway made the certificate of the web server |
 | `version` | `TLS 1.2` or `TLS 1.3`, from the last handshake. For `web`, the connection of the request. `null` when it is not known |
-| `group`, `group_256` | The group of the key exchange, and `true` for a curve of 256 bits. The firmware does not get the group now: `null` and `false` |
+| `group`, `group_256` | The group of the last key agreement of the handshake, for example `P-384`, and `true` for a curve of 256 bits. `null` when it is not known |
+| `no_kx` | `true` when the last handshake succeeded without a key agreement (a resumed TLS 1.2 session) |
 | `cert` | The server certificate: `key`, `sig` (the signature algorithm), `key_256` (a curve of 256 bits) and `self_signed`. `null` when it is not known |
 
 A client that does not know the optional fields can ignore them.

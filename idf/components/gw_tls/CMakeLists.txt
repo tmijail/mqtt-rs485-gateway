@@ -7,5 +7,11 @@ idf_component_register(SRCS "gw_tls.c" "gw_tlsconn.c"
                        INCLUDE_DIRS "include"
                        REQUIRES gw_core mbedtls
                        PRIV_REQUIRES log freertos)
+# Issue #445 (option A, decision of the product owner 2026-12-09): the handshake of each TLS
+# connection and the key agreement in it, with public functions only (gw_tlsconn.c)
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=mbedtls_ssl_handshake"
+                                                 "-u __wrap_mbedtls_ssl_handshake"
+                                                 "-Wl,--wrap=psa_raw_key_agreement"
+                                                 "-u __wrap_psa_raw_key_agreement")
 include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/gw_warnings.cmake)
 gw_target_options(${COMPONENT_LIB})

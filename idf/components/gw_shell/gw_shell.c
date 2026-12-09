@@ -398,48 +398,69 @@ static int cmd_web_password(int argc, char **argv)
 }
 #endif
 
-/* Issue #445 (refs #413): the values of the card "Security of the connections" of the web UI.
- * "not known": Mbed TLS 4.1 gives the key exchange group, and the TLS version of the clients, by
- * no public function (#445). */
+/* Issue #445 (refs #413): the values of the card "Security of the connections" of the web UI,
+ * from the last handshake of each connection (gw_tlsconn.c) */
+static void tls_hs_out(const gw_tls_last_t *l)
+{
+    const char *v = l->done ? gw_tlsinfo_version(l->version) : NULL;
+    char g[24];
+    bool g256;
+    out("%s, key exchange ", v != NULL ? v : "TLS version not known");
+    if (gw_tls_last_group(l, g, sizeof(g), &g256)) {
+        out("%s%s", g, g256 ? " (256-bit curve)" : "");
+    } else {
+        out("%s", l->done && !l->kx ? "none (resumed session)" : "not known");
+    }
+}
+
 static void tls_cert_out(const gw_tlscert_t *c)
 {
-    out("certificate %s%s, %s%s", c->key, c->key_256 ? " (256-bit curve)" : "", c->sig,
+    out(", certificate %s%s, %s%s", c->key, c->key_256 ? " (256-bit curve)" : "", c->sig,
         c->self_signed ? ", self-signed" : "");
 }
 
 static void status_tls(const gw_edge_status_t *es, bool mqtt_up)
 {
     const gw_tls_cfg_t *t = &s_ctx.cfg->mqtt.tls;
+    gw_tls_last_t last;
     out("tls      MQTT broker %s:%u: ", es->host, es->port);
     if (!t->enabled) {
         out("no TLS, the connection is not encrypted\n");
     } else {
-        gw_tls_last_t last;
         gw_tls_get_last(GW_TLS_CONN_MQTT, &last);
-        if (!mqtt_up) {
+        if (!mqtt_up || !last.done) {
             out("not connected");
         } else {
-            out("TLS version not known, key exchange not known, ");
+            tls_hs_out(&last);
             if (last.cert_known) {
                 tls_cert_out(&last.cert);
-            } else {
-                out("certificate not known");
             }
         }
         out("; trust anchor %s%s\n", t->ca_file[0] ? "/cfg/" : "public root CAs", t->ca_file);
     }
     bool from_mqtt, started;
     const char *ca = gw_fw_url_trust(&from_mqtt, &started);
-    out("tls      firmware download: %s; trust anchor %s%s%s\n",
-        started ? "TLS version, key exchange and certificate not known"
-                : "no download since the restart",
-        ca != NULL ? "/cfg/" : "public root CAs", ca != NULL ? ca : "",
+    gw_tls_get_last(GW_TLS_CONN_OTA, &last);
+    out("tls      firmware download: ");
+    if (!started) {
+        out("no download since the restart");
+    } else if (!last.done) {
+        out("no successful handshake");
+    } else {
+        tls_hs_out(&last);
+        if (last.cert_known) {
+            tls_cert_out(&last.cert);
+        }
+    }
+    out("; trust anchor %s%s%s\n", ca != NULL ? "/cfg/" : "public root CAs", ca != NULL ? ca : "",
         from_mqtt ? " (the CA file of MQTT)" : "");
     gw_tlscert_t w;
     if (!s_ctx.cfg->web.enabled) {
         out("tls      web UI: off (web.enabled)\n");
     } else if (gw_web_tls_cert(&w)) {
-        out("tls      web UI: HTTPS, ");
+        gw_tls_get_last(GW_TLS_CONN_WEB, &last);
+        out("tls      web UI: HTTPS, last session ");
+        tls_hs_out(&last);
         tls_cert_out(&w);
         out("\n");
     } else {

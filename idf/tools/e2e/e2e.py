@@ -567,6 +567,9 @@ TLS_GROUPS = {0x17: "secp256r1", 0x18: "secp384r1", 0x19: "secp521r1", 0x1a: "br
 GW_CLIENT_GROUPS = ["secp384r1", "x25519", "secp256r1", "x448", "secp521r1", "brainpoolP256r1",
                     "brainpoolP384r1", "brainpoolP512r1", "ffdhe2048", "ffdhe3072", "ffdhe4096",
                     "ffdhe6144", "ffdhe8192"]
+# Issue #445: the names of the card Security of the connections (gw_tlsinfo.c) for the names above
+CARD_GROUP = {"secp256r1": "P-256", "secp384r1": "P-384", "secp521r1": "P-521"}
+CARD_GROUP.update({g: g for g in GW_CLIENT_GROUPS if g not in CARD_GROUP})
 # RFC 8446 4.1.3: the random of a HelloRetryRequest
 TLS_HRR_RANDOM = bytes.fromhex("cf21ad74e59a6111be1d8c021e65b891c2a211167abb8c5e079e09e2c8a8339c")
 TLS_ALERTS = {40: "handshake_failure", 47: "illegal_parameter", 70: "protocol_version",
@@ -2445,36 +2448,49 @@ def check_tls_resumption(gw, work):
         web.stop()
 
 
-def check_tls_card(gw):
-    """Issue #445 (refs #413) on GW12: the card Security of the connections of the web UI gets
-    the values of the real connections. GET /api/status gives the server certificate of the MQTT
-    broker (make_pki: EC P-256, signed with ECDSA and SHA-256, so the mark of a 256-bit curve),
-    its CA file, the TLS version of this HTTPS request (TLS 1.3) and the self-signed P-384
-    certificate of the gateway (#442). The key exchange group stays null: Mbed TLS 4.1 gives it
-    by no public function (#445). The shell command status gives the same values."""
+def tls_status():
+    """(status, the object tls of GET /api/status) (issue #445)."""
     st, _, body = http("GET", "/api/status")
-    t = (as_json(body) or {}).get("tls") or {}
+    return st, (as_json(body) or {}).get("tls") or {}
+
+
+def check_tls_card(gw, h):
+    """Issue #445 (refs #413) on GW12: the card Security of the connections of the web UI gets
+    the values of the real connections (option A of #445: the wraps of gw_tlsconn.c). GET
+    /api/status must give the group and the TLS version that the broker side read (@h, TlsTap),
+    the server certificate of the broker (make_pki: EC P-256, signed with ECDSA and SHA-256, so
+    the mark of a 256-bit curve) and its CA file, the TLS 1.3 connection of this HTTPS request
+    with a group of the server list, and the self-signed P-384 certificate of the gateway (#442).
+    The shell command status gives the same values. A later Mbed TLS that computes the key
+    agreement in another way makes the group unknown, and this check fails."""
+    st, t = tls_status()
     m, o, w = (t.get(k) or {} for k in ("mqtt", "ota", "web"))
     want_mqtt = {"key": "EC P-256", "sig": "ECDSA with SHA-256", "key_256": True, "self_signed": False}
     want_web = {"key": "EC P-384", "sig": "ECDSA with SHA-384", "key_256": False, "self_signed": True}
-    asked, hits = gw.shell("status", [r"^tls\s+MQTT broker 10\.0\.2\.2:\d+: TLS version not known, key "
-                                      r"exchange not known, certificate EC P-256 \(256-bit curve\), "
+    server_groups = [CARD_GROUP[g] for g in GW_CLIENT_GROUPS if g not in ("x25519", "secp256r1")]
+    group = CARD_GROUP.get(h.get("group"))
+    asked, hits = gw.shell("status", [rf"^tls\s+MQTT broker 10\.0\.2\.2:\d+: TLS 1\.3, key exchange "
+                                      rf"{group}, certificate EC P-256 \(256-bit curve\), "
                                       r"ECDSA with SHA-256; trust anchor /cfg/ca\.pem$",
                                       r"^tls\s+firmware download: no download since the restart; "
                                       r"trust anchor /cfg/ca\.pem \(the CA file of MQTT\)$",
-                                      r"^tls\s+web UI: HTTPS, certificate EC P-384, ECDSA with SHA-384, "
-                                      r"self-signed$"])
+                                      r"^tls\s+web UI: HTTPS, last session TLS 1\.3, key exchange "
+                                      r"\S+, certificate EC P-384, ECDSA with SHA-384, self-signed$"])
     check("Issue #445 the card Security of the connections: GET /api/status and the shell give the "
-          "certificate of the broker (EC P-256, ECDSA with SHA-256, a 256-bit curve) and its CA "
-          "file, no download since the restart, and the TLS 1.3 connection of this request with "
-          "the self-signed P-384 certificate of the gateway; the key exchange group stays unknown",
-          st == 200 and m.get("enabled") is True and m.get("cert") == want_mqtt
-          and m.get("ca_file") == "ca.pem" and m.get("group") is None
-          and o.get("started") is False and o.get("ca_file") == "ca.pem"
-          and o.get("ca_from_mqtt") is True and w.get("https") is True
-          and w.get("version") == "TLS 1.3" and w.get("cert") == want_web
+          "group and the TLS version that the broker read (P-384, TLS 1.3), the certificate of the "
+          "broker (EC P-256, ECDSA with SHA-256, a 256-bit curve) and its CA file, no download "
+          "since the restart, and the TLS 1.3 connection of this request with a group of the "
+          "server list and the self-signed P-384 certificate of the gateway",
+          st == 200 and group == "P-384" and m.get("enabled") is True
+          and m.get("version") == "TLS 1.3" and m.get("group") == group
+          and m.get("group_256") is False and m.get("no_kx") is False and m.get("cert") == want_mqtt
+          and m.get("ca_file") == "ca.pem" and o.get("started") is False and o.get("group") is None
+          and o.get("ca_file") == "ca.pem" and o.get("ca_from_mqtt") is True
+          and w.get("https") is True and w.get("version") == "TLS 1.3"
+          and w.get("group") in server_groups and w.get("cert") == want_web
           and w.get("by_gateway") is True and all(hits.values()),
-          f"status {st}: {json.dumps(t)}; shell: " + " | ".join(gw.find(r"^tls\s", asked)))
+          f"broker side {hello_text(h)}; status {st}: {json.dumps(t)}; shell: "
+          + " | ".join(gw.find(r"^tls\s", asked)))
 
 
 def check_tls_groups(gw, obs, node, tap, plain, pki, t0):
@@ -2496,7 +2512,7 @@ def check_tls_groups(gw, obs, node, tap, plain, pki, t0):
           h.get("groups") == GW_CLIENT_GROUPS and h.get("shares") == [["secp384r1"]]
           and h.get("hrr") is None and h.get("group") == "secp384r1" and h.get("version") == "1.3",
           f"groups {h.get('groups')}; {hello_text(h)}")
-    check_tls_card(gw)
+    check_tls_card(gw, h)
 
     web = TlsTap(HTTPS_PORT)
     res = {}
@@ -2537,12 +2553,19 @@ def check_tls_groups(gw, obs, node, tap, plain, pki, t0):
     tap.drop()
     nb = obs.wait(f"{T}/NBIRTH/{node}", 120, since=t1)
     h = tap_hello(tap, t1)
+    st, t = tls_status()
     term.close()
     check("Issue #441 a broker with X25519 only: the MQTT client sends a P-384 key share, gets a "
           "HelloRetryRequest for X25519, sends an X25519 key share and connects (a new NBIRTH)",
           nb and h.get("shares") == [["secp384r1"], ["x25519"]] and h.get("hrr") == "x25519"
           and h.get("group") == "x25519" and h.get("version") == "1.3",
           f"{hello_text(h)}; NBIRTH {f'{nb[0] - t1:.1f} s after the drop' if nb else 'missing'}")
+    m = t.get("mqtt") or {}
+    check("Issue #445 after the HelloRetryRequest the card gives the group of the last key "
+          "agreement of the handshake: x25519, with the mark of a 256-bit curve",
+          st == 200 and m.get("group") == "x25519" and m.get("group_256") is True
+          and m.get("version") == "TLS 1.3",
+          f"status {st}: {json.dumps(m)}")
 
 
 def check_pem_files(gw, obs, node, pki, t0):
@@ -5785,6 +5808,23 @@ def run_ota(args, work, part):
               f"{failed} of {OTA_404_ATTEMPTS} 404 attempts failed as expected in {took_404:.0f} "
               f"s; restart {reset_404[:1]}; free before the 404 attempts {free_pre} B; "
               f"{line_ota or 'no stack line'}")
+
+        # Issue #445: each 404 above had a successful handshake. The card Security of the
+        # connections gives the values of the last one, as the image server read them
+        st, t = tls_status()
+        o = t.get("ota") or {}
+        hs = [h for h in server.tap.hellos(asked) if h["groups"]]
+        h = hs[-1] if hs else {}
+        check("Issue #445 the card Security of the connections gives the last handshake of the "
+              "firmware download: the group and the TLS version that the image server read, the "
+              "certificate of the server (EC P-256, ECDSA with SHA-256) and ota.ca_file",
+              st == 200 and o.get("started") is True and h.get("group")
+              and o.get("group") == CARD_GROUP.get(h.get("group"))
+              and o.get("version") == f"TLS {h.get('version')}" and o.get("no_kx") is False
+              and o.get("cert") == {"key": "EC P-256", "sig": "ECDSA with SHA-256",
+                                    "key_256": True, "self_signed": False}
+              and o.get("ca_file") == "ca.pem" and o.get("ca_from_mqtt") is False,
+              f"image server {hello_text(h) if h else 'no handshake'}; status {st}: {json.dumps(o)}")
 
         # NCMD with the URL: download with progress, restart into it, on trial ("testing"), then
         # installed by its self-check (issue #144); a 250-character URL (issue #87: whole)

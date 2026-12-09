@@ -456,7 +456,6 @@ static int tls_verify(void *ctx, mbedtls_x509_crt *crt, int depth, uint32_t *fla
     s_vf.flags |= *flags;
     if (depth == 0) {
         s_vf.seen = true;
-        gw_tls_note_cert(GW_TLS_CONN_MQTT, crt);   /* #445: the card Security of the connections */
         mbedtls_x509_dn_gets(s_vf.subject, sizeof(s_vf.subject), &crt->subject);
         s_vf.valid_from = crt->valid_from;
         s_vf.valid_to = crt->valid_to;
@@ -483,6 +482,7 @@ static int tls_verify(void *ctx, mbedtls_x509_crt *crt, int depth, uint32_t *fla
  * for the groups, and esp-tls calls this hook for each connection before the handshake. */
 static esp_err_t tls_attach(void *conf)
 {
+    gw_tls_conn_begin(GW_TLS_CONN_MQTT);   /* #445: this task, the record of this connection */
     mbedtls_ssl_conf_groups(conf, gw_tls_client_groups);
     if (s_cfg->mqtt.tls.ca_file[0] != '\0') {
         mbedtls_ssl_conf_ca_chain(conf, &s_ca_chain, NULL);

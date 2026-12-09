@@ -2877,18 +2877,18 @@ static __attribute__((noinline)) void status_ap(out_t *o, httpd_req_t *req)
 
 /*
  * Issue #445 (refs #413): the row "Web UI" of the card "Security of the connections" gives the
- * connection of the browser that shows the page (decision (a) of 2026-12-09). The user_cb of
- * esp_https_server gets the esp_tls_t of each session after its handshake; the transport context
- * of a session is not in a public header, so this table keeps the TLS version for each socket
- * (public API only: esp_tls_get_ssl_context, mbedtls_ssl_get_version_number). The server task
- * is the only reader and writer. A socket whose close did not reach the callback has its entry
- * replaced by the next session of that socket, or by a new session when the table is full.
+ * connection of the browser that shows the page (decision (a) of 2026-12-09). The server task
+ * runs each handshake, then the user_cb of esp_https_server for the new session: the callback
+ * copies the record of that handshake (gw_tls_get_last, gw_tlsconn.c) into this table, for each
+ * socket. The server task is the only reader and writer. A socket whose close did not reach the
+ * callback has its entry replaced by the next session of that socket, or by a new session when the
+ * table is full.
  */
 #define WEB_TLS_SESSIONS 3   /* sc.httpd.max_open_sockets */
 static struct {
     int fd;                  /* -1: free */
-    uint16_t version;        /* mbedtls_ssl_protocol_version */
-} s_sess_tls[WEB_TLS_SESSIONS] = {{-1, 0}, {-1, 0}, {-1, 0}};
+    gw_tls_last_t hs;        /* the handshake of the session */
+} s_sess_tls[WEB_TLS_SESSIONS] = {{.fd = -1}, {.fd = -1}, {.fd = -1}};
 static unsigned s_sess_next;
 static gw_tlscert_t s_web_cert;   /* the certificate of the server, from its start */
 static bool s_web_cert_known;
@@ -2919,18 +2919,17 @@ static void https_session(esp_https_server_user_cb_arg_t *a)
     if (slot == WEB_TLS_SESSIONS) {
         slot = s_sess_next++ % WEB_TLS_SESSIONS;
     }
-    const mbedtls_ssl_context *ssl = esp_tls_get_ssl_context(a->tls);
     s_sess_tls[slot].fd = fd;
-    s_sess_tls[slot].version = ssl != NULL ? (uint16_t)mbedtls_ssl_get_version_number(ssl) : 0;
+    gw_tls_get_last(GW_TLS_CONN_WEB, &s_sess_tls[slot].hs);
 }
 
-/* #445: the TLS version of the session of @p req, NULL when it is not known */
-static const char *req_tls_version(httpd_req_t *req)
+/* #445: the handshake of the session of @p req, NULL when it is not known */
+static const gw_tls_last_t *req_tls(httpd_req_t *req)
 {
     int fd = httpd_req_to_sockfd(req);
     for (unsigned i = 0; fd >= 0 && i < WEB_TLS_SESSIONS; i++) {
         if (s_sess_tls[i].fd == fd) {
-            return gw_tlsinfo_version(s_sess_tls[i].version);
+            return &s_sess_tls[i].hs;
         }
     }
     return NULL;
@@ -2977,16 +2976,26 @@ static void tls_cert(out_t *o, bool known, const gw_tlscert_t *t)
          t->self_signed ? "true" : "false");
 }
 
-/* #445: the TLS version (null when it is not known); the key exchange group stays null: Mbed TLS
- * 4.1 gives it by no public function (#445, comments of 2026-12-09) */
-static void tls_version(out_t *o, const char *v)
+/* #445: the values of the handshake @p l (NULL: not known): the TLS version and the key exchange
+ * group (null when not known), and no_kx: the handshake had no key agreement (a TLS 1.2
+ * resumption) */
+static void tls_hs(out_t *o, const gw_tls_last_t *l)
 {
+    const char *v = l != NULL && l->done ? gw_tlsinfo_version(l->version) : NULL;
+    char g[24];
+    bool g256 = false, known = l != NULL && gw_tls_last_group(l, g, sizeof(g), &g256);
     if (v != NULL) {
         outf(o, "\"version\":\"%s\"", v);
     } else {
         outf(o, "\"version\":null");
     }
-    outf(o, ",\"group\":null,\"group_256\":false");
+    if (known) {
+        outf(o, ",\"group\":\"%s\"", g);
+    } else {
+        outf(o, ",\"group\":null");
+    }
+    outf(o, ",\"group_256\":%s,\"no_kx\":%s", g256 ? "true" : "false",
+         l != NULL && l->done && !l->kx ? "true" : "false");
 }
 
 /*
@@ -3005,19 +3014,21 @@ static __attribute__((noinline)) void status_tls(out_t *o, httpd_req_t *req,
          c->mqtt.tls.enabled ? "true" : "false");
     out_str(o, es.host != NULL ? es.host : c->mqtt.host);
     outf(o, ",\"port\":%u,", es.host != NULL ? es.port : c->mqtt.port);
-    tls_version(o, NULL);
-    tls_cert(o, last.cert_known && c->mqtt.tls.enabled, &last.cert);
+    tls_hs(o, c->mqtt.tls.enabled ? &last : NULL);
+    tls_cert(o, last.done && last.cert_known && c->mqtt.tls.enabled, &last.cert);
     outf(o, ",\"ca_file\":");
     out_str(o, c->mqtt.tls.ca_file);
     bool from_mqtt, started;
     const char *ca = gw_fw_url_trust(&from_mqtt, &started);
+    gw_tls_get_last(GW_TLS_CONN_OTA, &last);
     outf(o, "},\"ota\":{\"started\":%s,", started ? "true" : "false");
-    tls_version(o, NULL);
-    outf(o, ",\"cert\":null,\"ca_file\":");
+    tls_hs(o, &last);
+    tls_cert(o, last.done && last.cert_known, &last.cert);
+    outf(o, ",\"ca_file\":");
     out_str(o, ca != NULL ? ca : "");
     outf(o, ",\"ca_from_mqtt\":%s},\"web\":{\"https\":%s,", from_mqtt ? "true" : "false",
          s_https ? "true" : "false");
-    tls_version(o, s_https ? req_tls_version(req) : NULL);
+    tls_hs(o, s_https ? req_tls(req) : NULL);
     tls_cert(o, s_https && s_web_cert_known, &s_web_cert);
     outf(o, ",\"by_gateway\":%s}}", s_https && gw_webcert_made_here() ? "true" : "false");
 }

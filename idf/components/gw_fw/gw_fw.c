@@ -10,6 +10,7 @@
 #include "esp_app_format.h"
 #include "esp_attr.h"
 #include "esp_crt_bundle.h"
+#include "gw_tls.h"
 #include "esp_heap_caps.h"
 #include "esp_http_client.h"
 #include "esp_https_ota.h"
@@ -1146,6 +1147,7 @@ static void log_task_stack(void)
  * (ota.ca_file, or mqtt.tls.ca_file) or the bundle of public CAs, as before with cert_pem. */
 static esp_err_t ota_tls_attach(void *conf)
 {
+    gw_tls_conn_begin(GW_TLS_CONN_OTA);   /* #445: this task, the record of this connection */
     mbedtls_ssl_conf_groups(conf, gw_tls_client_groups);
     if (s_ca_chain != NULL) {
         mbedtls_ssl_conf_ca_chain(conf, s_ca_chain, NULL);

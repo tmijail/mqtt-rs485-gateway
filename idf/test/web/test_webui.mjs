@@ -9134,13 +9134,14 @@ test("the card Security of the connections gives the values of each connection (
     // a value that the gateway does not know; a connection that is not connected keeps its trust anchor
     const s = secMarks();
     Object.assign(s.tls.web, { version: null, group: null });
+    Object.assign(s.tls.ota, { group: null, no_kx: true });   // a TLS 1.2 resumption (#445 comment)
     Object.assign(s.tls.mqtt, { ca_file: "" });
     s.tls.ota.ca_file = "";
     s.mqtt.connected = false;
     await nextStatus(s);
     assert.deepEqual(await secRow("MQTT broker"), ["MQTT broker 192.168.1.10:8883", "Not connected", "Public root CAs"]);
     assert.deepEqual((await secRow("Web UI")).slice(1, 3), ["—", "—"]);
-    assert.deepEqual((await secRow("Firmware download")).at(-1), "Public root CAs");
+    assert.deepEqual((await secRow("Firmware download")).slice(2), ["None: resumed session", "RSA 4096 · RSA with SHA-256", "Public root CAs"]);
 });
 
 // decision (e), and the same form for the row Web UI when the page uses HTTP

@@ -1,7 +1,7 @@
 idf_component_register(SRCS "gw_fw.c"
                        INCLUDE_DIRS "include"
                        REQUIRES gw_core
-                       PRIV_REQUIRES app_update esp_https_ota esp_http_client esp_timer
+                       PRIV_REQUIRES gw_tls app_update esp_https_ota esp_http_client esp_timer
                                      bootloader_support mbedtls freertos log gw_bus gw_storage)
 include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/gw_warnings.cmake)
 gw_target_options(${COMPONENT_LIB})

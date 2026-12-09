@@ -50,6 +50,41 @@ static void test_key_256(void)
     TEST_ASSERT_FALSE(gw_tlsinfo_key_256(GW_TLSKEY_OTHER, 256));
 }
 
+static void group_is(const char *want, gw_tlskey_kind_t kind, unsigned bits)
+{
+    char g[16] = "x";
+    TEST_ASSERT_EQUAL(want[0] != '\0', gw_tlsinfo_group(kind, bits, g, sizeof(g)));
+    TEST_ASSERT_EQUAL_STRING(want, g);
+}
+
+/* #445: the PSA key of the key agreement gives the group: each group of gw_tlsgroups.c, the names
+ * of docs/reference/tls-key-exchange.md, and nothing for a key that is not of a TLS group */
+static void test_group(void)
+{
+    group_is("P-256", GW_TLSKEY_EC_SECP_R1, 256);
+    group_is("P-384", GW_TLSKEY_EC_SECP_R1, 384);
+    group_is("P-521", GW_TLSKEY_EC_SECP_R1, 521);
+    group_is("x25519", GW_TLSKEY_EC_MONTGOMERY, 255);
+    group_is("x448", GW_TLSKEY_EC_MONTGOMERY, 448);
+    group_is("brainpoolP256r1", GW_TLSKEY_EC_BRAINPOOL, 256);
+    group_is("brainpoolP384r1", GW_TLSKEY_EC_BRAINPOOL, 384);
+    group_is("brainpoolP512r1", GW_TLSKEY_EC_BRAINPOOL, 512);
+    group_is("ffdhe2048", GW_TLSKEY_FFDH, 2048);
+    group_is("ffdhe8192", GW_TLSKEY_FFDH, 8192);
+    group_is("", GW_TLSKEY_EC_SECP_R1, 224);    /* P-224: no TLS 1.3 group */
+    group_is("", GW_TLSKEY_FFDH, 1024);
+    group_is("", GW_TLSKEY_EC_EDWARDS, 255);    /* a signature key */
+    group_is("", GW_TLSKEY_RSA, 2048);
+    group_is("", GW_TLSKEY_OTHER, 0);
+    /* the mark "256-bit curve" of the key exchange */
+    TEST_ASSERT_TRUE(gw_tlsinfo_key_256(GW_TLSKEY_EC_MONTGOMERY, 255));
+    TEST_ASSERT_FALSE(gw_tlsinfo_key_256(GW_TLSKEY_EC_MONTGOMERY, 448));
+    TEST_ASSERT_FALSE(gw_tlsinfo_key_256(GW_TLSKEY_FFDH, 2048));
+    char s[3];
+    TEST_ASSERT_TRUE(gw_tlsinfo_group(GW_TLSKEY_EC_SECP_R1, 384, s, sizeof(s)));
+    TEST_ASSERT_EQUAL_STRING("P-", s);   /* truncated, with its NUL */
+}
+
 static void sig_is(const char *want, const uint8_t *oid, size_t len)
 {
     char s[GW_TLSINFO_SIG_MAX];
@@ -102,6 +137,7 @@ int main(void)
     RUN_TEST(test_version);
     RUN_TEST(test_key);
     RUN_TEST(test_key_256);
+    RUN_TEST(test_group);
     RUN_TEST(test_sig_names);
     RUN_TEST(test_sig_dotted);
     return UNITY_END();

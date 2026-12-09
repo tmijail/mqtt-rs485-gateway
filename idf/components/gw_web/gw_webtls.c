@@ -34,6 +34,7 @@
 #include "mbedtls/ssl_ticket.h"
 #include "ssl_misc.h"   /* mbedtls_ssl_handshake_params (mbedtls/library: an include dir of mbedtls) */
 #endif
+#include "gw_tls.h"   /* #445: after ssl_misc.h, which must come first after mbedtls/ssl.h */
 
 #if CONFIG_MBEDTLS_DYNAMIC_BUFFER
 
@@ -272,6 +273,7 @@ int __wrap_mbedtls_ssl_config_defaults(mbedtls_ssl_config *conf, int endpoint, i
 {
     int r = __real_mbedtls_ssl_config_defaults(conf, endpoint, transport, preset);
     if (r == 0 && endpoint == MBEDTLS_SSL_IS_SERVER) {
+        gw_tls_conn_begin(GW_TLS_CONN_WEB);   /* #445: a new session of the server task */
         mbedtls_ssl_conf_groups(conf, gw_tls_server_groups);
 #if CONFIG_GW_WEB_TLS_TICKETS
         server_tickets(conf);   /* #448: esp-tls sets no ticket or certificate callback later */

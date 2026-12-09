@@ -22,7 +22,9 @@ typedef enum {
     GW_TLSKEY_EC_SECP_R1,    /* P-256, P-384, P-521 */
     GW_TLSKEY_EC_BRAINPOOL,  /* brainpoolP256r1, ... */
     GW_TLSKEY_EC_EDWARDS,    /* Ed25519, Ed448 */
+    GW_TLSKEY_EC_MONTGOMERY, /* X25519, X448: key exchange only */
     GW_TLSKEY_EC_OTHER,
+    GW_TLSKEY_FFDH,          /* the finite field groups of RFC 7919: key exchange only */
 } gw_tlskey_kind_t;
 
 #define GW_TLSINFO_KEY_MAX 24   /* "EC brainpoolP512r1" */
@@ -42,9 +44,15 @@ const char *gw_tlsinfo_version(uint16_t version);
 /** The name of a key of @p kind with @p bits into @p out ("EC P-384", "RSA 2048", "Ed25519"). */
 void gw_tlsinfo_key(gw_tlskey_kind_t kind, unsigned bits, char *out, size_t cap);
 
-/** True for a key on an elliptic curve of 256 bits (P-256, brainpoolP256r1, Ed25519): the mark
- *  "256-bit curve" of the card. */
+/** True for a key on an elliptic curve of 256 bits (P-256, brainpoolP256r1, Ed25519, X25519):
+ *  the mark "256-bit curve" of the card. */
 bool gw_tlsinfo_key_256(gw_tlskey_kind_t kind, unsigned bits);
+
+/** The short name of the key exchange group of an ephemeral key of @p kind with @p bits (the
+ *  PSA key of the key agreement, #445) into @p out: "P-384", "x25519", "brainpoolP256r1",
+ *  "ffdhe2048", the names of docs/reference/tls-key-exchange.md. False (and "" in @p out) for a
+ *  key that is not of a TLS group. */
+bool gw_tlsinfo_group(gw_tlskey_kind_t kind, unsigned bits, char *out, size_t cap);
 
 /** The name of the signature algorithm of a certificate from the content of its DER OID @p oid
  *  (@p len bytes, without the tag and the length) into @p out: "ECDSA with SHA-384",

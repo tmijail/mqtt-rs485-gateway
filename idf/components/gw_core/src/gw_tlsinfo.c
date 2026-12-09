@@ -40,6 +40,7 @@ void gw_tlsinfo_key(gw_tlskey_kind_t kind, unsigned bits, char *out, size_t cap)
             snprintf(out, cap, "EdDSA %u bits", bits);
         }
         break;
+    case GW_TLSKEY_EC_MONTGOMERY:
     case GW_TLSKEY_EC_OTHER:
         snprintf(out, cap, "EC %u bits", bits);
         break;
@@ -52,8 +53,45 @@ void gw_tlsinfo_key(gw_tlskey_kind_t kind, unsigned bits, char *out, size_t cap)
 bool gw_tlsinfo_key_256(gw_tlskey_kind_t kind, unsigned bits)
 {
     bool ec = kind == GW_TLSKEY_EC_SECP_R1 || kind == GW_TLSKEY_EC_BRAINPOOL ||
-              kind == GW_TLSKEY_EC_EDWARDS || kind == GW_TLSKEY_EC_OTHER;
+              kind == GW_TLSKEY_EC_EDWARDS || kind == GW_TLSKEY_EC_MONTGOMERY ||
+              kind == GW_TLSKEY_EC_OTHER;
     return ec && (bits == 255u || bits == 256u);
+}
+
+bool gw_tlsinfo_group(gw_tlskey_kind_t kind, unsigned bits, char *out, size_t cap)
+{
+    if (cap == 0) {
+        return false;
+    }
+    out[0] = '\0';
+    switch (kind) {
+    case GW_TLSKEY_EC_SECP_R1:
+        if (bits != 256u && bits != 384u && bits != 521u) {
+            return false;
+        }
+        snprintf(out, cap, "P-%u", bits);
+        return true;
+    case GW_TLSKEY_EC_BRAINPOOL:
+        if (bits != 256u && bits != 384u && bits != 512u) {
+            return false;
+        }
+        snprintf(out, cap, "brainpoolP%ur1", bits);
+        return true;
+    case GW_TLSKEY_EC_MONTGOMERY:
+        if (bits != 255u && bits != 448u) {
+            return false;
+        }
+        snprintf(out, cap, "%s", bits == 255u ? "x25519" : "x448");
+        return true;
+    case GW_TLSKEY_FFDH:
+        if (bits != 2048u && bits != 3072u && bits != 4096u && bits != 6144u && bits != 8192u) {
+            return false;
+        }
+        snprintf(out, cap, "ffdhe%u", bits);
+        return true;
+    default:
+        return false;
+    }
 }
 
 /* The signature algorithms of X.509 certificates with a name in the card: the content of the
