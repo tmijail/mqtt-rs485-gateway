@@ -2061,6 +2061,10 @@ static esp_err_t wifi_scan_get(httpd_req_t *req)
 
 #define FILES_MAX GW_PEM_FILES_MAX   /* files that GET /api/files lists */
 
+/* #443: read_body() refuses a body above CONFIG_GW_CONFIG_MAX_BYTES, also for PUT /api/files */
+_Static_assert(CONFIG_GW_CONFIG_MAX_BYTES >= 2 * GW_PEM_FILE_MAX_BYTES + 1,
+               "CONFIG_GW_CONFIG_MAX_BYTES is smaller than the body of a certificate and its key");
+
 typedef struct {
     char (*names)[GW_FILE_SIZE];
     size_t count;
@@ -2200,7 +2204,7 @@ static bool split_pair(const char *body, size_t len, char **cert, size_t *clen, 
                                            : "the body has more than one PEM private key");
         return false;
     }
-    *cert = gw_storage_malloc(len - kn + 1);
+    *cert = gw_storage_malloc(len - kn + 2);   /* a line end at the end, and the NUL */
     *key = gw_storage_malloc(kn + 1);
     if (*cert == NULL || *key == NULL) {
         gw_storage_free(*cert);
@@ -2215,10 +2219,14 @@ static bool split_pair(const char *body, size_t len, char **cert, size_t *clen, 
     memcpy(*cert, body, off);
     memcpy(*cert + off, body + off + kn, len - off - kn);
     *clen = len - kn;
-    /* #443: the web UI puts a line end between a certificate without one and its key
-     * (pemJoin); that byte is not part of the certificate file */
-    if (*clen > GW_PEM_FILE_MAX_BYTES && (*cert)[*clen - 1] == '\n') {
+    /* #443: the end of the certificate file is the same at each size: without its line ends
+     * (the web UI puts one between a certificate without one and its key, pemJoin, and the text
+     * after the key block also comes here), then one line end if the limit permits it */
+    while (*clen > 0 && ((*cert)[*clen - 1] == '\n' || (*cert)[*clen - 1] == '\r')) {
         (*clen)--;
+    }
+    if (*clen < GW_PEM_FILE_MAX_BYTES) {
+        (*cert)[(*clen)++] = '\n';
     }
     (*cert)[*clen] = '\0';
     return true;

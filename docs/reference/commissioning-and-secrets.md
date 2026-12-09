@@ -84,7 +84,7 @@ The PEM files for MQTT TLS and for the image server stay in the LittleFS partiti
 
 - The limits are in `gw_certs.h`:
   - 16 files (`GW_PEM_FILES_MAX`, decision of the product owner, #221).
-  - 32768 bytes for each file (`GW_PEM_FILE_MAX_BYTES`, #443). This is sufficient for a post-quantum identity: a key, a leaf certificate and an intermediate certificate. The estimate of #413 for it is approximately 21 KiB with ML-DSA-65 and 27 KiB with ML-DSA-87.
+  - 32768 bytes for each file (`GW_PEM_FILE_MAX_BYTES`, #443). This is sufficient for a post-quantum identity with ML-DSA: a key, a leaf certificate and an intermediate certificate. Issue #413 has the estimate of the sizes.
   - 393216 bytes (384 KiB) for all the PEM files together (`GW_PEM_TOTAL_MAX_BYTES`, #443). Thus 12 files of 32768 bytes fill the total.
 - The `storage` partition has 1 MiB (256 blocks of 4 KiB). LittleFS gives one block or more to each file. A file of 32768 bytes uses 9 blocks, because LittleFS keeps pointers in each block after the first block.
 - The worst case of the configuration uses 132 blocks: four documents of 128 KiB (`config.json`, its temporary copy during a save, `config.prev.json` and `config.next.json`). The superblock uses 2 blocks, and 6 blocks stay free for the metadata of LittleFS. Thus 116 blocks stay for the PEM files.

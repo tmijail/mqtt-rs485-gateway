@@ -4332,6 +4332,12 @@ test("Load a file… of the card: an error at the final load keeps the dialog op
     assert.equal(await page.getAttribute("#pf-msg", "class"), "bad");
 });
 
+test("Load a file… of the card is disabled at max_total_bytes (#443)", async () => {
+    await openFiles({ files: { ...FILES0(), count: 12, total_bytes: 393216 } });
+    assert.equal(await page.isDisabled("#pf-load"), true);
+    assert.match(await page.textContent("#pf"), /12 files · 384\.0 KB/);
+});
+
 test("Load a file… of the card is disabled at max_files (#330)", async () => {
     await openFiles({ files: { ...FILES0(), count: 16, max_files: 16 } });
     assert.equal(await page.isDisabled("#pf-load"), true);

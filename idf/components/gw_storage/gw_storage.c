@@ -57,7 +57,7 @@ static const char *TAG = "storage";
  * its space, with FS_SPARE blocks for the metadata of LittleFS (a second directory pair, a
  * move of a metadata pair). A larger CONFIG_GW_CONFIG_MAX_BYTES needs a smaller total. The
  * spill of store & forward to /cfg/sf (CONFIG_GW_SF_SPILL_LITTLEFS, QEMU only: the stand-in for
- * the microSD card) is not in this budget. */
+ * the microSD card) is not in this budget. The mount removes stale "*.tmp" files. */
 #define FS_BLOCKS          256
 #define FS_SPARE           6
 #define FS_FILE_BLOCKS(n)  ((n) / 4088 + 1)
@@ -1977,6 +1977,28 @@ bool gw_storage_commissioning_pending(void)
 
 /* ---------- configuration file ---------- */
 
+/* #443: a power cut between the write and the rename of write_file_atomic() leaves a "*.tmp"
+ * file that nothing reads (the file before the write stays valid). Remove them at the mount, so
+ * they do not take the space of the budget above (up to 9 blocks for a PEM file, 33 for a
+ * configuration document). */
+static void remove_stale_tmp(void)
+{
+    DIR *d = s_mounted ? opendir(CFG_MOUNT) : NULL;
+    for (struct dirent *e; d != NULL && (e = readdir(d)) != NULL;) {
+        size_t n = strlen(e->d_name);
+        char path[sizeof(CFG_MOUNT) + GW_FILE_SIZE + 8];
+        if (n < 4 || strcmp(e->d_name + n - 4, ".tmp") != 0 ||
+            snprintf(path, sizeof(path), CFG_MOUNT "/%s", e->d_name) >= (int)sizeof(path)) {
+            continue;
+        }
+        ESP_LOGW(TAG, "%s: a write cut short (power cut); removed (errno %d)", path,
+                 unlink(path) == 0 ? 0 : errno);
+    }
+    if (d != NULL) {
+        closedir(d);
+    }
+}
+
 static bool mount(bool format_if_needed, esp_err_t *why)
 {
     if (s_mounted) {
@@ -1992,6 +2014,7 @@ static bool mount(bool format_if_needed, esp_err_t *why)
         *why = err;
     }
     s_mounted = err == ESP_OK;
+    remove_stale_tmp();
     size_t total = 0, used = 0;
     if (s_mounted && esp_littlefs_info("storage", &total, &used) == ESP_OK &&
         total < FS_BLOCKS * 4096u) {
@@ -2270,7 +2293,9 @@ static size_t keep_files(kept_file_t *kept)
         /* the documents config.prev.json and config.next.json have up to CFG_MAX bytes, more
          * than a PEM file (GW_STORAGE_FILE_MAX): read each file with the larger limit (#443) */
         char path[sizeof(CFG_MOUNT) + GW_FILE_SIZE + 1];
-        snprintf(path, sizeof(path), CFG_MOUNT "/%s", e->d_name);   /* < GW_FILE_SIZE: checked */
+        if (snprintf(path, sizeof(path), CFG_MOUNT "/%s", e->d_name) >= (int)sizeof(path)) {
+            continue;   /* not possible: gw_config_file_name_ok() limits the name */
+        }
         kept[n].data = read_whole(path, &kept[n].len);
         if (kept[n].data == NULL) {
             ESP_LOGE(TAG, "%s: not kept across the wipe (empty, larger than %d bytes, or not "

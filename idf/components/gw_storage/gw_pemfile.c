@@ -224,21 +224,6 @@ esp_err_t gw_pem_load(gw_pem_load_t *f, size_t n, bool replace, bool dry_run, ch
             return ESP_ERR_INVALID_ARG;
         }
     }
-    /* against the saved configuration: the kind that a configured key needs, and the plan of
-     * the pair check (also two files with one name) before the limits of the partition */
-    gw_filerefs_t refs;
-    if (!gw_storage_file_refs(&refs)) {
-        memset(&refs, 0, sizeof(refs));   /* no readable document: it names no file */
-    }
-    gw_pemload_file_t pl[2];
-    for (size_t i = 0; i < n; i++) {
-        pl[i] = (gw_pemload_file_t){f[i].name, f[i].info.kind};
-        f[i].used_by = gw_filerefs_users(&refs, f[i].name);
-    }
-    gw_pemload_plan_t plan;
-    if (!gw_pemload_plan(&refs, pl, n, &plan, path, path_cap, why, why_cap)) {
-        return ESP_ERR_INVALID_ARG;
-    }
     /* the files of the partition: the names that exist, their number and their sizes (#443) */
     count_t c = {.names = gw_storage_calloc(GW_PEM_FILES_MAX + 4, sizeof(gw_pemsize_t)),
                  .cap = GW_PEM_FILES_MAX + 4};
@@ -255,8 +240,9 @@ esp_err_t gw_pem_load(gw_pem_load_t *f, size_t n, bool replace, bool dry_run, ch
         ld[i].size = f[i].len;
         bytes += f[i].len;
     }
+    char space[160];   /* the reason of a refusal; it comes after the 409 and the plan */
     bool fits = gw_pemload_space(c.names, c.count < c.cap ? c.count : c.cap, c.count, c.total,
-                                 ld, n, exists, why, why_cap);
+                                 ld, n, exists, space, sizeof(space));
     gw_storage_free(c.names);
     for (size_t i = 0; i < n; i++) {
         f[i].exists = exists[i];
@@ -266,7 +252,23 @@ esp_err_t gw_pem_load(gw_pem_load_t *f, size_t n, bool replace, bool dry_run, ch
             return ESP_ERR_INVALID_STATE;
         }
     }
+    /* against the saved configuration: the kind that a configured key needs, and the plan of
+     * the pair check (also two files with one name), before the limits of the partition */
+    gw_filerefs_t refs;
+    if (!gw_storage_file_refs(&refs)) {
+        memset(&refs, 0, sizeof(refs));   /* no readable document: it names no file */
+    }
+    gw_pemload_file_t pl[2];
+    for (size_t i = 0; i < n; i++) {
+        pl[i] = (gw_pemload_file_t){f[i].name, f[i].info.kind};
+        f[i].used_by = gw_filerefs_users(&refs, f[i].name);
+    }
+    gw_pemload_plan_t plan;
+    if (!gw_pemload_plan(&refs, pl, n, &plan, path, path_cap, why, why_cap)) {
+        return ESP_ERR_INVALID_ARG;
+    }
     if (!fits) {
+        snprintf(why, why_cap, "%s", space);
         return ESP_FAIL;
     }
     /* the bytes of the new files, and two blocks of 4 KiB for each: the part block and the CTZ
