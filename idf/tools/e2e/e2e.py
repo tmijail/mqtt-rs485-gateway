@@ -5729,24 +5729,28 @@ def run_ota(args, work, part):
         free_pre = sparkplug_stack(gw)[0]
         asked = time.monotonic()
         failed = 0
-        for _ in range(OTA_404_ATTEMPTS):
+        for i in range(OTA_404_ATTEMPTS):
             t = time.monotonic()
-            update(f"https://10.0.2.2:{fw_port}/missing.bin", "ab" * 32)
+            # a URL of its own: each failed state differs from the last one, so it gives an NDATA
+            update(f"https://10.0.2.2:{fw_port}/missing-{i}.bin", "ab" * 32)
             if not obs.wait(ndata_t, 120, lambda p: (fw_state(p) or "").startswith(
                     "failed: cannot download"), since=t):
                 break
             failed += 1
         took_404 = time.monotonic() - asked
         free_ota, line_ota, _ = sparkplug_stack(gw)
+        # the mark starts again at a boot: a restart in the attempts loses the measurement
+        reset_404 = gw.find(r"Guru Meditation|abort\(\)|task_wdt|rst:0x(?!1 )", asked)
+        reset_404 += [m[1] for m in CAPTURE if m[0] >= asked and m[1] == f"{T}/NDEATH/{node}"]
         print(f"stack after the OTA attempts by NCMD: {line_ota}", flush=True)
         check(f"Issue #454 the Sparkplug task keeps >= {STACK_MARGIN_B} B of its stack free after "
               f"the OTA attempts by NCMD above and {OTA_404_ATTEMPTS} downloads with a Firmware "
               "SHA-256 that got a 404",
-              failed == OTA_404_ATTEMPTS and free_ota is not None and free_ota >= STACK_MARGIN_B
-              # a restart in the attempts gives a new, higher mark: the measurement is then lost
-              and free_pre is not None and free_ota <= free_pre,
+              failed == OTA_404_ATTEMPTS and not reset_404 and free_ota is not None
+              and free_ota >= STACK_MARGIN_B,
               f"{failed} of {OTA_404_ATTEMPTS} 404 attempts failed as expected in {took_404:.0f} "
-              f"s; free before the 404 attempts {free_pre} B; {line_ota or 'no stack line'}")
+              f"s; restart {reset_404[:1]}; free before the 404 attempts {free_pre} B; "
+              f"{line_ota or 'no stack line'}")
 
         # NCMD with the URL: download with progress, restart into it, on trial ("testing"), then
         # installed by its self-check (issue #144); a 250-character URL (issue #87: whole)
