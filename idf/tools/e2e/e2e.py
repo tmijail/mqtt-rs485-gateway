@@ -3638,8 +3638,8 @@ STACK_MARGIN_B = 1024   # see run_stack_margin
 # Issue #454: OTA attempts by NCMD that get a 404 (run_ota part "ncmd"). The same path again can
 # go deeper: an interrupt saves its frame on the stack of the task that it interrupts, so the
 # lowest value comes when an interrupt hits the deepest call. 3 attempts did not get the value of
-# 10 in QEMU, and the board got its lowest value after 40.
-OTA_404_ATTEMPTS = 10
+# 10 in QEMU. The board got its lowest value after 40: the same count here.
+OTA_404_ATTEMPTS = 40
 SPARKPLUG_STACK_RX = r"^stack\s+sparkplug (\d+) "   # a line of the shell command 'status'
 
 
@@ -5726,15 +5726,15 @@ def run_ota(args, work, part):
         # the stack of the old image. restart_now() is the same for each restart; with the spill
         # on, spill_before_restart() logs the stack after its flush (scenarios of sf). The NDEATH
         # and the DISCONNECT after it are not measured, and this scenario has no spill.
-        free_pre = sparkplug_stack(gw)[0]
         asked = time.monotonic()
+        free_pre = sparkplug_stack(gw)[0]
         failed = 0
         for i in range(OTA_404_ATTEMPTS):
             t = time.monotonic()
             # a URL of its own: each failed state differs from the last one, so it gives an NDATA
             update(f"https://10.0.2.2:{fw_port}/missing-{i}.bin", "ab" * 32)
-            if not obs.wait(ndata_t, 120, lambda p: (fw_state(p) or "").startswith(
-                    "failed: cannot download"), since=t):
+            if not obs.wait(ndata_t, 120, lambda p, i=i: (fw_state(p) or "").startswith(
+                    "failed: cannot download") and f"/missing-{i}.bin" in fw_state(p), since=t):
                 break
             failed += 1
         took_404 = time.monotonic() - asked

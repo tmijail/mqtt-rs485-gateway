@@ -372,7 +372,7 @@ The internal RAM is shared with Wi-Fi, lwIP, esp-mqtt, the task stacks and DMA. 
 | The minimum free internal RAM since boot (#80) | ≥ 8 KB |
 | The largest free internal block at the validation (#80) | ≥ 17 KB |
 | The margin after the largest request of the validation print (#91) | ≥ 4 KB |
-| The free stack of `sparkplug` after the deepest paths | ≥ 1 KB |
+| The free stack of `sparkplug` after the deepest paths (the scenarios `sf` and `ota-fw1-ncmd`, refer to [Memory thresholds](e2e-harness.md#memory-thresholds)) | ≥ 1 KB |
 
 On the board, the Wi-Fi driver runs at each boot, also without `network.wifi`, because the radio is the entropy source of the random values (#267). Thus the driver always uses its internal RAM, not only with the Wi-Fi backup, a scan or the access point:
 
