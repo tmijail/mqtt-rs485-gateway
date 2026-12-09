@@ -2248,6 +2248,14 @@ static bool split_pair(const char *body, size_t len, size_t cert_max, char **cer
     while (*clen > 0 && ((*cert)[*clen - 1] == '\n' || (*cert)[*clen - 1] == '\r')) {
         (*clen)--;
     }
+    if (*clen == 0) {
+        memset(*key, 0, kn);   /* a private key */
+        gw_storage_free(*cert);
+        gw_storage_free(*key);
+        *cert = *key = NULL;
+        snprintf(why, why_cap, "the body has no certificate: give the certificate and its key");
+        return false;
+    }
     if (*clen < cert_max) {
         (*cert)[(*clen)++] = '\n';
     }

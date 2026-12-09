@@ -1993,8 +1993,13 @@ static void remove_stale_tmp(void)
             snprintf(path, sizeof(path), CFG_MOUNT "/%s", e->d_name) >= (int)sizeof(path)) {
             continue;
         }
-        ESP_LOGW(TAG, "%s: a write cut short (power cut); removed (errno %d)", path,
-                 unlink(path) == 0 ? 0 : errno);
+        /* the unlink outside the log: a build without WARN logs skips the arguments */
+        int e = unlink(path) == 0 ? 0 : errno;
+        if (e == 0) {
+            ESP_LOGW(TAG, "%s: a write cut short (power cut); removed", path);
+        } else {
+            ESP_LOGE(TAG, "%s: a write cut short (power cut); not removed (errno %d)", path, e);
+        }
     }
     if (d != NULL) {
         closedir(d);
