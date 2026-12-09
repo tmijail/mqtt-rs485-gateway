@@ -188,13 +188,18 @@ function Files() {
         {!fs ? <p class="mut">The gateway did not send the list of the files.</p> : !fs.length ? <p class="mut">There are no PEM files in the gateway.</p> : <>
             <div class="tbox pf-t"><table><colgroup><col /><col /><col /><col /><col /><col /></colgroup><tbody>
                 <tr><th>File</th><th>Content</th><th>Subject</th><th>Valid until</th><th>Used by</th><th /></tr>
-                {fs.map((f) => <tr>
+                {fs.map((f) => { const many = f.kind === "certificates" && (f.certs || []).length > 1;
+                    /* #443, option 1b of the product owner: a file of more certificates has one cell
+                       over Subject and Valid until, with one grid line for each certificate, so a
+                       subject that wraps does not move a date; a file of one certificate as before */
+                    return <tr class={many ? "mc" : undefined}>
                     <td class="mono">{f.name}</td><td><Kind f={f} /></td>
+                    {many ? <td colSpan={2}>{f.certs.map((c) => <div class="cr"><span class="mono">{c.subject}</span><span>{pfDate(c.not_after)}</span></div>)}</td> : <>
                     <td class="mono">{f.kind === "key" ? <span class="mut">{agrees(f)}</span> : lines((f.certs || []).map((c) => c.subject))}</td>
-                    <td>{f.kind === "certificates" ? lines((f.certs || []).map((c) => pfDate(c.not_after))) : <span class="mut">—</span>}</td>
+                    <td>{f.kind === "certificates" ? lines((f.certs || []).map((c) => pfDate(c.not_after))) : <span class="mut">—</span>}</td></>}
                     <td>{used(f).length ? lines(used(f)) : <span class="mut">Not used</span>}</td>
                     <td class="act">{rp(f)}{" "}{rm(f)}</td>
-                </tr>)}
+                </tr>; })}
             </tbody></table></div>
             <div class="pf-l">{fs.map((f) => <div class="fi">
                 <div class="hd"><span class="fn">{f.name}</span><span class="mut">{used(f).join(", ") || "Not used"}</span></div>

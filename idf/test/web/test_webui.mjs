@@ -4334,20 +4334,51 @@ test("Load a file… of the card: an error at the final load keeps the dialog op
 
 test("the card shows each certificate of a CA file for a migration (18 certificates), also at 390 px (#443)", async () => {
     const f0 = FILES0();
-    // the old CA, 16 intermediate CAs and the new CA; the soonest expiry is not in the first four
-    const certs = Array.from({ length: 18 }, (_, i) => ({ subject: `CN=ACME CA ${i + 1}, O=ACME`, not_after: i === 16 ? "2027-01-10" : "2035-01-01", ca: true }));
+    // the old CA, 16 intermediate CAs and the new CA; the soonest expiry is not in the first four,
+    // and the long subjects wrap in the column Subject
+    const long = (i) => `CN=ACME Plant Issuing Certification Authority ${i + 1}, OU=Operational Technology, O=ACME Corporation, C=DE`;
+    const certs = Array.from({ length: 18 }, (_, i) => ({ subject: i % 3 === 1 ? long(i) : `CN=ACME CA ${i + 1}, O=ACME`, not_after: i === 16 ? "2027-01-10" : i === 4 ? "2026-01-01" : "2035-01-01", ca: true }));
     const big = { name: "migration.pem", size: 32768, kind: "certificates", count: 18, certs, used_by: [] };
     await openFiles({ files: { ...f0, files: [...f0.files, big], count: 4 } });
     const row = (await pfRows()).find((r) => r[0] === "migration.pem");
     assert.equal(row[1], "18 CA certificates");
     for (const c of certs) assert.ok(row[2].includes(c.subject), c.subject);
-    assert.ok(row[3].includes("2027-01-10 (in 36 days)"), row[3]);
-    assert.equal(await page.$$eval("#pf .pf-t tr", (rs) => rs.find((r) => r.cells[0].textContent === "migration.pem").cells[2].querySelectorAll("br").length), 17);
+    // option 1b of the product owner: one line for each certificate, its date on the first line of
+    // its subject (a wrapped subject moves no date), each date under the header Valid until, the
+    // first line of each cell at the top of the row; the colour of an expiry on its date
+    const geo = await page.evaluate(() => {
+        const tr = [...document.querySelectorAll("#pf .pf-t tr")].find((r) => r.cells[0].textContent === "migration.pem");
+        const th = [...document.querySelectorAll("#pf .pf-t th")].find((h) => h.textContent === "Valid until");
+        const pad = parseFloat(getComputedStyle(th).paddingLeft);
+        const lines = [...tr.querySelectorAll(".cr")].map((cr) => {
+            const [s, d] = cr.children, sr = s.getClientRects(), dr = d.getBoundingClientRect();
+            return { sTop: sr[0].top, sLines: sr.length === 1 ? Math.round(s.getBoundingClientRect().height / parseFloat(getComputedStyle(s).lineHeight || 16)) : sr.length,
+                     sBottom: s.getBoundingClientRect().bottom, dTop: dr.top, dLeft: dr.left, cls: d.querySelector("span") ? d.querySelector("span").className : "" };
+        });
+        const name = document.createRange();
+        name.selectNodeContents(tr.cells[0]);
+        return { lines, dateX: th.getBoundingClientRect().left + pad, nameTop: name.getClientRects()[0].top, cells: tr.cells.length };
+    });
+    assert.equal(geo.cells, 5, "one cell over Subject and Valid until");
+    assert.equal(geo.lines.length, 18);
+    assert.ok(geo.lines.some((l) => l.sLines > 1), "a long subject wraps");
+    geo.lines.forEach((l, i) => {
+        assert.ok(Math.abs(l.dTop - l.sTop) <= 3, `certificate ${i + 1}: date at ${l.dTop}, subject at ${l.sTop}`);
+        assert.ok(Math.abs(l.dLeft - geo.dateX) <= 1, `certificate ${i + 1}: date at x ${l.dLeft}, header at ${geo.dateX}`);
+        if (i > 0) assert.ok(l.sTop >= geo.lines[i - 1].sBottom - 1, `certificate ${i + 1} under certificate ${i}`);
+    });
+    assert.ok(Math.abs(geo.lines[0].sTop - geo.nameTop) <= 1, `the first subject (${geo.lines[0].sTop}) on the line of the file name (${geo.nameTop})`);
+    assert.equal(geo.lines[4].cls, "bad");
+    assert.equal(geo.lines[16].cls, "warn");
+    assert.ok(row[3].includes("2027-01-10 (in 36 days)") || row[2].includes("2027-01-10 (in 36 days)"));
+    // a file of one certificate keeps its two cells
+    const one = await page.$$eval("#pf .pf-t tr", (rs) => rs.filter((r) => r.cells[0].textContent === "ca.pem").map((r) => [r.cells.length, r.className]));
+    assert.deepEqual(one, [[6, ""]]);
     // the list of a phone: one line for each certificate, and no tab scrolls to the side
     await page.setViewportSize({ width: 390, height: 844 });
     const items = await page.$$eval("#pf .pf-l .fi", (fs) => fs.filter((f) => f.querySelector(".fn").textContent === "migration.pem").map((f) => [...f.querySelectorAll(":scope > .mut")].map((d) => d.textContent))[0]);
     assert.equal(items.length, 18);
-    assert.equal(items[16], "CN=ACME CA 17, O=ACME · until 2027-01-10 (in 36 days)");
+    assert.equal(items[16], `${long(16)} · until 2027-01-10 (in 36 days)`);
     assert.ok((await pageWidth()) <= 390, `page width ${await pageWidth()}`);
 });
 
