@@ -46,6 +46,10 @@ bool gw_webcert_load(const char *hostname, const char **cert, const char **key);
  */
 bool gw_webcert_get(bool pending, gw_webcert_info_t *out);
 
+/** #445: true when the gateway made the certificate that gw_webcert_load gave (at its first boot
+ *  or on request), false for a certificate that the owner loaded. */
+bool gw_webcert_made_here(void);
+
 /**
  * #205: examine a certificate of the plant: @p cert (PEM, with its chain, NUL at cert[clen]) and
  * its unencrypted private key @p key (NUL at key[klen]) parse, and the key agrees with the

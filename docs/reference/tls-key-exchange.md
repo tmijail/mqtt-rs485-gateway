@@ -75,9 +75,59 @@ A resumed handshake has no Certificate and no CertificateVerify. Thus the server
 
 The firmware does not log the group of a connection. Mbed TLS 4.1 has no public function that gives it. The E2E reads the group at the other end of the connection.
 
+## Security of the connections
+
+The card **Security of the connections** of the Status tab gives the TLS values of each connection (#445). The shell command `status` gives the same values in its `tls` lines. `GET /api/status` gives them in the object `tls`. Refer to [REST API](rest-api.md#get-apistatus).
+
+### Rows
+
+| Row | Connection |
+|---|---|
+| MQTT broker | The connection to the broker of the current MQTT session, with its host and port |
+| Firmware download | The connection to the image server of the last update by URL since the restart |
+| Web UI | The connection of the browser that shows the page. The shell gives the certificate of the HTTPS server |
+
+### Columns
+
+| Column | Value |
+|---|---|
+| TLS version | `TLS 1.2` or `TLS 1.3`, from the last handshake of the connection |
+| Key exchange | The short name of the group of the key exchange, for example `P-384`. Refer to [Groups](#groups) |
+| Server certificate | The type and the size of the key of the first certificate of the server, then its signature algorithm. For example `EC P-384 · ECDSA with SHA-384` |
+| Trust anchor | The name of the CA file, or "Public root CAs" for the CA bundle of ESP-IDF |
+
+- **Server certificate:** an algorithm without a name in the firmware shows as `OID` and the dotted form of its object identifier. The line "Self-signed by the gateway" shows when the gateway made the certificate of the web UI (at its first boot or on request).
+- **Trust anchor:** the firmware download uses `ota.ca_file`. When this key is empty and TLS of MQTT is on, the download uses `mqtt.tls.ca_file`, and the cell adds "The CA file of MQTT". For the web UI, the browser examines the certificate, so the cell is "—".
+- **—:** the firmware does not know the value.
+
+### States of a row
+
+| Text | Meaning |
+|---|---|
+| Not connected | The MQTT session is not connected. The trust anchor stays |
+| No download since the restart | The gateway did not start an update by URL since the restart. The trust anchor stays |
+| No TLS: the connection is not encrypted | TLS of MQTT (`mqtt.tls.enabled`) or HTTPS of the web UI (`web.https`) is off. The link opens the card that turns it on |
+
+### Marks
+
+- **256-bit curve:** the key exchange or the key of the certificate uses an elliptic curve of 256 bits: P-256, X25519, brainpoolP256r1 or Ed25519. The gateway prefers P-384, but the server and its CA select the curve. To remove the mark, change the configuration of the broker or of the image server, or get a certificate with a P-384 key.
+- **No post-quantum key exchange:** no group of this firmware is post-quantum. The explainer of the card says it, and the table has no mark for it (decision (b) of #445). Refer to [Known limitations](known-limitations.md#tls-mqtt-4-mqtt-5).
+
+### Values that the firmware does not get
+
+Mbed TLS 4.1 and ESP-IDF v6.1 give these values by no public function (#445):
+
+- the group of the key exchange of each connection;
+- the TLS version of the MQTT connection and of the firmware download;
+- the server certificate of the firmware download.
+
+Until the product owner decides how the firmware gets them, these cells show "—". The options are in #445.
+
 ## Tests
 
 - The host test `test_tlsticket` examines the rule of the key rotation (#448).
+- The host test `test_tlsinfo` examines the names of the card Security of the connections: the TLS versions, the keys, the signature algorithms and the mark "256-bit curve" (#445).
+- The browser tests examine the card Security of the connections and its explainer (#445). Refer to [Tests](tests.md#browser-tests-of-the-web-ui).
 - The host test `test_tlsgroups` examines the two lists: the IANA values, P-384 first, the groups of the default list, and the server list without X25519 and P-256. It also examines the check at boot.
 - The E2E scenario `tls` (node `GW12`) reads the handshakes of the MQTT client and of the HTTPS server, and the session resumption of #448. Refer to [E2E scenarios](e2e-scenarios.md#tls).
 - The E2E scenario `ota-fw1-ncmd` (node `GW40`) reads the handshakes of the firmware download. Refer to [E2E scenarios](e2e-scenarios.md#fw-1-ota-by-ncmd).

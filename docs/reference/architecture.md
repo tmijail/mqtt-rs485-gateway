@@ -109,8 +109,8 @@ The web UI page is one HTML file with ES modules, in [`idf/components/gw_web/www
 | Module (`www/js/`) | Function |
 |---|---|
 | `core.js` | The shared state (`cfg`, `tab`), the value lists of `gw_config.c` and the REST client `api()` |
-| `help.js` | The behaviour of the one explainer (#190): hover, focus, click, Esc, the phone sheet and the position. The phone sheet is a modal dialog (#375): Tab and Shift+Tab stay in it, and Esc and a tap on the scrim give the focus back to the (?) button. A wider window can make the sheet a popup. Then the focus goes to the (?) button, also from the body after a tap on the text (#403) |
-| `helptext.js` | The texts of the explainers (`HELP`). It imports nothing |
+| `help.js` | The behaviour of the one explainer (#190): hover, focus, click, Esc, the phone sheet and the position. The phone sheet is a modal dialog (#375): Tab and Shift+Tab stay in it, and Esc and a tap on the scrim give the focus back to the (?) button. A wider window can make the sheet a popup. Then the focus goes to the (?) button, also from the body after a tap on the text (#403). An explainer can have links (#445): in a popup, Tab on the (?) button goes to the first link, and Tab after the last link goes to the next control of the page. In the sheet, Tab goes between Close and the links |
+| `helptext.js` | The texts of the explainers (`HELP`). It imports nothing. `[text](https://…)` in a text is a link (#445) |
 | `dialog.jsx` | The one `<dialog>` of the confirmations (#192, #193). `ask()` takes the content as Preact nodes (#387) |
 | `cards.js` | The cards of the Configuration tab that open and close (#222), the count of the errors and of the notes of a wrong type of a card (#396), and the summaries |
 | `tags.js` | The listeners of the device and type cards, and `revealField()`: it opens the details row of a tag or the panel **More device settings** of a field with an error (#191) |
@@ -129,6 +129,7 @@ The web UI page is one HTML file with ES modules, in [`idf/components/gw_web/www
 | `form.js` | The Configuration form (`renderForms`), the agreement of the form and the JSON tab, and the tabs |
 | `save.jsx` | The web password (#194), the errors and warnings at their fields (#191, #290), **Save and restart**, **Discard** and the load of the configuration |
 | `status.jsx` | The Status tab and the poll of `GET /api/status`. The header, **Gateway**, **Network and MQTT**, **Modbus devices** and **Local I/O** are Preact components (#334) |
+| `security.jsx` | The card **Security of the connections** (#445) as a Preact component. It reads `stat` of `status.jsx` and sends no request of its own |
 | `firmware.jsx` | The card **Firmware** (#215), with the box of a refusal of the pre-flight check (#192) |
 | `maintenance.jsx` | The microSD card, the access point, **Identify** and the card **Restart and reset** |
 | `log.jsx` | The card **Log** (#199, #200) |

@@ -31,6 +31,7 @@
 #include "gw_status.h"
 #include "gw_sfcard.h"
 #include "gw_temp.h"
+#include "gw_tls.h"
 #include "gw_tlsgroups.h"
 #include "gw_sfspill.h"
 #include "gw_storage.h"
@@ -455,6 +456,7 @@ static int tls_verify(void *ctx, mbedtls_x509_crt *crt, int depth, uint32_t *fla
     s_vf.flags |= *flags;
     if (depth == 0) {
         s_vf.seen = true;
+        gw_tls_note_cert(GW_TLS_CONN_MQTT, crt);   /* #445: the card Security of the connections */
         mbedtls_x509_dn_gets(s_vf.subject, sizeof(s_vf.subject), &crt->subject);
         s_vf.valid_from = crt->valid_from;
         s_vf.valid_to = crt->valid_to;

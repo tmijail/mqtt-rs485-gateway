@@ -53,6 +53,7 @@ set(GW_CORE_SRCS
     src/gw_syslog.c
     src/gw_tagdb.c
     src/gw_tlsgroups.c
+    src/gw_tlsinfo.c
     src/gw_tlsticket.c
     src/gw_utf8.c
     src/gw_wifiown.c

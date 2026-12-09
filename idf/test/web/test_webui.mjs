@@ -9088,6 +9088,173 @@ test("the end of a transfer does not move a focus that the user moved away from 
     await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
+/* Issue #445 (refs #413): the card Security of the connections of the Status tab, with the text that
+   the product owner approved on 2026-12-09 (decisions (a) to (e)). */
+const SEC = "#st-sec";
+/** The text of each cell of the row of @p name in the card, without the spaces at the ends. */
+const secRow = (name) => page.$$eval(`${SEC} tr`, (trs, n) => {
+    const r = trs.find((t) => t.querySelector("th")?.textContent.startsWith(n));
+    return r ? [...r.children].map((c) => c.innerText.replace(/\s+/g, " ").trim()) : null;
+}, name);
+/** A copy of the fixture of GET /api/status with the marks: a 256-bit curve in the key exchange
+ *  and in the certificate of the broker, and a download with the CA file of MQTT. */
+function secMarks() {
+    const s = fixture("GET /api/status"), t = s.tls;
+    Object.assign(t.mqtt, { group: "x25519", group_256: true, version: "TLS 1.2" });
+    Object.assign(t.mqtt.cert, { key: "EC P-256", sig: "ECDSA with SHA-256", key_256: true });
+    Object.assign(t.ota, { started: true, version: "TLS 1.3", group: "P-384", ca_from_mqtt: true,
+        cert: { key: "RSA 4096", sig: "RSA with SHA-256", key_256: false, self_signed: false } });
+    return s;
+}
+
+test("the card Security of the connections gives the values of each connection (#445)", async () => {
+    await open();
+    await page.locator(`${SEC} table`).waitFor();
+    // decision (d): below the card Network and MQTT
+    assert.equal(await page.$eval("#sec-card", (c) => c.previousElementSibling.querySelector("h2").textContent), "Network and MQTT");
+    assert.equal(await page.$eval("#sec-card h2", (h) => h.firstChild.textContent), "Security of the connections");
+    assert.deepEqual(await page.$$eval(`${SEC} tr.hd th`, (ths) => ths.map((t) => t.textContent)),
+        ["Connection", "TLS version", "Key exchange", "Server certificate", "Trust anchor"]);
+    assert.deepEqual(await secRow("MQTT broker"), ["MQTT broker 192.168.1.10:8883", "TLS 1.3", "P-384", "EC P-384 · ECDSA with SHA-384", "ca.pem"]);
+    assert.deepEqual(await secRow("Firmware download"), ["Firmware download", "No download since the restart", "ca.pem"]);
+    assert.deepEqual(await secRow("Web UI"), ["Web UI The connection of this browser", "TLS 1.3", "P-384",
+        "EC P-384 · ECDSA with SHA-384 Self-signed by the gateway", "— Your browser examines this certificate."]);
+    assert.equal(await page.locator(SEC).getByText("256-bit curve").count(), 0, "no mark with P-384");
+
+    // the marks: amber text below the value, in the cell of the key exchange and of the certificate
+    await nextStatus(secMarks());
+    assert.deepEqual(await secRow("MQTT broker"), ["MQTT broker 192.168.1.10:8883", "TLS 1.2", "x25519 256-bit curve",
+        "EC P-256 · ECDSA with SHA-256 256-bit curve", "ca.pem"]);
+    assert.deepEqual(await page.$$eval(`${SEC} .warn`, (es) => es.map((e) => [e.textContent, e.tagName, e.previousSibling?.nodeType])),
+        [["256-bit curve", "DIV", 3], ["256-bit curve", "DIV", 3]], "the marks are amber text (.warn) in a line below the value");
+    assert.deepEqual(await secRow("Firmware download"), ["Firmware download", "TLS 1.3", "P-384", "RSA 4096 · RSA with SHA-256", "ca.pem The CA file of MQTT"]);
+    // decision (b): no summary line and no word "classical" in the card
+    assert.doesNotMatch(await page.textContent("#sec-card"), /classical|post-quantum/i);
+
+    // a value that the gateway does not know; a connection that is not connected keeps its trust anchor
+    const s = secMarks();
+    Object.assign(s.tls.web, { version: null, group: null });
+    Object.assign(s.tls.mqtt, { ca_file: "" });
+    s.tls.ota.ca_file = "";
+    s.mqtt.connected = false;
+    await nextStatus(s);
+    assert.deepEqual(await secRow("MQTT broker"), ["MQTT broker 192.168.1.10:8883", "Not connected", "Public root CAs"]);
+    assert.deepEqual((await secRow("Web UI")).slice(1, 3), ["—", "—"]);
+    assert.deepEqual((await secRow("Firmware download")).at(-1), "Public root CAs");
+});
+
+// decision (e), and the same form for the row Web UI when the page uses HTTP
+test("a connection without TLS says that it is not encrypted and links to the card that turns on TLS (#445)", async () => {
+    await open();
+    const s = fixture("GET /api/status");
+    s.tls.mqtt.enabled = false;
+    s.tls.web.https = false;
+    await nextStatus(s);
+    assert.deepEqual(await secRow("MQTT broker"), ["MQTT broker 192.168.1.10:8883",
+        "No TLS: the connection is not encrypted Turn on TLS in Configuration › MQTT."]);
+    assert.deepEqual(await secRow("Web UI"), ["Web UI", "No TLS: the connection is not encrypted Turn on HTTPS in Configuration › Web interface."]);
+    assert.equal(await page.$$eval(`${SEC} td.gap .warn`, (es) => es.length), 2);
+    for (const [link, cc] of [["Configuration › MQTT", "mqtt"], ["Configuration › Web interface", "web"]]) {
+        await tab("status");
+        await page.locator(SEC).getByRole("link", { name: link }).click();
+        await page.locator("#tab-config").waitFor();
+        assert.equal(await page.getAttribute(COLL(cc), "aria-expanded"), "true", `${link}: the card is open`);
+        await page.waitForFunction((c) => { const r = document.querySelector(`.card[data-cc="${c}"]`).getBoundingClientRect(); return r.top >= -1 && r.top < innerHeight; }, cc);
+    }
+});
+
+// decision (c): the link to the documentation is in the explainer of the card (help.js)
+const SECQ = '#sec-card button.qi[data-x="sec"]', DOC = "https://mijail.ar/mqtt-rs485-gateway/reference/tls-key-exchange/#security-of-the-connections";
+test("the explainer of the card has the link to the documentation site, and the keyboard reaches it (#445)", async () => {
+    await open();
+    await page.locator(`${SEC} table`).waitFor();
+    await page.focus(SECQ);
+    await page.locator(XPL).waitFor();
+    const link = page.locator("#xpl-b a");
+    assert.deepEqual(await link.evaluate((a) => [a.textContent, a.href, a.target, a.rel]), ["TLS key exchange", DOC, "_blank", "noopener"]);
+    assert.match(await page.textContent("#xpl-b"), /No connection has a post-quantum key exchange, because this firmware has none\./);
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("xpl").getAttribute("role"), document.getElementById("xpl").getAttribute("aria-labelledby")]),
+        ["dialog", "xpl-t"], "a popup with a link is a dialog, not a tooltip");
+    const inLink = () => page.evaluate(() => document.activeElement.matches("#xpl-b a"));
+    await page.keyboard.press("Tab");
+    assert.equal(await inLink(), true, "Tab: from the (?) button to the link");
+    assert.equal(await xplOpen(), true);
+    await page.keyboard.press("Shift+Tab");
+    assert.equal(await hasFocus(SECQ), true, "Shift+Tab: back to the (?) button");
+    assert.equal(await xplOpen(), true, "the explainer stays open");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Escape");
+    await page.locator(XPL).waitFor({ state: "hidden" });
+    assert.equal(await hasFocus(SECQ), true, "Esc in the link: the focus goes back to the (?) button");
+    // Tab after the last link closes the popup and goes to the next control of the page
+    await page.click(SECQ);
+    await page.keyboard.press("Tab");
+    assert.equal(await inLink(), true, "Tab: from the pinned popup to the link");
+    await page.keyboard.press("Tab");
+    // the next control of the fixture is the (?) button of the writes refused (card Modbus devices):
+    // its own explainer opens, and the explainer of the card closes
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.x), "wref", "Tab after the link: the next control of the page");
+    assert.equal(await page.getAttribute(SECQ, "aria-expanded"), "false", "the explainer of the card is closed");
+    // the pointer: the popup stays open while the pointer goes to the link
+    await page.mouse.move(0, 0);
+    await page.hover(SECQ);
+    await page.locator(XPL).waitFor();
+    await link.hover();
+    await page.waitForTimeout(300);
+    assert.equal(await xplOpen(), true, "the pointer on the link keeps the popup open");
+});
+
+// the change of help.js is for all the explainers: an explainer without a link stays a tooltip
+test("an explainer without a link stays a tooltip, and Tab leaves it as before (#445)", async () => {
+    await open();
+    await tab("config");
+    await page.click(HOST);
+    await page.locator(XPL).waitFor();
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("xpl").getAttribute("role"), document.querySelectorAll("#xpl a").length]), ["tooltip", 0]);
+    await page.keyboard.press("Tab");
+    await page.locator(XPL).waitFor({ state: "hidden" });
+    assert.equal(await hasFocus('[data-p="syslog.host"]'), true, "Tab: the next field");
+});
+
+test("at a phone width the sheet of the card shows the link; Tab goes between Close and the link (#445)", async () => {
+    await open();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator(`${SEC} table`).waitFor();
+    await page.click(SECQ);
+    await page.locator(XPL).waitFor();
+    assert.equal(await page.evaluate(() => document.getElementById("xpl").classList.contains("sheet")), true);
+    const link = page.locator("#xpl-b a");
+    await link.scrollIntoViewIfNeeded();
+    assert.equal(await link.isVisible(), true, "the sheet shows the link");
+    const at = () => page.evaluate(() => (document.activeElement.matches("#xpl .x") ? "close" : document.activeElement.matches("#xpl-b a") ? "link" : "other"));
+    assert.equal(await at(), "close", "the click opens the sheet with the focus on Close");
+    const seen = [];
+    for (const k of ["Tab", "Tab", "Shift+Tab", "Shift+Tab"]) {
+        await page.keyboard.press(k);
+        seen.push(await at());
+    }
+    assert.deepEqual(seen, ["link", "close", "link", "close"], "Tab and Shift+Tab go in a cycle between Close and the link");
+    await page.keyboard.press("Escape");
+    await page.locator(XPL).waitFor({ state: "hidden" });
+    assert.equal(await hasFocus(SECQ), true, "Esc: the focus goes back to the (?) button");
+});
+
+test("at 390 px each connection of the card is a block, and the page does not scroll to the side (#445)", async () => {
+    await open();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const s = secMarks();
+    s.tls.mqtt.host = "broker-with-a-long-name.plant.example.com";
+    s.tls.mqtt.cert.sig = "OID 1.2.156.10197.1.501.123456.7891011";
+    await nextStatus(s);
+    assert.deepEqual(await page.$$eval(`${SEC} tr`, (trs) => trs.map((t) => getComputedStyle(t).display)), ["none", "block", "block", "block"],
+        "the header row is hidden, each connection is a block");
+    assert.deepEqual(await page.$$eval(`${SEC} tr:not(.hd)`, (trs) => trs.map((t) => getComputedStyle(t).borderBottomStyle)), ["solid", "solid", "none"],
+        "a line between the blocks");
+    assert.equal(await page.$eval(`${SEC} td[data-l="Key exchange"]`, (td) => getComputedStyle(td, "::before").content), '"Key exchange"', "each value has its label");
+    assert.ok(await pageWidth() <= 390, `the page is ${await pageWidth()} px wide`);
+    assert.ok(await page.$eval("#sec-card", (c) => c.scrollWidth <= c.clientWidth), "the card does not scroll to the side");
+});
+
 describe("web UI", { concurrency: JOBS }, () => {
     before(async () => {
         browser = await chromium.launch(process.env.GW_CHROMIUM ? { executablePath: process.env.GW_CHROMIUM } : {});

@@ -50,6 +50,25 @@ function xClose(again){
 }
 const qiOf=e=>e.target.closest?e.target.closest("button.qi"):null;
 const inXpl=n=>!!XPL()&&XPL().contains(n);
+/* #445: the links of the open explainer (a text with [text](url), helptext.js) */
+const links=()=>[...XPL().querySelectorAll("#xpl-b a[href]")];
+/* #445: the element that Tab reaches after the (?) button @p b in the page (not in the explainer,
+   which is at the end of the page), or null */
+const TABBABLE='a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+function after(b){const a=[...document.querySelectorAll(TABBABLE)].filter(n=>n===b||(!inXpl(n)&&n.getClientRects().length>0&&!n.closest("[inert],.hidden")));return a[a.indexOf(b)+1]||null}
+/* #445: Tab and Shift+Tab in an explainer with links. A popup: Tab on its (?) button goes to the
+   first link and pins the popup; Shift+Tab on the first link goes back to the button; Tab on the
+   last link closes the popup and goes to the element after the button. A sheet (a modal dialog,
+   #375) keeps the focus on Close and its links, in a cycle. True when the key moved the focus */
+function tab(e,x){
+ const a=document.activeElement,l=links();
+ if(x.sheet){const c=[XPL().querySelector(".x"),...l],i=c.indexOf(a);c[i<0?(e.shiftKey?c.length-1:0):(i+(e.shiftKey?c.length-1:1))%c.length].focus();return true}
+ if(!l.length)return false;
+ if(a===x.b&&!e.shiftKey){if(!x.pin)xpl.value={...x,pin:true};l[0].focus();return true}
+ const i=l.indexOf(a);if(i<0)return false;
+ if(e.shiftKey){if(i>0)l[i-1].focus();else back(x.b);return true}
+ if(i<l.length-1){l[i+1].focus();return true}
+ const n=after(x.b);xClose(false);(n||x.b).focus();return true}
 
 /* the wiring of the elements of this part: main.js calls it once, in the order of the page */
 export function init(){
@@ -62,13 +81,14 @@ document.addEventListener("click",e=>{const b=qiOf(e);
 document.addEventListener("keydown",e=>{const x=st();if(!x)return;
  /* Esc in the sheet gives the focus back also when a tap on its text put it on the body (#375) */
  if(e.key==="Escape"){xClose(x.sheet||inXpl(document.activeElement));e.preventDefault()}
- /* #375: the open sheet is a modal dialog: Tab and Shift+Tab keep the focus on Close, its only
-    control (the texts have no links), also from the body after a tap on its text. Without this,
-    the focus left the sheet and the focusin below closed it */
- else if(e.key==="Tab"&&x.sheet){e.preventDefault();XPL().querySelector(".x").focus()}});
+ /* #375: the open sheet is a modal dialog: Tab and Shift+Tab keep the focus in it (Close and the
+    links of its text, #445), also from the body after a tap on its text. Without this, the focus
+    left the sheet and the focusin below closed it. #445: a popup with links, tab() */
+ else if(e.key==="Tab"&&tab(e,x))e.preventDefault()});
 document.addEventListener("focusin",e=>{const b=qiOf(e);
  if(b){if(xskip===b)xskip=null;else if(!narrow()&&!(st()&&st().pin))xOpen(b,false);return}
- if(st()&&!inXpl(e.target))xClose(false)});
+ /* #445: the focus in the explainer (a click on a link of a popup) pins it */
+ const x=st();if(x&&!inXpl(e.target))xClose(false);else if(x&&!x.pin)xpl.value={...x,pin:true}});
 document.addEventListener("focusout",e=>{const x=st();if(x&&e.target===x.b&&!x.pin)xClose(false)});
 document.addEventListener("pointerover",e=>{if(e.pointerType!=="mouse")return;const b=qiOf(e);
  if(b&&!narrow()&&!(st()&&st().pin))xOpen(b,false);else if(st()&&inXpl(e.target))clearTimeout(xt)});

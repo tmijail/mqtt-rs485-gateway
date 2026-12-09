@@ -101,6 +101,7 @@ static char *s_ca_pem;                 /* read for a download only (#80), freed 
 static mbedtls_x509_crt *s_ca_chain;   /* s_ca_pem parsed by the download task (#441), PSRAM */
 static const char *s_ca_name;          /* CA file of the update server, NULL: public CAs */
 static const char *s_ca_key;           /* its configuration key, for the messages */
+static atomic_bool s_url_started;      /* #445: a download by URL started since the boot */
 /* Issue #215: the SHA-256 that the running transfer must agree with (s_sha_on) */
 static bool s_sha_on;
 static RTC_FAST_ATTR uint8_t s_sha[GW_OTA_SHA256_LEN];
@@ -1354,7 +1355,15 @@ esp_err_t gw_fw_start_url(const char *url, const uint8_t *sha256, bool force, ch
         snprintf(why, cap, "no memory for the update task");
         return ESP_ERR_NO_MEM;
     }
+    atomic_store(&s_url_started, true);
     return ESP_OK;
+}
+
+const char *gw_fw_url_trust(bool *from_mqtt, bool *started)
+{
+    *from_mqtt = s_ca_name != NULL && strcmp(s_ca_key, "mqtt.tls.ca_file") == 0;
+    *started = atomic_load(&s_url_started);
+    return s_ca_name;
 }
 
 /* ---------- upload (web server task) ---------- */

@@ -521,6 +521,7 @@ With a SHA-256, the gateway calculates the SHA-256 of the image that it wrote, b
 | `config` | `ok`, `source`, `error`, `path` |
 | `network` | `up`, `interfaces` |
 | `mqtt` | `connected` |
+| `tls` | The TLS values of each connection: `mqtt`, `ota` and `web` (#445). Refer to the text below the table |
 | `sparkplug` | `group_id`, `edge_node_id`, `diagnostics_s`. Only with a valid configuration |
 | `syslog` | The syslog client |
 | `heap` | `internal_free`, `internal_min`, `internal_largest` (the largest free block of the internal RAM) and `psram_free`, in bytes |
@@ -555,5 +556,19 @@ For each device, `devices` has `name`, `unit_id`, `enabled`, `online`, `cycles`,
 
 - The value is a number, an exact integer for `int64` and `uint64`, a text for `string`, and hexadecimal for `bytes`.
 - An `int64` or `uint64` tag also has `value_text`, the same integer as a text. A JSON reader that keeps each number as a double (for example a web browser) rounds an integer above 2^53.
+
+The object `tls` has an object for each connection of the card Security of the connections. Refer to [TLS key exchange](tls-key-exchange.md#security-of-the-connections).
+
+| Field | What it is |
+|---|---|
+| `mqtt.enabled`, `mqtt.host`, `mqtt.port` | TLS of MQTT is on (`mqtt.tls.enabled`), and the host and the port of the current broker. The state of the session is `mqtt.connected` |
+| `mqtt.ca_file` | `mqtt.tls.ca_file`. Empty: the public root CAs |
+| `ota.started` | An update by URL started since the restart |
+| `ota.ca_file`, `ota.ca_from_mqtt` | The CA file of a download: `ota.ca_file`, else `mqtt.tls.ca_file` when TLS of MQTT is on (`ca_from_mqtt` is `true`). Empty: the public root CAs |
+| `web.https` | The web server uses HTTPS |
+| `web.by_gateway` | The gateway made the certificate of the web server |
+| `version` | `TLS 1.2` or `TLS 1.3`, from the last handshake. For `web`, the connection of the request. `null` when it is not known |
+| `group`, `group_256` | The group of the key exchange, and `true` for a curve of 256 bits. The firmware does not get the group now: `null` and `false` |
+| `cert` | The server certificate: `key`, `sig` (the signature algorithm), `key_256` (a curve of 256 bits) and `self_signed`. `null` when it is not known |
 
 A client that does not know the optional fields can ignore them.

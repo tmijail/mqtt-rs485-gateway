@@ -330,6 +330,11 @@ bool gw_webcert_load(const char *hostname, const char **cert, const char **key)
     return true;
 }
 
+bool gw_webcert_made_here(void)
+{
+    return strcmp(s_src, GW_WEBCERT_SRC_FIRST) == 0 || strcmp(s_src, GW_WEBCERT_SRC_NEW) == 0;
+}
+
 bool gw_webcert_get(bool pending, gw_webcert_info_t *out)
 {
     if (!pending && s_cert != NULL && s_cert[0] != '\0') {

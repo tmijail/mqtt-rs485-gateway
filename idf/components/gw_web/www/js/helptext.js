@@ -7,6 +7,9 @@
    name 39 (gw_config.h); the facts come from docs/reference/configuration.md. "\n" starts a
    paragraph, "\n~" the last line (range and default, in grey), `x` is code. */
 export const HELP={
+ /* #445: the card Security of the connections of the Status tab (security.jsx), the text that the
+    product owner approved on 2026-12-09. [text](url): a link (ui.jsx) */
+ sec:"The TLS version, the key exchange and the server certificate of each connection, from its last handshake.\n256-bit curve: the key exchange or the certificate uses an elliptic curve of 256 bits. The gateway prefers P-384, but the server and its CA select the curve. Change the configuration of the broker or of the image server, or get a certificate with a P-384 key.\nNo connection has a post-quantum key exchange, because this firmware has none. A future quantum computer can decrypt traffic that someone records now.\nFor the meaning of each value, refer to [TLS key exchange](https://mijail.ar/mqtt-rs485-gateway/reference/tls-key-exchange/#security-of-the-connections) on the documentation site (needs internet).",
  /* #205 #221: the card Certificates (files.jsx) */
  wcert:"At the first boot, the gateway makes a self-signed certificate (EC P-384, valid until 2099). The console shows its SHA-256 fingerprint at each boot.\nLoad a certificate of the plant CA, so that the browsers give no warning. The SANs must contain the name in the address bar, for example gw01.local.\n~The certificate applies after a restart. The key stays in the gateway.",
  pemf:"The PEM files for the TLS connection to the brokers (card MQTT) and for the download of a firmware image (Firmware updates). The gateway examines each file before it keeps it.\nReplace keeps the name of the file. A key of the configuration that uses the file uses the new content after the next restart.\nThe gateway never sends a file or a private key back to the browser.\n~Up to 16 files, 16 KB each.",

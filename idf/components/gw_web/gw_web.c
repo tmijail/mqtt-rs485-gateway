@@ -47,6 +47,7 @@
 #include "gw_storage.h"
 #include "gw_tagdb.h"
 #include "gw_temp.h"
+#include "gw_tls.h"
 #include "gw_webcert.h"
 #include "lwip/sockets.h"
 
@@ -2874,6 +2875,153 @@ static __attribute__((noinline)) void status_ap(out_t *o, httpd_req_t *req)
          claim_from_ap(req) ? "true" : "false");
 }
 
+/*
+ * Issue #445 (refs #413): the row "Web UI" of the card "Security of the connections" gives the
+ * connection of the browser that shows the page (decision (a) of 2026-12-09). The user_cb of
+ * esp_https_server gets the esp_tls_t of each session after its handshake; the transport context
+ * of a session is not in a public header, so this table keeps the TLS version for each socket
+ * (public API only: esp_tls_get_ssl_context, mbedtls_ssl_get_version_number). The server task
+ * is the only reader and writer. A socket whose close did not reach the callback has its entry
+ * replaced by the next session of that socket, or by a new session when the table is full.
+ */
+#define WEB_TLS_SESSIONS 3   /* sc.httpd.max_open_sockets */
+static struct {
+    int fd;                  /* -1: free */
+    uint16_t version;        /* mbedtls_ssl_protocol_version */
+} s_sess_tls[WEB_TLS_SESSIONS] = {{-1, 0}, {-1, 0}, {-1, 0}};
+static unsigned s_sess_next;
+static gw_tlscert_t s_web_cert;   /* the certificate of the server, from its start */
+static bool s_web_cert_known;
+
+static void https_session(esp_https_server_user_cb_arg_t *a)
+{
+    int fd = -1;
+    if (esp_tls_get_conn_sockfd(a->tls, &fd) != ESP_OK || fd < 0) {
+        return;
+    }
+    unsigned slot = WEB_TLS_SESSIONS;
+    for (unsigned i = 0; i < WEB_TLS_SESSIONS; i++) {
+        if (s_sess_tls[i].fd == fd) {
+            slot = i;
+        }
+    }
+    if (a->user_cb_state == HTTPD_SSL_USER_CB_SESS_CLOSE) {
+        if (slot < WEB_TLS_SESSIONS) {
+            s_sess_tls[slot].fd = -1;
+        }
+        return;
+    }
+    for (unsigned i = 0; slot == WEB_TLS_SESSIONS && i < WEB_TLS_SESSIONS; i++) {
+        if (s_sess_tls[i].fd < 0) {
+            slot = i;
+        }
+    }
+    if (slot == WEB_TLS_SESSIONS) {
+        slot = s_sess_next++ % WEB_TLS_SESSIONS;
+    }
+    const mbedtls_ssl_context *ssl = esp_tls_get_ssl_context(a->tls);
+    s_sess_tls[slot].fd = fd;
+    s_sess_tls[slot].version = ssl != NULL ? (uint16_t)mbedtls_ssl_get_version_number(ssl) : 0;
+}
+
+/* #445: the TLS version of the session of @p req, NULL when it is not known */
+static const char *req_tls_version(httpd_req_t *req)
+{
+    int fd = httpd_req_to_sockfd(req);
+    for (unsigned i = 0; fd >= 0 && i < WEB_TLS_SESSIONS; i++) {
+        if (s_sess_tls[i].fd == fd) {
+            return gw_tlsinfo_version(s_sess_tls[i].version);
+        }
+    }
+    return NULL;
+}
+
+bool gw_web_tls_cert(gw_tlscert_t *out)
+{
+    if (!s_https || !s_web_cert_known) {
+        return false;
+    }
+    *out = s_web_cert;
+    return true;
+}
+
+/* #445: the certificate of the HTTPS server, once at its start (the PEM of gw_webcert_load) */
+static void web_cert_info(const char *pem)
+{
+    mbedtls_x509_crt *crt = gw_storage_calloc(1, sizeof(*crt));
+    if (crt == NULL) {
+        return;
+    }
+    psa_crypto_init();   /* the parse of the key needs PSA (as gw_webcert.c) */
+    mbedtls_x509_crt_init(crt);
+    if (mbedtls_x509_crt_parse(crt, (const unsigned char *)pem, strlen(pem) + 1) == 0) {
+        gw_tls_cert_info(crt, &s_web_cert);
+        s_web_cert_known = true;
+    }
+    mbedtls_x509_crt_free(crt);
+    gw_storage_free(crt);
+}
+
+/* #445: the server certificate of a row of "tls" (null when it is not known) */
+static void tls_cert(out_t *o, bool known, const gw_tlscert_t *t)
+{
+    if (!known) {
+        outf(o, ",\"cert\":null");
+        return;
+    }
+    outf(o, ",\"cert\":{\"key\":");
+    out_str(o, t->key);
+    outf(o, ",\"sig\":");
+    out_str(o, t->sig);
+    outf(o, ",\"key_256\":%s,\"self_signed\":%s}", t->key_256 ? "true" : "false",
+         t->self_signed ? "true" : "false");
+}
+
+/* #445: the TLS version (null when it is not known); the key exchange group stays null: Mbed TLS
+ * 4.1 gives it by no public function (#445, comments of 2026-12-09) */
+static void tls_version(out_t *o, const char *v)
+{
+    if (v != NULL) {
+        outf(o, "\"version\":\"%s\"", v);
+    } else {
+        outf(o, "\"version\":null");
+    }
+    outf(o, ",\"group\":null,\"group_256\":false");
+}
+
+/*
+ * Issue #445 (refs #413): the card "Security of the connections": the MQTT connection, the last
+ * firmware download by URL and the connection of this browser, each with the values of its last
+ * handshake. Not inlined: the status of gw_edge stays off the stack frame of status_get.
+ */
+static __attribute__((noinline)) void status_tls(out_t *o, httpd_req_t *req,
+                                                 const gw_config_t *c)
+{
+    gw_edge_status_t es;
+    gw_edge_get_status(&es);
+    gw_tls_last_t last;
+    gw_tls_get_last(GW_TLS_CONN_MQTT, &last);
+    outf(o, ",\"tls\":{\"mqtt\":{\"enabled\":%s,\"host\":",
+         c->mqtt.tls.enabled ? "true" : "false");
+    out_str(o, es.host != NULL ? es.host : c->mqtt.host);
+    outf(o, ",\"port\":%u,", es.host != NULL ? es.port : c->mqtt.port);
+    tls_version(o, NULL);
+    tls_cert(o, last.cert_known && c->mqtt.tls.enabled, &last.cert);
+    outf(o, ",\"ca_file\":");
+    out_str(o, c->mqtt.tls.ca_file);
+    bool from_mqtt, started;
+    const char *ca = gw_fw_url_trust(&from_mqtt, &started);
+    outf(o, "},\"ota\":{\"started\":%s,", started ? "true" : "false");
+    tls_version(o, NULL);
+    outf(o, ",\"cert\":null,\"ca_file\":");
+    out_str(o, ca != NULL ? ca : "");
+    outf(o, ",\"ca_from_mqtt\":%s},\"web\":{\"https\":%s,", from_mqtt ? "true" : "false",
+         s_https ? "true" : "false");
+    tls_version(o, s_https ? req_tls_version(req) : NULL);
+    tls_cert(o, s_https && s_web_cert_known, &s_web_cert);
+    outf(o, ",\"by_gateway\":%s}}", s_https && gw_webcert_made_here() ? "true" : "false");
+}
+
 static esp_err_t status_get(httpd_req_t *req)
 {
     if (!authorized(req)) {
@@ -3073,6 +3221,7 @@ static esp_err_t status_get(httpd_req_t *req)
     out_str(o, rtc.present ? gw_rtc_status_str((gw_rtc_status_t)rtc.status) : "not answering");
     outf(o, ",\"stores\":%lu}}", (unsigned long)rtc.stores);
     status_card(o, c);
+    status_tls(o, req, c);
     status_ap(o, req);
     status_admin(o, c);
     {   /* #132: is a core dump in flash (no flash access; the summary is a route of its own) */
@@ -3272,6 +3421,8 @@ esp_err_t gw_web_start(const gw_web_ctx_t *ctx)
         sc.servercert_len = strlen(cert) + 1;
         sc.prvtkey_pem = (const uint8_t *)key;
         sc.prvtkey_len = strlen(key) + 1;
+        sc.user_cb = https_session;   /* #445 */
+        web_cert_info(cert);
         ESP_RETURN_ON_ERROR(httpd_ssl_start(&s_server, &sc), TAG, "httpd_ssl_start");
         if (start_redirect(ctx->cfg->web.port) != ESP_OK) {
             ESP_LOGE(TAG, "no HTTP redirect on port %u", ctx->cfg->web.port);

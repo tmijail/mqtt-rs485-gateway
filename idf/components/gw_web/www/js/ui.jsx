@@ -164,22 +164,26 @@ export const Qi = ({ k, t, ...p }) => (
 /** The texts or elements @p a, one for each line (a <br> between them). */
 export const lines = (a) => a.map((x, i) => <Fragment key={i}>{i > 0 && <br />}{x}</Fragment>);
 
-/* the text of HELP: "\n" starts a paragraph, "\n~" the last line (in grey), `x` is code */
+/* the text of HELP: "\n" starts a paragraph, "\n~" the last line (in grey), `x` is code, and
+   [text](https://...) a link that opens in a new tab (#445: help.js gives it the keyboard focus) */
+const link = (p) => p.split(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/).map((x, i, a) => (i % 3 === 1 ? <a href={a[i + 1]} target="_blank" rel="noopener">{x}</a> : i % 3 === 2 ? null : x));
 function Text({ s }) {
-    const [m, n] = s.split("\n~"), fmt = (p) => p.split(/`([^`]+)`/).map((x, i) => (i % 2 ? <code>{x}</code> : x));
+    const [m, n] = s.split("\n~"), fmt = (p) => p.split(/`([^`]+)`/).map((x, i) => (i % 2 ? <code>{x}</code> : link(x)));
     return <>{m.split("\n").map((p) => <p>{fmt(p)}</p>)}{n && <p class="mut">{fmt(n)}</p>}</>;
 }
 /* #190: the one explainer of all the (?) buttons; at the width of a phone, a sheet on a scrim.
    It only draws the state that help.js publishes */
 function Explainer() {
-    const x = xpl.value, sh = !!x && x.sheet;
+    const x = xpl.value, sh = !!x && x.sheet, t = x ? HELP[x.b.dataset.x] || "" : "";
+    /* #445: a popup with a link is a dialog (not modal): a tooltip has no control */
+    const dlg = sh || /\]\(https:/.test(t);
     return <>
         <div class={sh ? "scrim" : "scrim hidden"} />
-        <div id="xpl" class={`xpl${x ? "" : " hidden"}${sh ? " sheet" : ""}`} role={sh ? "dialog" : "tooltip"}
-            aria-modal={sh ? "true" : undefined} aria-labelledby={sh ? "xpl-t" : undefined}
+        <div id="xpl" class={`xpl${x ? "" : " hidden"}${sh ? " sheet" : ""}`} role={dlg ? "dialog" : "tooltip"}
+            aria-modal={sh ? "true" : undefined} aria-labelledby={dlg ? "xpl-t" : undefined}
             style={x && !sh && x.left != null ? { left: `${x.left}px`, top: `${x.top}px` } : undefined}>
             <div class="hd"><b id="xpl-t">{x ? x.b.dataset.t : ""}</b><button type="button" class="x" aria-label="Close">×</button></div>
-            <div id="xpl-b">{x && <Text s={HELP[x.b.dataset.x] || ""} />}</div>
+            <div id="xpl-b">{x && <Text s={t} />}</div>
         </div>
     </>;
 }

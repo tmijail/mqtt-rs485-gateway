@@ -40,6 +40,7 @@
 #include "gw_storage.h"
 #include "gw_tagdb.h"
 #include "gw_temp.h"
+#include "gw_tls.h"
 #include "gw_web.h"
 #include "gw_webcert.h"
 #include "gw_wpa.h"
@@ -397,6 +398,55 @@ static int cmd_web_password(int argc, char **argv)
 }
 #endif
 
+/* Issue #445 (refs #413): the values of the card "Security of the connections" of the web UI.
+ * "not known": Mbed TLS 4.1 gives the key exchange group, and the TLS version of the clients, by
+ * no public function (#445). */
+static void tls_cert_out(const gw_tlscert_t *c)
+{
+    out("certificate %s%s, %s%s", c->key, c->key_256 ? " (256-bit curve)" : "", c->sig,
+        c->self_signed ? ", self-signed" : "");
+}
+
+static void status_tls(const gw_edge_status_t *es, bool mqtt_up)
+{
+    const gw_tls_cfg_t *t = &s_ctx.cfg->mqtt.tls;
+    out("tls      MQTT broker %s:%u: ", es->host, es->port);
+    if (!t->enabled) {
+        out("no TLS, the connection is not encrypted\n");
+    } else {
+        gw_tls_last_t last;
+        gw_tls_get_last(GW_TLS_CONN_MQTT, &last);
+        if (!mqtt_up) {
+            out("not connected");
+        } else {
+            out("TLS version not known, key exchange not known, ");
+            if (last.cert_known) {
+                tls_cert_out(&last.cert);
+            } else {
+                out("certificate not known");
+            }
+        }
+        out("; trust anchor %s%s\n", t->ca_file[0] ? "/cfg/" : "public root CAs", t->ca_file);
+    }
+    bool from_mqtt, started;
+    const char *ca = gw_fw_url_trust(&from_mqtt, &started);
+    out("tls      firmware download: %s; trust anchor %s%s%s\n",
+        started ? "TLS version, key exchange and certificate not known"
+                : "no download since the restart",
+        ca != NULL ? "/cfg/" : "public root CAs", ca != NULL ? ca : "",
+        from_mqtt ? " (the CA file of MQTT)" : "");
+    gw_tlscert_t w;
+    if (!s_ctx.cfg->web.enabled) {
+        out("tls      web UI: off (web.enabled)\n");
+    } else if (gw_web_tls_cert(&w)) {
+        out("tls      web UI: HTTPS, ");
+        tls_cert_out(&w);
+        out("\n");
+    } else {
+        out("tls      web UI: no TLS, the connection is not encrypted (web.https off)\n");
+    }
+}
+
 static int cmd_status(int argc, char **argv)
 {
     (void)argc;
@@ -485,6 +535,7 @@ static int cmd_status(int argc, char **argv)
             out("mqtt     broker %u/%u %s:%u%s, %u failed attempt(s) in a row\n", es.broker + 1u,
                 es.broker_count, es.host, es.port, s_ctx.cfg->mqtt.tls.enabled ? " (TLS)" : "",
                 es.failures);
+            status_tls(&es, (f & GW_ST_MQTT_UP) != 0);
         }
         if (es.max_packet != 0 || es.oversize != 0) {
             out("limit    broker Maximum Packet Size %lu B; %lu message(s) too large, not "
