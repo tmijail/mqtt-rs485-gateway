@@ -1414,7 +1414,7 @@ static bool on_ncmd_metric(void *ctx, const spb_rx_metric_t *m)
             memcpy(n->cmd_fw_url, m->v.s, l);
             n->cmd_fw_url[l] = '\0';
         } else {
-            log_discard("NCMD", m, "only the first Firmware Update URL of an NCMD starts");
+            log_discard("NCMD", m, "a Firmware Update URL came earlier in this NCMD");
         }
         return true;
     }

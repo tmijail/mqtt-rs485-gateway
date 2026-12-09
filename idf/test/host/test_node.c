@@ -2789,6 +2789,8 @@ static void test_firmware_sha256_command(void)
     TEST_ASSERT_NOT_NULL(strstr(log, "Firmware SHA-256 needs a string"));
     TEST_ASSERT_NOT_NULL(strstr(log, "NCMD Firmware Update not started: the Firmware SHA-256 of "
                                      "the same NCMD is not valid"));
+    static const char zero[sizeof(node.cmd_fw_url)];
+    TEST_ASSERT_EQUAL_MEMORY(zero, node.cmd_fw_url, sizeof(zero));   /* #454: refused, wiped too */
     /* two URLs in one NCMD: only the first starts, the second is discarded with a log line */
     gw_port_log_capture(log, sizeof(log));
     spb_metric_t two[2] = {{.name = "Node Control/Firmware Update", .datatype = SPB_DT_STRING,
@@ -2797,7 +2799,7 @@ static void test_firmware_sha256_command(void)
                             .v.str = "https://fw.example/b.bin"}};
     send("spBv1.0/Plant1/NCMD/GW01", two, 2);
     gw_port_log_capture(NULL, 0);
-    TEST_ASSERT_NOT_NULL(strstr(log, "only the first Firmware Update URL of an NCMD starts"));
+    TEST_ASSERT_NOT_NULL(strstr(log, "a Firmware Update URL came earlier in this NCMD"));
     TEST_ASSERT_EQUAL(2, g_rec.fw_updates);
     TEST_ASSERT_EQUAL_STRING("https://fw.example/a.bin", g_rec.fw_url);
 }
@@ -3014,6 +3016,15 @@ static void test_boot_other_after_decode(void)
     spb_metric_t f = {.alias = GW_ALIAS_BOOT_OTHER, .datatype = SPB_DT_BOOLEAN, .v.num = 0};
     send("spBv1.0/Plant1/NCMD/GW01", &f, 1);
     TEST_ASSERT_EQUAL(1, g_rec.boot_others);
+    /* with a Reboot in the same NCMD: the boot of the other slot starts before the NDEATH */
+    recorder_clear();
+    spb_metric_t rb[2] = {{.name = "Node Control/Reboot", .datatype = SPB_DT_BOOLEAN, .v.num = 1},
+                          {.alias = GW_ALIAS_BOOT_OTHER, .datatype = SPB_DT_BOOLEAN, .v.num = 1}};
+    send("spBv1.0/Plant1/NCMD/GW01", rb, 2);
+    TEST_ASSERT_EQUAL(1, g_rec.boot_others);
+    TEST_ASSERT_EQUAL(0, g_rec.boot_at_count);
+    TEST_ASSERT_EQUAL(1, g_rec.reboots);
+    TEST_ASSERT_EQUAL_STRING("spBv1.0/Plant1/NDEATH/GW01", g_rec.msgs[0].topic);
 }
 
 /* Issue #87: an NCMD with a String metric of @p n characters named "Node Control/Firmware
