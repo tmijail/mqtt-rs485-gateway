@@ -89,7 +89,10 @@ static void op_reboot(void *ctx)
 static void op_firmware_update(void *ctx, const char *url)
 {
     (void)ctx;
-    FZ_CHECK(strlen(url) < GW_OTA_URL_MAX);
+    /* #454: the copy in the node, after the decode; up to the codec's limit (gw_fw refuses a
+     * URL of GW_OTA_URL_MAX characters or more itself) */
+    FZ_CHECK(url == s_node.cmd_fw_url);
+    FZ_CHECK(url[0] != '\0' && strlen(url) <= SPB_STRING_MAX);
 }
 
 static void op_firmware_sha256(void *ctx, const uint8_t *sha256)
@@ -151,6 +154,7 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
         }
         free(json);
     }
+    s_cfg[1].ota.mqtt = true;   /* #223, #454: the NCMD Firmware Update and SHA-256 paths too */
     gw_port_fake_time(1700000000000ull);
     for (size_t i = 0; i < GW_MAX_TAGS_PER_DEVICE; i++) {
         s_vals[i].valid = true;

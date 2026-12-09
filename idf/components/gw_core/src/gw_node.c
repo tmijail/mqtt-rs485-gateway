@@ -1401,14 +1401,16 @@ static bool on_ncmd_metric(void *ctx, const spb_rx_metric_t *m)
         return true;
     }
     if (fw_url) {
-        /* FW-1: started after this pass (gw_node_handle_message), so that a Firmware SHA-256
-         * later in the same NCMD applies to it (#215) */
+        /* FW-1: started after the decode (gw_node_handle_message), so that a Firmware SHA-256
+         * later in the same NCMD applies to it (#215), and so that the update does not start on
+         * top of the decode frames (#454). The first valid URL of the NCMD is the update. */
         if (m->is_null || m->kind != SPB_VAL_STRING || m->v.s[0] == '\0') {
             log_discard("NCMD", m, "Firmware Update needs the image URL as a string");
         } else if (n->ops.firmware_update == NULL) {
             log_discard("NCMD", m, "firmware updates not supported");
-        } else {
-            n->cmd_fw_update = true;
+        } else if (n->cmd_fw_url[0] == '\0') {
+            /* the codec gives at most SPB_STRING_MAX characters: the copy is whole */
+            snprintf(n->cmd_fw_url, sizeof(n->cmd_fw_url), "%s", m->v.s);
         }
         return true;
     }
@@ -1447,20 +1449,6 @@ static bool on_ncmd_metric(void *ctx, const spb_rx_metric_t *m)
         log_discard("NCMD", m, "neither name nor alias");
     } else {
         log_discard("NCMD", m, "unknown or read-only metric");
-    }
-    return true;
-}
-
-/* #215: the third pass of an NCMD with a valid Firmware Update: start the first one. */
-static bool on_ncmd_fw_url(void *ctx, const spb_rx_metric_t *m)
-{
-    gw_node_t *n = ctx;
-    bool url = m->name != NULL ? strcmp(m->name, NAME_FW_UPDATE) == 0
-                               : m->alias == GW_ALIAS_FW_UPDATE;
-    if (n->cmd_fw_update && url && !m->is_null && m->kind == SPB_VAL_STRING && m->v.s[0] != '\0') {
-        n->cmd_fw_update = false;
-        GW_LOGW(TAG, "NCMD Firmware Update from %s", m->v.s);
-        n->ops.firmware_update(n->ops.ctx, m->v.s);
     }
     return true;
 }
@@ -1703,7 +1691,8 @@ void gw_node_handle_message(gw_node_t *n, const char *topic, size_t topic_len,
         n->cmd_rebirth = n->cmd_reboot = false;
         n->cmd_do_mask = 0;
         n->cmd_scan_rate = false;
-        n->cmd_fw_update = n->cmd_fw_sha_bad = false;
+        n->cmd_fw_sha_bad = false;
+        n->cmd_fw_url[0] = '\0';
         /* All or nothing: decode the whole payload first, then apply it. */
         if (!spb_decode(payload, len, NULL, NULL, NULL)) {
             GW_LOGW(TAG, "NCMD: undecodable payload (%u bytes: %s; strings up to %d characters, names up "
@@ -1712,13 +1701,16 @@ void gw_node_handle_message(gw_node_t *n, const char *topic, size_t topic_len,
             return;
         }
         spb_decode(payload, len, NULL, on_ncmd_metric, n);
-        if (n->cmd_fw_update && n->cmd_fw_sha_bad) {
-            n->cmd_fw_update = false;
+        /* #454: the update starts here, after the decode returned (its frames are free), and
+         * before the confirmations of the other metrics, as before */
+        if (n->cmd_fw_url[0] != '\0' && n->cmd_fw_sha_bad) {
             GW_LOGW(TAG, "NCMD Firmware Update not started: the Firmware SHA-256 of the same NCMD "
                          "is not valid");
-        } else if (n->cmd_fw_update) {
-            spb_decode(payload, len, NULL, on_ncmd_fw_url, n);   /* #215: the URL, after the SHA */
+        } else if (n->cmd_fw_url[0] != '\0') {
+            GW_LOGW(TAG, "NCMD Firmware Update from %s", n->cmd_fw_url);
+            n->ops.firmware_update(n->ops.ctx, n->cmd_fw_url);   /* #215: the SHA came first */
         }
+        n->cmd_fw_url[0] = '\0';
         if (n->cmd_do_mask) {
             publish_io(n, n->cmd_do_mask);
         }

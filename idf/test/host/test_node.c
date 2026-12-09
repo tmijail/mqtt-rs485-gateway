@@ -2930,6 +2930,61 @@ static void test_boot_other_slot_off_without_ota_mqtt(void)
     TEST_ASSERT_NOT_NULL(strstr(log, "(alias 43) discarded"));
 }
 
+/* Issue #454: the update of an NCMD starts after spb_decode() returned, with the copy of the URL
+ * in the node (not the buffer of the decoder), so that gw_fw does not run on top of the decode
+ * frames. The order of the effects does not change: the metrics act in the decode (DO), then the
+ * update starts, then the confirmations (DO NDATA), the rebirth and the reboot. A URL does not
+ * stay for the next NCMD. tck-id-operational-behavior-data-commands-ncmd-rebirth-verb (the
+ * rebirth), tck-id-topics-ndeath-payload (the NDEATH of the reboot): unchanged. */
+static void test_firmware_update_after_decode(void)
+{
+    use_mqtt_ota();
+    gw_node_session_up(&node, 0);
+    recorder_clear();
+    spb_metric_t all[3] = {{.name = "Node Control/Firmware Update", .datatype = SPB_DT_STRING,
+                            .v.str = "https://fw.example/a.bin"},
+                           {.name = "DO/1", .datatype = SPB_DT_BOOLEAN, .v.num = 1},
+                           {.name = "Node Control/Rebirth", .datatype = SPB_DT_BOOLEAN, .v.num = 1}};
+    send("spBv1.0/Plant1/NCMD/GW01", all, 3);
+    TEST_ASSERT_EQUAL(1, g_rec.fw_updates);
+    TEST_ASSERT_EQUAL_STRING("https://fw.example/a.bin", g_rec.fw_url);
+    TEST_ASSERT_TRUE(g_rec.fw_url_arg == node.cmd_fw_url);   /* the copy, after the decode */
+    TEST_ASSERT_EQUAL_HEX8(0x01, g_rec.fw_at_dout);          /* DO/1 was applied in the decode */
+    TEST_ASSERT_EQUAL(0, g_rec.fw_at_count);                 /* before each confirmation */
+    TEST_ASSERT_TRUE(g_rec.count >= 2);
+    TEST_ASSERT_NOT_NULL(strstr(g_rec.msgs[0].topic, "/NDATA/GW01"));   /* DO/1 confirmed */
+    TEST_ASSERT_NOT_NULL(strstr(g_rec.msgs[1].topic, "/NBIRTH/GW01"));  /* then the rebirth */
+    TEST_ASSERT_EQUAL_STRING("", node.cmd_fw_url);           /* nothing stays */
+
+    /* the next NCMD has no URL: no update from the earlier one */
+    spb_metric_t rb = {.name = "Node Control/Rebirth", .datatype = SPB_DT_BOOLEAN, .v.num = 1};
+    send("spBv1.0/Plant1/NCMD/GW01", &rb, 1);
+    TEST_ASSERT_EQUAL(1, g_rec.fw_updates);
+
+    /* an empty URL first, then a valid one: the first valid URL starts */
+    spb_metric_t ev[2] = {{.name = "Node Control/Firmware Update", .datatype = SPB_DT_STRING,
+                           .v.str = ""},
+                          {.alias = GW_ALIAS_FW_UPDATE, .datatype = SPB_DT_STRING,
+                           .v.str = "https://fw.example/b.bin"}};
+    send("spBv1.0/Plant1/NCMD/GW01", ev, 2);
+    TEST_ASSERT_EQUAL(2, g_rec.fw_updates);
+    TEST_ASSERT_EQUAL_STRING("https://fw.example/b.bin", g_rec.fw_url);
+
+    /* the update and a reboot in one NCMD (the reboot first on the wire): the update starts,
+     * then the NDEATH and the reboot */
+    recorder_clear();
+    spb_metric_t boot[2] = {{.name = "Node Control/Reboot", .datatype = SPB_DT_BOOLEAN, .v.num = 1},
+                            {.name = "Node Control/Firmware Update", .datatype = SPB_DT_STRING,
+                             .v.str = "https://fw.example/c.bin"}};
+    send("spBv1.0/Plant1/NCMD/GW01", boot, 2);
+    TEST_ASSERT_EQUAL(1, g_rec.fw_updates);
+    TEST_ASSERT_EQUAL(0, g_rec.fw_at_reboots);
+    TEST_ASSERT_EQUAL(0, g_rec.fw_at_count);
+    TEST_ASSERT_EQUAL(1, g_rec.reboots);
+    TEST_ASSERT_EQUAL(1, g_rec.count);
+    TEST_ASSERT_NOT_NULL(strstr(g_rec.msgs[0].topic, "/NDEATH/GW01"));
+}
+
 /* Issue #87: an NCMD with a String metric of @p n characters named "Node Control/Firmware
  * Update", built by hand (the encoder refuses strings longer than SPB_STRING_MAX). */
 static size_t raw_fw_ncmd(uint8_t *out, size_t n)
@@ -2974,6 +3029,7 @@ static void test_firmware_url_limit(void)
     gw_node_handle_message(&node, "spBv1.0/Plant1/NCMD/GW01", 24, raw, len);
     TEST_ASSERT_EQUAL(2, g_rec.fw_updates);
     TEST_ASSERT_EQUAL(SPB_STRING_MAX, strlen(g_rec.fw_url));
+    TEST_ASSERT_TRUE(g_rec.fw_url_arg == node.cmd_fw_url);   /* #454: whole in the node */
     len = raw_fw_ncmd(raw, SPB_STRING_MAX + 1);
     gw_node_handle_message(&node, "spBv1.0/Plant1/NCMD/GW01", 24, raw, len);
     TEST_ASSERT_EQUAL(2, g_rec.fw_updates);
@@ -3208,6 +3264,7 @@ int main(void)
     RUN_TEST(test_boot_other_slot_command);
     RUN_TEST(test_boot_other_slot_off_without_ota_mqtt);
     RUN_TEST(test_firmware_url_limit);
+    RUN_TEST(test_firmware_update_after_decode);
     RUN_TEST(test_store_and_forward_counters);
     return UNITY_END();
 }
