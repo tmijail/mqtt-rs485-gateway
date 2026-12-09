@@ -48,6 +48,24 @@ static const char *TAG = "storage";
 #define NVS_CFG_PREV "cfg_prev"  /* issue #146: its record (gw_cfgprev.h) */
 #define MIG_COPY_NAME CFG_MOUNT "/.nvsmig"   /* issue #94: the NVS migration copy */
 #define CFG_MAX     CONFIG_GW_CONFIG_MAX_BYTES
+
+/* #443: the budget of the partition 'storage' (partitions.csv: 1 MiB, 256 blocks of 4 KiB). A
+ * file of n bytes takes n / 4088 + 1 blocks at most (LittleFS keeps pointers of 4 bytes in each
+ * block after the first one: 8 bytes or less for each block on average). The worst case of the
+ * configuration (config.json, its .tmp, config.prev.json, config.next.json), the superblock and
+ * the PEM files (GW_PEM_TOTAL_MAX_BYTES in GW_PEM_FILES_MAX files) must fit, so a save always has
+ * its space, with FS_SPARE blocks for the metadata of LittleFS (a second directory pair, a
+ * move of a metadata pair). A larger CONFIG_GW_CONFIG_MAX_BYTES needs a smaller total. The
+ * spill of store & forward to /cfg/sf (CONFIG_GW_SF_SPILL_LITTLEFS, QEMU only: the stand-in for
+ * the microSD card) is not in this budget. The mount removes stale "*.tmp" files. The small
+ * files of the gateway (.factory-reset; .nvsmig, the NVS copy of a migration in the secure QEMU
+ * build) take the margin: 4 blocks and FS_SPARE. */
+#define FS_BLOCKS          256
+#define FS_SPARE           6
+#define FS_FILE_BLOCKS(n)  ((n) / 4088 + 1)
+_Static_assert(4 * FS_FILE_BLOCKS(CFG_MAX) + 2 + GW_PEM_TOTAL_MAX_BYTES / 4088 +
+                   GW_PEM_FILES_MAX + FS_SPARE <= FS_BLOCKS,
+               "the PEM files and four configuration documents do not fit in the partition");
 #define NVS_SECRETS "secrets"     /* CFG-7: never in the JSON document */
 #define NVS_GW      "gw"
 #define NVS_LKG     "lkg_net"     /* network of the last valid configuration (recovery) */
@@ -1961,6 +1979,35 @@ bool gw_storage_commissioning_pending(void)
 
 /* ---------- configuration file ---------- */
 
+/* #443: a power cut between the write and the rename of write_file_atomic() leaves a "*.tmp"
+ * file that nothing reads (the file before the write stays valid). No other file has such a
+ * name: gw_config_file_name_ok() refuses it for each key that names a file. Remove them at the
+ * mount, so
+ * they do not take the space of the budget above (up to 9 blocks for a PEM file, 33 for a
+ * configuration document). */
+static void remove_stale_tmp(void)
+{
+    DIR *d = s_mounted ? opendir(CFG_MOUNT) : NULL;
+    for (struct dirent *e; d != NULL && (e = readdir(d)) != NULL;) {
+        size_t n = strlen(e->d_name);
+        char path[sizeof(CFG_MOUNT) + GW_FILE_SIZE + 8];
+        if (n < 4 || strcmp(e->d_name + n - 4, ".tmp") != 0 ||
+            snprintf(path, sizeof(path), CFG_MOUNT "/%s", e->d_name) >= (int)sizeof(path)) {
+            continue;
+        }
+        /* the unlink outside the log: a build without WARN logs skips the arguments */
+        int err = unlink(path) == 0 ? 0 : errno;
+        if (err == 0) {
+            ESP_LOGW(TAG, "%s: a write cut short (power cut); removed", path);
+        } else {
+            ESP_LOGE(TAG, "%s: a write cut short (power cut); not removed (errno %d)", path, err);
+        }
+    }
+    if (d != NULL) {
+        closedir(d);
+    }
+}
+
 static bool mount(bool format_if_needed, esp_err_t *why)
 {
     if (s_mounted) {
@@ -1976,6 +2023,15 @@ static bool mount(bool format_if_needed, esp_err_t *why)
         *why = err;
     }
     s_mounted = err == ESP_OK;
+    remove_stale_tmp();
+    size_t total = 0, used = 0;
+    if (s_mounted && esp_littlefs_info("storage", &total, &used) == ESP_OK &&
+        total < FS_BLOCKS * 4096u) {
+        /* #443: the budget above assumes the partition of partitions.csv */
+        ESP_LOGE(TAG, "LittleFS 'storage' has %u bytes, less than %u: the PEM files can fill it "
+                      "and stop a save of the configuration", (unsigned)total,
+                 (unsigned)(FS_BLOCKS * 4096u));
+    }
     return s_mounted;
 }
 
@@ -2151,7 +2207,7 @@ esp_err_t gw_storage_write_file(const char *name, const void *data, size_t len, 
         snprintf(path, sizeof(path), CFG_MOUNT "/%s", name) >= (int)sizeof(path) ||
         snprintf(tmp, sizeof(tmp), "%s.tmp", path) >= (int)sizeof(tmp)) {
         snprintf(why, why_cap, "'%s' is not a valid file name (1-%d characters A-Z a-z 0-9 . _ -, "
-                 "not .json)", name, GW_FILE_SIZE - 1);
+                 "not .json or .tmp)", name, GW_FILE_SIZE - 1);
         return ESP_ERR_INVALID_ARG;
     }
     if (len == 0 || len > GW_STORAGE_FILE_MAX) {
@@ -2233,6 +2289,8 @@ typedef struct {
     size_t len;
 } kept_file_t;
 
+static char *read_whole(const char *path, size_t *len);
+
 static size_t keep_files(kept_file_t *kept)
 {
     size_t n = 0;
@@ -2241,10 +2299,16 @@ static size_t keep_files(kept_file_t *kept)
         if (!gw_config_file_name_ok(e->d_name)) {
             continue;   /* config.json, its temporary file */
         }
-        char why[96];
-        kept[n].data = gw_storage_read_file(e->d_name, &kept[n].len, why, sizeof(why));
+        /* the documents config.prev.json and config.next.json have up to CFG_MAX bytes, more
+         * than a PEM file (GW_STORAGE_FILE_MAX): read each file with the larger limit (#443) */
+        char path[sizeof(CFG_MOUNT) + GW_FILE_SIZE + 1];
+        if (snprintf(path, sizeof(path), CFG_MOUNT "/%s", e->d_name) >= (int)sizeof(path)) {
+            continue;   /* not possible: gw_config_file_name_ok() limits the name */
+        }
+        kept[n].data = read_whole(path, &kept[n].len);
         if (kept[n].data == NULL) {
-            ESP_LOGE(TAG, "%s: not kept across the wipe", why);
+            ESP_LOGE(TAG, "%s: not kept across the wipe (empty, larger than %d bytes, or not "
+                          "readable)", path, CFG_MAX);
             continue;
         }
         memcpy(kept[n].name, e->d_name, strlen(e->d_name) + 1);   /* < GW_FILE_SIZE: checked */

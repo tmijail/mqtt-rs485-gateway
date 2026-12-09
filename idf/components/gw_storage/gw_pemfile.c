@@ -150,22 +150,8 @@ bool gw_pem_text_agrees(const char *key, size_t klen, const char *cert, size_t c
     return pair_ok(key, klen, cert, clen);
 }
 
-esp_err_t gw_pem_put(const char *name, const char *data, size_t len, gw_pem_info_t *out,
-                     char *why, size_t why_cap)
-{
-    gw_pem_load_t f = {.name = name, .pem = data, .len = len};
-    char path[GW_CFG_PATH_SIZE];
-    esp_err_t r = gw_pem_load(&f, 1, false, false, path, sizeof(path), why, why_cap);
-    *out = f.info;
-    return r;
-}
-
 typedef struct {
-    char name[GW_FILE_SIZE];
-} file_name_t;
-
-typedef struct {
-    file_name_t *names;
+    gw_pemsize_t *names;
     size_t count, total, cap;
 } count_t;
 
@@ -174,19 +160,10 @@ static void count_one(void *ctx, const char *name, size_t size)
     count_t *c = ctx;
     if (c->count < c->cap) {
         snprintf(c->names[c->count].name, GW_FILE_SIZE, "%s", name);
+        c->names[c->count].size = size;
     }
     c->count++;
     c->total += size;
-}
-
-static bool listed(const count_t *c, const char *name)
-{
-    for (size_t i = 0; i < c->count && i < c->cap; i++) {
-        if (strcmp(c->names[i].name, name) == 0) {
-            return true;
-        }
-    }
-    return false;
 }
 
 /* The text of the pair check: the file of the load, or the stored file (read into @p *buf). */
@@ -221,14 +198,14 @@ esp_err_t gw_pem_load(gw_pem_load_t *f, size_t n, bool replace, bool dry_run, ch
     for (size_t i = 0; i < n; i++) {
         if (!gw_storage_user_file_name_ok(f[i].name)) {
             snprintf(why, why_cap, "'%s' is not a valid file name (1-%d characters A-Z a-z 0-9 . "
-                     "_ -, not .json)", f[i].name, GW_FILE_SIZE - 1);
+                     "_ -, not .json or .tmp)", f[i].name, GW_FILE_SIZE - 1);
             return ESP_ERR_INVALID_ARG;
         }
-        if (f[i].len == 0 || f[i].len > GW_PEM_FILE_MAX_BYTES) {
-            snprintf(why, why_cap, "%s: %u bytes (1 to %d)", f[i].name, (unsigned)f[i].len,
-                     GW_PEM_FILE_MAX_BYTES);
+        if (!gw_pem_file_size_ok(f[i].name, f[i].len, why, why_cap)) {
             return ESP_ERR_INVALID_SIZE;
         }
+    }
+    for (size_t i = 0; i < n; i++) {
         gw_pem_info_text(f[i].pem, f[i].len, &f[i].info);
         snprintf(f[i].info.name, sizeof(f[i].info.name), "%s", f[i].name);
         if (f[i].info.kind == GW_PEM_OTHER) {
@@ -237,41 +214,36 @@ esp_err_t gw_pem_load(gw_pem_load_t *f, size_t n, bool replace, bool dry_run, ch
             return ESP_ERR_INVALID_ARG;
         }
     }
-    /* the files of the partition: the names that exist, the limit of the number of files */
-    count_t c = {.names = gw_storage_calloc(GW_PEM_FILES_MAX + 4, sizeof(file_name_t)),
+    /* the files of the partition: the names that exist, their number and their sizes (#443) */
+    count_t c = {.names = gw_storage_calloc(GW_PEM_FILES_MAX + 4, sizeof(gw_pemsize_t)),
                  .cap = GW_PEM_FILES_MAX + 4};
     if (c.names == NULL) {
         snprintf(why, why_cap, "no memory");
         return ESP_ERR_NO_MEM;
     }
     gw_storage_list_files(count_one, &c);
-    size_t added = 0, bytes = 0;
+    gw_pemsize_t ld[2];
+    bool exists[2];
+    size_t bytes = 0;
     for (size_t i = 0; i < n; i++) {
-        f[i].exists = listed(&c, f[i].name);
-        added += f[i].exists ? 0 : 1;
+        snprintf(ld[i].name, sizeof(ld[i].name), "%s", f[i].name);
+        ld[i].size = f[i].len;
         bytes += f[i].len;
     }
-    size_t files = c.count;
+    char space[160];   /* the reason of a refusal; it comes after the 409 and the plan */
+    bool fits = gw_pemload_space(c.names, c.count < c.cap ? c.count : c.cap, c.count, c.total,
+                                 ld, n, exists, space, sizeof(space));
     gw_storage_free(c.names);
     for (size_t i = 0; i < n; i++) {
+        f[i].exists = exists[i];
         if (f[i].exists && !replace) {
             snprintf(why, why_cap, "/cfg/%s exists: replace it (replace=1) or give another name",
                      f[i].name);
             return ESP_ERR_INVALID_STATE;
         }
     }
-    if (files + added > GW_PEM_FILES_MAX) {
-        snprintf(why, why_cap, "the gateway holds %u PEM files and the maximum is %d: remove a "
-                 "file first", (unsigned)files, GW_PEM_FILES_MAX);
-        return ESP_FAIL;
-    }
-    size_t total = 0, used = 0;
-    if (gw_storage_fs_info(&total, &used) && total - used < bytes + 2 * 4096 * n) {
-        snprintf(why, why_cap, "not enough free space in the LittleFS partition (%u of %u bytes "
-                 "free)", (unsigned)(total - used), (unsigned)total);
-        return ESP_FAIL;
-    }
-    /* against the saved configuration: the kind that a configured key needs, the pair check */
+    /* against the saved configuration: the kind that a configured key needs, and the plan of
+     * the pair check (also two files with one name), before the limits of the partition */
     gw_filerefs_t refs;
     if (!gw_storage_file_refs(&refs)) {
         memset(&refs, 0, sizeof(refs));   /* no readable document: it names no file */
@@ -284,6 +256,18 @@ esp_err_t gw_pem_load(gw_pem_load_t *f, size_t n, bool replace, bool dry_run, ch
     gw_pemload_plan_t plan;
     if (!gw_pemload_plan(&refs, pl, n, &plan, path, path_cap, why, why_cap)) {
         return ESP_ERR_INVALID_ARG;
+    }
+    if (!fits) {
+        snprintf(why, why_cap, "%s", space);
+        return ESP_FAIL;
+    }
+    /* the bytes of the new files, and two blocks of 4 KiB for each: the part block and the CTZ
+     * pointers (a file of GW_PEM_FILE_MAX_BYTES takes 9 blocks), and the metadata */
+    size_t total = 0, used = 0;
+    if (gw_storage_fs_info(&total, &used) && total - used < bytes + 2 * 4096 * n) {
+        snprintf(why, why_cap, "not enough free space in the LittleFS partition (%u of %u bytes "
+                 "free)", (unsigned)(total - used), (unsigned)total);
+        return ESP_FAIL;
     }
     if (plan.pair) {
         char *kb = NULL, *cb = NULL;

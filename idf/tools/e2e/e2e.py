@@ -1849,6 +1849,13 @@ def as_json(body):
         return None
 
 
+def pem_put(name, data, q=""):
+    """PUT /api/files?name=<name><q> with the PEM text @data: (status, the JSON answer or {})."""
+    st, _, body = http("PUT", f"/api/files?name={name}{q}", data,
+                       headers={"Content-Type": "application/x-pem-file"})
+    return st, as_json(body) or {}
+
+
 # ---------------------------------------------------------------- storage partition variants
 
 def storage_partition(name="storage"):
@@ -2530,11 +2537,7 @@ def check_pem_files(gw, obs, node, pki, t0):
         st, _, body = http("PUT", "/api/config?dry_run=1", d)
         return st, as_json(body) or {}
 
-    def put(name, data, q=""):
-        st, _, body = http("PUT", f"/api/files?name={name}{q}", data,
-                           headers={"Content-Type": "application/x-pem-file"})
-        return st, as_json(body) or {}
-
+    put = pem_put
     ca = pki["ca.pem"].read_bytes()
     st0, j0 = dry({"enabled": True, "ca_file": "missing.pem"})
     st1, j1 = put("missing.pem", ca)
@@ -2585,15 +2588,146 @@ def check_pem_files(gw, obs, node, pki, t0):
           f"{j6.get('path')} {j6.get('error', '')[:80]!r}; match {st7}")
 
     check_pem_manage(gw, pki)
+    count = check_pem_size(gw, pki)
 
-    # the restart: the CA is now there, the session comes up over TLS
+    # the restart: the CA file of 32 KiB (#443) is now there, the session comes up over TLS
     asked = time.monotonic()
     rs = http("POST", "/api/restart", b"")[0]
-    used = gw.wait_log(r"TLS: ca_file: 1 certificate\(s\) from /cfg/missing\.pem", 60, asked)
+    used = gw.wait_log(r"TLS: ca_file: %d certificate\(s\) from /cfg/missing\.pem" % count, 60,
+                       asked)
     nb = obs.wait(f"{T}/NBIRTH/{node}", 60) if used else None
-    check("Issue #221 after the load of the CA file and a restart, the gateway connects to the "
-          "TLS broker with it (NBIRTH)", rs == 202 and used and nb is not None,
-          f"restart {rs}; {(used and 'CA loaded') or 'no CA line'}; NBIRTH {nb is not None}")
+    check("Issue #221 #443 after the load of a CA file of 32768 bytes (the E2E CA and RSA-4096 "
+          "certificates) and a restart, the gateway connects to the TLS broker with it (NBIRTH)",
+          rs == 202 and used and nb is not None,
+          f"restart {rs}; {(used and f'{count} certificates loaded') or 'no CA line'}; "
+          f"NBIRTH {nb is not None}")
+
+
+PEM_FILE_MAX = 32768       # #443: GW_PEM_FILE_MAX_BYTES, the value that GET /api/files must give
+PEM_TOTAL_MAX = 393216     # #443: GW_PEM_TOTAL_MAX_BYTES, the same
+
+
+def pem_padded(body, size=PEM_FILE_MAX):
+    """#443: PEM text of exactly @size bytes: explanatory text before the blocks of @body (RFC
+    7468, section 5.2: text before a block is permitted; mbedTLS skips it)."""
+    pad = size - len(body)
+    return b"E2E PEM file of #443".ljust(pad - 1, b".") + b"\n" + body
+
+
+def big_ca(pki):
+    """#443: a CA file of exactly PEM_FILE_MAX bytes: RSA-4096 certificates (one key, self-signed,
+    as a CA file for a migration can hold) and the E2E CA last. Returns (bytes, the number of
+    certificates)."""
+    d = pki["ca.pem"].parent
+    key = d / "rsa4096.key"
+    subprocess.run(["openssl", "genrsa", "-out", str(key), "4096"], check=True,
+                   capture_output=True)
+    ca = pki["ca.pem"].read_bytes()
+    certs = []
+    while True:
+        out = d / f"rsa4096-{len(certs)}.pem"
+        subprocess.run(["openssl", "req", "-x509", "-new", "-key", str(key), "-sha256", "-days",
+                        "30", "-subj", f"/CN=E2E RSA-4096 CA {len(certs)}", "-out", str(out)],
+                       check=True, capture_output=True)
+        c = out.read_bytes()
+        if sum(map(len, certs)) + len(c) + len(ca) + 128 > PEM_FILE_MAX:
+            break
+        certs.append(c)
+    return pem_padded(b"".join(certs) + ca), len(certs) + 1
+
+
+def check_pem_size(gw, pki):
+    """#443 on GW15: the limit of 32768 bytes for one PEM file, and of 393216 bytes for all of them.
+    A CA file of exactly 32768 bytes (RSA-4096 certificates and the E2E CA) replaces missing.pem
+    (201, all its certificates counted, and GET /api/files gives the subject of each); one byte
+    more is refused (413). A client certificate of exactly 32768 bytes without a line end at its
+    end, with its key as one body (the web UI puts a line end between them), passes a dry run.
+    Files of copies of the E2E CA (many certificates in each, padded) fill the partition to the
+    worst case: 16 files of exactly 393216 bytes together. GET /api/files then lists each
+    certificate of each file (up to GW_PEM_CERTS_MAX), and the stack of the web server stays above
+    its threshold (#110). A replace that makes a file larger is refused (507, the total). In the
+    worst case the LittleFS partition still has the space of four documents of
+    CONFIG_GW_CONFIG_MAX_BYTES (config.json, its .tmp, config.prev.json and config.next.json); the
+    free bytes also count the blocks of the config.json of the test. The files are then removed.
+    Returns the number of certificates of the CA file, for the restart."""
+    def listing():
+        body = http("GET", "/api/files")[2] or b""
+        return as_json(body) or {}, len(body)
+
+    big, count = big_ca(pki)
+    ca = pki["ca.pem"].read_bytes()
+    over = pem_put("over.pem", b"\n" + big)
+    at = pem_put("missing.pem", big, "&replace=1")
+    f = at[1].get("files", [{}])[0]
+    crt = pem_padded(pki["client.crt"].read_bytes().rstrip(b"\n"))   # no line end at the end
+    pair = pem_put("big.crt", crt + b"\n" + pki["client.key"].read_bytes(),
+                   "&key_name=big.key&dry_run=1")
+    pf = pair[1].get("files", [{}, {}])
+    j0, _ = listing()
+    mp = {x.get("name"): x for x in j0.get("files", [])}.get("missing.pem", {})
+    subjects = [c.get("subject") for c in mp.get("certs", [])]
+
+    def filler(n):   # the most copies of the E2E CA in a file of n bytes
+        return pem_padded(ca * max(1, (n - 64) // len(ca)), n)
+
+    # the worst case: the free places up to 16 files take the rest of the total; each copy has
+    # PEM_FILE_MAX bytes at most and the size of the padded CA at least
+    k, low = 16 - (j0.get("count") or 0), len(ca) + 64
+    left, sizes = PEM_TOTAL_MAX - (j0.get("total_bytes") or 0), []
+    for i in range(max(k, 0)):
+        sizes.append(min(PEM_FILE_MAX, left - (k - i - 1) * low))
+        left -= sizes[-1]
+    possible = k > 0 and left == 0 and all(low <= n <= PEM_FILE_MAX for n in sizes)
+    fill = [pem_put(f"fill{i}.pem", filler(n))[0] for i, n in enumerate(sizes)] \
+        if possible else []
+    j1, size1 = listing()
+    full = [x for x in j1.get("files", []) if x.get("name", "").startswith("fill")]
+    # each file of the fill holds fewer than GW_PEM_CERTS_MAX certificates: all are listed
+    listed = all(len(x.get("certs", [])) == x.get("count", 0) >= 2 for x in full)
+    asked, _ = gw.shell("status", [r"^heap\s+internal", r"^stack\s.* httpd \d+"])
+    lines = gw.find(r"^(heap|stack)\s", asked)
+    print(f"  #443 GET /api/files with 16 files "
+          f"({sum(len(x.get('certs', [])) for x in j1.get('files', []))} certificates listed): "
+          f"{size1} bytes; "
+          f"{' | '.join(ln.strip() for ln in lines)}", flush=True)
+    check_web_stacks(([ln for ln in lines if ln.startswith("stack")] or [""])[-1],
+                     "after GET /api/files of 16 PEM files at the total (#443)", redirect=False)
+    # a replace of the smallest copy with one byte more (below PEM_FILE_MAX: 16 files of the
+    # total cannot all have PEM_FILE_MAX bytes)
+    s = sizes.index(min(sizes)) if sizes else 0
+    above = pem_put(f"fill{s}.pem", filler(sizes[s] + 1), "&replace=1") \
+        if fill and sizes[s] < PEM_FILE_MAX else (0, {})
+    free = (j1.get("fs_total_bytes") or 0) - (j1.get("fs_used_bytes") or 0)
+    # LittleFS: n / 4088 + 1 blocks of 4 KiB for a file of n bytes (gw_storage.c, #443)
+    need = 4 * (sdkconfig_int(ARGS.sdkconfig, "GW_CONFIG_MAX_BYTES") // 4088 + 1) * 4096
+    print(f"  #443 LittleFS with {j1.get('count')} PEM files of {j1.get('total_bytes')} bytes: "
+          f"{j1.get('fs_used_bytes')} of {j1.get('fs_total_bytes')} bytes used", flush=True)
+    removed = [http("DELETE", f"/api/files/fill{i}.pem")[0] for i in range(len(fill))]
+    check("Issue #443 a PEM file of 32768 bytes (RSA-4096 certificates and the E2E CA) is "
+          "accepted with all its certificates, a file of 32769 bytes is refused (413), a client "
+          "certificate of 32768 bytes with its key in one body passes; GET /api/files gives the "
+          "limits (32768 bytes, 393216 in total); 16 PEM files of 393216 bytes together are "
+          "accepted, a replace above the total is refused (507), and the partition keeps the "
+          "space of four configuration documents of CONFIG_GW_CONFIG_MAX_BYTES",
+          over[0] == 413 and at[0] == 201 and f.get("size") == PEM_FILE_MAX
+          and f.get("count") == count and f.get("replaced") is True
+          and len(subjects) == count and len(set(subjects)) == count and listed
+          and len(crt) == PEM_FILE_MAX and pair[0] == 200
+          and [x.get("size") for x in pf] == [PEM_FILE_MAX, len(pki["client.key"].read_bytes())]
+          and j0.get("max_file_bytes") == PEM_FILE_MAX
+          and j0.get("max_total_bytes") == PEM_TOTAL_MAX and possible
+          and all(c == 201 for c in fill) and j1.get("count") == 16
+          and j1.get("total_bytes") == PEM_TOTAL_MAX
+          and above[0] == 507 and "for all files together" in above[1].get("error", "")
+          and free >= need and all(c == 200 for c in removed),
+          f"32769 B {over[0]}; 32768 B {at[0]} size {f.get('size')} count {f.get('count')}/"
+          f"{count}, {len(subjects)} subjects listed; files at the total list each "
+          f"certificate {listed} ({[x.get('count') for x in full]}); pair {pair[0]} {[x.get('size') for x in pf]} "
+          f"{pair[1].get('error', '')[:60]!r}; limits {j0.get('max_file_bytes')}/"
+          f"{j0.get('max_total_bytes')}; copies {sizes} {fill} -> {j1.get('count')} files, "
+          f"{j1.get('total_bytes')} B, free {free} B (need {need}); replace +1 B {above[0]} "
+          f"{above[1].get('error', '')[:90]!r}; removed {removed}")
+    return count
 
 
 def check_pem_manage(gw, pki):
@@ -2627,13 +2761,13 @@ def check_pem_manage(gw, pki):
     pair = put("name=gw15b.crt&key_name=gw15b.key", crt + key)
     _, _, f2, b2 = listing()
     check("Issue #221 GET /api/files gives the keys of the saved configuration that use each file, "
-          "the limits (16 files, 16384 bytes) and the space of the LittleFS partition; a dry run "
+          "the limits (16 files, 32768 bytes) and the space of the LittleFS partition; a dry run "
           "writes nothing; a key in place of the configured CA file is refused at "
           "mqtt.tls.ca_file; a certificate and its key load together (201, both listed, the key "
           "agrees), a key that does not agree is refused, and one file with both is refused",
           st0 == 200 and f0.get("missing.pem", {}).get("used_by") == ["mqtt.tls.ca_file"]
           and f0.get("gw15.crt", {}).get("used_by") == [] and j0.get("max_files") == 16
-          and j0.get("max_file_bytes") == 16384 and j0.get("config_known") is True
+          and j0.get("max_file_bytes") == PEM_FILE_MAX and j0.get("config_known") is True
           and (j0.get("fs_total_bytes") or 0) > (j0.get("fs_used_bytes") or 0) > 0
           and kind[0] == 400 and kind[1].get("path") == "mqtt.tls.ca_file"
           and dry_pair[0] == 200 and [f.get("kind") for f in dry_pair[1].get("files", [])]

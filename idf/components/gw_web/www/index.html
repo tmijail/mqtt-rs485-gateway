@@ -222,7 +222,10 @@ button.coll .car{display:inline-block;width:1.1em;color:var(--mut)}
 #certs .wbox{border:1px solid var(--warn);border-radius:6px;padding:8px 12px;margin:0 0 12px;max-width:820px}#certs .wbox b{color:var(--warn)}
 #certs .pend{border:1px solid var(--acc);border-radius:6px;padding:8px 12px;margin:0 0 12px;max-width:820px;display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap}#certs .pend>div{flex:1;min-width:260px}
 #certs .pf-t{margin-bottom:6px}#certs .pf-t table{table-layout:fixed;min-width:860px}#certs .pf-t col:nth-child(1){width:120px}#certs .pf-t col:nth-child(2){width:150px}#certs .pf-t col:nth-child(4){width:160px}#certs .pf-t col:nth-child(5){width:170px}#certs .pf-t col:nth-child(6){width:150px}
-#certs .pf-t th{font-weight:600;color:var(--mut);font-size:12px}#certs .pf-t tr:last-child td{border-bottom:0}#certs .pf-t td{vertical-align:middle;overflow-wrap:anywhere}#certs .pf-t td.act{white-space:nowrap;text-align:right}#certs .pf-t td button{padding:3px 8px;font-size:12px}
+#certs .pf-t th{font-weight:600;color:var(--mut);font-size:12px}#certs .pf-t tr:last-child td{border-bottom:0}#certs .pf-t td{vertical-align:middle;overflow-wrap:anywhere}#certs .pf-t td.act{white-space:nowrap;text-align:right}/* #443 (option 1b): the line of a certificate in the cell over Subject and Valid until. 148px and
+   12px put the date under the header Valid until: its column (160px) without the padding of two
+   cells (6px each), and that padding as the gap */
+#certs .pf-t tr.mc td{vertical-align:baseline}#certs .pf-t .cr{display:grid;grid-template-columns:minmax(0,1fr) 148px;column-gap:12px;align-items:baseline}#certs .pf-t .cr .mono{padding-left:14px;text-indent:-14px}#certs .pf-t td button{padding:3px 8px;font-size:12px}
 #certs .pf-l{display:none}#certs .fi{border:1px solid var(--line);border-radius:6px;padding:8px 10px 10px;margin-bottom:8px;font-size:13px}
 #certs .fi .hd{display:flex;justify-content:space-between;gap:8px;align-items:baseline}#certs .fi .fn{font-family:ui-monospace,monospace;font-weight:600;overflow-wrap:anywhere}
 #certs .fi .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}#certs button:disabled,#dlg button:disabled{opacity:.45;cursor:default}

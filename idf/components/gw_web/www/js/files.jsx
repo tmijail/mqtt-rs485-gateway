@@ -188,13 +188,18 @@ function Files() {
         {!fs ? <p class="mut">The gateway did not send the list of the files.</p> : !fs.length ? <p class="mut">There are no PEM files in the gateway.</p> : <>
             <div class="tbox pf-t"><table><colgroup><col /><col /><col /><col /><col /><col /></colgroup><tbody>
                 <tr><th>File</th><th>Content</th><th>Subject</th><th>Valid until</th><th>Used by</th><th /></tr>
-                {fs.map((f) => <tr>
+                {fs.map((f) => { const many = f.kind === "certificates" && (f.certs || []).length > 1;
+                    /* #443, option 1b of the product owner: a file of more certificates has one cell
+                       over Subject and Valid until, with one grid line for each certificate, so a
+                       subject that wraps does not move a date; a file of one certificate as before */
+                    return <tr class={many ? "mc" : undefined}>
                     <td class="mono">{f.name}</td><td><Kind f={f} /></td>
+                    {many ? <td colSpan={2}>{f.certs.map((c) => <div class="cr"><span class="mono">{c.subject}</span><span>{pfDate(c.not_after)}</span></div>)}</td> : <>
                     <td class="mono">{f.kind === "key" ? <span class="mut">{agrees(f)}</span> : lines((f.certs || []).map((c) => c.subject))}</td>
-                    <td>{f.kind === "certificates" ? lines((f.certs || []).map((c) => pfDate(c.not_after))) : <span class="mut">—</span>}</td>
+                    <td>{f.kind === "certificates" ? lines((f.certs || []).map((c) => pfDate(c.not_after))) : <span class="mut">—</span>}</td></>}
                     <td>{used(f).length ? lines(used(f)) : <span class="mut">Not used</span>}</td>
                     <td class="act">{rp(f)}{" "}{rm(f)}</td>
-                </tr>)}
+                </tr>; })}
             </tbody></table></div>
             <div class="pf-l">{fs.map((f) => <div class="fi">
                 <div class="hd"><span class="fn">{f.name}</span><span class="mut">{used(f).join(", ") || "Not used"}</span></div>
@@ -205,9 +210,9 @@ function Files() {
             </div>)}</div>
         </>}
         <p class="hint" id="pf-note" style="margin:6px 0 10px">{`You cannot remove a file that the saved configuration uses. Select another file in the card MQTT or Firmware updates, save, and then remove it. The gateway never sends a private key back to the browser.${known ? "" : " The gateway cannot read the saved configuration, so it removes no file."}`}</p>
-        <div class="row"><button type="button" id="pf-load" disabled={!!(fs && i.max_files && i.count >= i.max_files)} onClick={() => pfDialog(null)}>Load a file…</button>
+        <div class="row"><button type="button" id="pf-load" disabled={!!(fs && ((i.max_files && i.count >= i.max_files) || (i.max_total_bytes && i.total_bytes >= i.max_total_bytes)))} onClick={() => pfDialog(null)}>Load a file…</button>
             <span class="mut">{fs ? `${plur(i.count || fs.length, "file")} · ${kib(i.total_bytes || 0)}` : ""}</span>
-            {i.max_files ? <span class="hint">{`Up to ${i.max_files} files, ${Math.round(i.max_file_bytes / 1024)} KB each.`}</span> : null}</div>
+            {i.max_files ? <span class="hint">{`Up to ${i.max_files} files, ${Math.round(i.max_file_bytes / 1024)} KB each, ${Math.round(i.max_total_bytes / 1024)} KB in total.`}</span> : null}</div>
         <Msg id="pf-msg" m={pfMsg} />
     </>;
 }
@@ -248,13 +253,15 @@ function pfLine(f) {
     const c = (f.certs || [])[0] || {};
     return `${kindText(f) ?? "Not PEM"} · ${cn(c.subject)} · until ${c.not_after || "?"}${f.count > 1 ? ` (and ${f.count - 1} more)` : ""}`;
 }
+/* the limit of one PEM file: from GET /api/files, else GW_PEM_FILE_MAX_BYTES (#443) */
+const pemMax = () => (pf.value && pf.value.max_file_bytes) || 32768;
 /* a certificate and its key in one PEM text */
 const pemJoin = (a, b) => a.text + (a.text.endsWith("\n") ? "" : "\n") + b.text;
 const nameOk = (n) => /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,31}$/.test(n) && !/\.(json|tmp)$/.test(n) && !n.startsWith("config.json");
 
 /* Load (f null) or Replace (f: the file of the list) of the PEM files */
 function pfDialog(f) {
-    const fs = filesOf() || [], max = (pf.value && pf.value.max_file_bytes) || 16384;
+    const fs = filesOf() || [], max = pemMax();
     const ckey = fs.find((x) => (x.used_by || []).includes("mqtt.tls.key_file")), ccert = fs.find((x) => (x.used_by || []).includes("mqtt.tls.cert_file"));
     /* a replaced certificate can come with its key: the configured key, else a key that agrees with it */
     const pkey = f && f.kind === "certificates" ? (ccert && ccert.name === f.name && ckey ? ckey.name : (fs.find((x) => x.kind === "key" && (x.agrees_with || []).includes(f.name)) || {}).name) : null;
@@ -273,7 +280,7 @@ function pfDialog(f) {
             const bad = badFile([ff, kk].filter((x) => x), max, `The maximum is ${max} bytes.`);
             if (bad) { setEx(bad); return; }
             const name = f ? f.name : n.trim(), kname = kk ? (f ? pkey : kn.trim()) : "";
-            if (!nameOk(name) || (kk && !nameOk(kname))) { setEx(<ExamBad t="the name is not correct." p="Use 1 to 32 characters: A-Z a-z 0-9 . _ -. The name cannot start with a dot or end with .json." />); return; }
+            if (!nameOk(name) || (kk && !nameOk(kname))) { setEx(<ExamBad t="the name is not correct." p="Use 1 to 32 characters: A-Z a-z 0-9 . _ -. The name cannot start with a dot or end with .json or .tmp." />); return; }
             const q = `/api/files?name=${encodeURIComponent(name)}${kk ? `&key_name=${encodeURIComponent(kname)}` : ""}${f ? "&replace=1" : ""}`;
             const text = kk ? pemJoin(ff, kk) : ff.text;
             setEx(<Busy n={kk ? 2 : 1} />);
@@ -387,7 +394,7 @@ async function fieldLoad(e, to) {
     e.target.value = "";
     if (!f || !to) return;
     const m = $(to.p.startsWith("ota.") ? "#ota-msg" : "#tls-msg"), say = (t, c) => { m.textContent = t; m.className = c; };
-    const max = (pf.value && pf.value.max_file_bytes) || 16384;
+    const max = pemMax();
     if (f.size > max) { say(`${f.name}: ${f.size} B. The maximum is ${max} B.`, "bad"); return; }
     say(`Loading ${f.name}…`, "mut");
     const r = await pemPut(`/api/files?name=${encodeURIComponent(f.name)}`, await f.text()), j = r.json;
