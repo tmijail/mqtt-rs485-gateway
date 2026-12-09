@@ -82,6 +82,22 @@ static vprintf_like_t s_prev_vprintf;
 static char s_out[1024];
 static size_t s_out_len;
 
+/* #468: the lowest free stack of the shell task since boot, in the log, after the deepest
+ * commands ('config load' with a format of LittleFS, 'factory-reset'), before their restart.
+ * The E2E reads it there, because the restart comes before the next 'status'. */
+static void log_stack(const char *after)
+{
+    ESP_LOGI(TAG, "console_repl stack %u B free (high-water mark) after %s",
+             (unsigned)uxTaskGetStackHighWaterMark(NULL), after);
+}
+
+/* #468: the stack of the shell task (console_repl), from the internal heap at boot. 'config load'
+ * validates and saves on it, and the save formats a LittleFS that does not mount; that path
+ * needs about 4 KB, the default of esp_console. An interrupt at the deepest point puts its frame
+ * on this stack too, so the default overflowed in some runs. The E2E requires >= 1 KB free after
+ * the deepest commands (SHELL_STACK_MIN_B). */
+#define SHELL_STACK_BYTES 6144
+
 #define CONSOLE_LOCK_MS 500   /* a log line never waits longer than this for an answer */
 
 static int log_vprintf(const char *fmt, va_list ap)
@@ -763,9 +779,10 @@ static int cmd_status(int argc, char **argv)
     }
     out(" (core)\n");
     /* Lowest free stack since boot of the tasks of ours whose depth depends on the traffic
-     * (Sparkplug: births, nested template/DataSet coding, history replay; Modbus) */
+     * (Sparkplug: births, nested template/DataSet coding, history replay; Modbus) or on the
+     * command (the shell itself, #468) */
     static const char *const deep[] = {"sparkplug", "mqtt_task", "rs485_bus", "local_io",
-                                       "web_guard"};
+                                       "web_guard", "console_repl"};
     out("stack   ");
     for (size_t i = 0; i < sizeof(deep) / sizeof(deep[0]); i++) {
         TaskHandle_t h = xTaskGetHandle(deep[i]);
@@ -980,6 +997,7 @@ static int config_apply(pasted_t *p, bool dry_run, bool discard_copy)
     p->buf = NULL;
     if (rc == 0 && !dry_run) {
         out_flush();
+        log_stack(discard_copy ? "'config load discard-nvs-copy'" : "'config load'");
         s_ctx.restart();
     }
     return rc;
@@ -1652,6 +1670,9 @@ static int cmd_factory_reset(int argc, char **argv)
         }
     }
     out_flush();
+    if (rc == 0) {
+        log_stack("'factory-reset'");
+    }
     xSemaphoreGive(s_ctx_lock);
     return rc;
 }
@@ -2073,6 +2094,7 @@ esp_err_t gw_shell_start(const gw_shell_ctx_t *ctx)
     s_prev_vprintf = esp_log_set_vprintf(log_vprintf);
     esp_console_repl_config_t rc = ESP_CONSOLE_REPL_CONFIG_DEFAULT();
     rc.prompt = "gw>";
+    rc.task_stack_size = SHELL_STACK_BYTES;
     esp_console_repl_t *repl;
     ESP_RETURN_ON_ERROR(new_repl(&rc, &repl), TAG, "console REPL");
 

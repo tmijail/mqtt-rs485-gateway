@@ -3194,6 +3194,26 @@ def check_web_stacks(line, when, redirect=True):
           + f" {when}", ok, line.strip() or "no stack line")
 
 
+# Issue #468: what must stay free on the stack of the shell task (console_repl) after its deepest
+# commands. 'config load' validates, saves and formats a LittleFS that does not mount on this
+# stack; an interrupt at the deepest point puts its frame on it too.
+SHELL_STACK_MIN_B = 1024
+SHELL_STACK_RX = r"shell: console_repl stack (\d+) B free \(high-water mark\) after "
+
+
+def check_shell_stack(gw, since, when, timeout=30):
+    """#468: the free stack of console_repl that the firmware logs after a deep shell command,
+    before its restart, against SHELL_STACK_MIN_B. Returns the value or None."""
+    gw.wait_log(SHELL_STACK_RX, timeout, since)
+    line = (gw.find(SHELL_STACK_RX, since) or [""])[0]
+    m = re.search(SHELL_STACK_RX, line)
+    free = int(m.group(1)) if m else None
+    check(f"Issue #468 shell task stack (console_repl) >= {SHELL_STACK_MIN_B} B free {when}",
+          free is not None and free >= SHELL_STACK_MIN_B,
+          line.split("shell: ")[-1].strip() or "no console_repl stack line")
+    return free
+
+
 # Issue #91: what must stay contiguous beside the printed document at the validation without
 # PSRAM: the largest free block just before the print asks for it, minus the document
 PRINT_MIN_SPARE_B = 4 * 1024
@@ -7057,6 +7077,7 @@ def run_nvs_migration(args, work):
         discarded = gw.wait_log(r"storage: configuration saved discarding the unreachable NVS "
                                 r"migration copy", 30, asked)
         saved_ok = gw.wait_log(r"^config: saved \(\d+ bytes\); restarting", 30, asked)
+        check_shell_stack(gw, asked, "after 'config load discard-nvs-copy' formatted LittleFS")
         loaded = gw.wait_log(r"main: configuration from /cfg/config\.json", 60, saved_ok or asked)
         after = gw.find(r"NVS left untouched this boot", loaded or asked)
         gw.kill()
@@ -8687,6 +8708,23 @@ def run_config_failsafe(args, work, slave):
                   "and saved through the REST API; the gateway restarts and runs it",
                   ok_export and path == "devices[0].tags[0].type" and st3 == 200 and nb,
                   f"GET {st2} (path {path!r}); PUT {st3} {b3.decode().strip()}; NBIRTH GW03: {bool(nb)}")
+        if name == "unmountable":
+            # issue #468: the way out from the shell. 'config load' formats the LittleFS that does
+            # not mount before the save, on the stack of the shell task
+            asked = time.monotonic()
+            gw.console("config load")
+            gw.wait_log(r"^paste the JSON document", 10, asked)
+            gw.sock.sendall(good + b"\n")
+            formatted = gw.wait_log(r"storage: LittleFS 'storage' not mountable .*: formatting it "
+                                    r"to save", 30, asked)
+            saved = gw.wait_log(r"^config: saved \(\d+ bytes\); restarting", 30, asked)
+            check_shell_stack(gw, asked, "after 'config load' formatted LittleFS")
+            loaded = gw.wait_log(r"main: configuration from /cfg/config\.json", 60, saved or asked)
+            check("CFG-3 issue #468 recovery from the shell: 'config load' formats the LittleFS that "
+                  "does not mount, saves the document and restarts; the next boot runs it",
+                  formatted and saved and loaded,
+                  f"formatted {formatted is not None}, saved {saved is not None}, next boot from "
+                  f"config.json {loaded is not None}")
         gw.kill()
         if name == "semantic-error":
             obs.wait(f"{T}/NDEATH/GW03", 5)
@@ -11751,6 +11789,14 @@ def check_reset_power_cut(args, work):
         time.sleep(3)
         loaded = gw.find(r"main: configuration from ", t_cut)
         births = [m for m in CAPTURE if m[0] >= t_cut and "/NBIRTH/" in m[1]]
+        if step == 4:
+            # issue #468: a full 'factory-reset' from the shell runs the erase on the stack of the
+            # shell task (the flash stays without the old data: the checks below still apply)
+            asked = time.monotonic()
+            gw.console("factory-reset")
+            gw.wait_log(r"^factory-reset: this erases the configuration", 5, asked)
+            gw.console("ERASE")
+            check_shell_stack(gw, asked, "after 'factory-reset'", timeout=60)
         gw.kill()
         obs.close()
         image = pathlib.Path(flash).read_bytes()

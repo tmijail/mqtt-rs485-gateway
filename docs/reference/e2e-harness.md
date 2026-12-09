@@ -213,6 +213,7 @@ CAUTION: Read the `uart0-*.log` files when `e2e-poison` fails. With heap poisoni
 | `sparkplug` stack, deepest paths | `sf`, node `GW27`. `ota-fw1-ncmd`, node `GW40`, after the OTA attempts by NCMD, and on the new image after an update by NCMD (#454) | ≥ 1 024 B (`STACK_MARGIN_B`) |
 | `httpd` stack | `tls` and `https` | ≥ 2 048 B (`HTTPD_STACK_MIN_B`) |
 | `httpd_redirect` and `web_guard` stacks | `tls` and `https`. `httpd_redirect` also in `reset`, after the requests of the captive portal (#274) | ≥ 512 B (`REDIRECT_STACK_MIN_B`) |
+| `console_repl` stack (the shell, #468), after its deepest commands | `failsafe`, after `config load` formats a LittleFS that does not mount. `reset`, after a full `factory-reset`. In the secure variant, `nvs-boot`, after `config load discard-nvs-copy` | ≥ 1 024 B of 6 144 B (`SHELL_STACK_MIN_B`) |
 | Card format task stack (#139) | `sf`, node `GW23` | ≥ 1 024 B of 5 120 B (`CARD_STACK_MIN_B`) |
 
 The #80 worst case is MQTT over TLS 1.3, full births (the 60-tag DBIRTH of `Bulk`), one HTTPS session open, and `PUT /api/config?dry_run=1` of the full document on a second session. The harness configuration has 5 devices and 74 tags. A larger configuration, or more HTTPS clients at the same time, decrease the margin. mbedTLS, the configuration and the engine are in PSRAM, so the margin of the internal RAM is large on the board configuration.
