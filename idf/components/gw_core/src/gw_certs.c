@@ -211,8 +211,14 @@ bool gw_pem_store_ok(size_t files_now, size_t added, size_t bytes_after, char *w
                      size_t why_cap)
 {
     if (files_now + added > GW_PEM_FILES_MAX) {
-        snprintf(why, why_cap, "the gateway holds %u PEM files and the maximum is %d: remove a "
-                 "file first", (unsigned)files_now, GW_PEM_FILES_MAX);
+        if (added > 1) {
+            snprintf(why, why_cap, "the gateway holds %u PEM files, the load adds %u, and the "
+                     "maximum is %d: remove a file first", (unsigned)files_now, (unsigned)added,
+                     GW_PEM_FILES_MAX);
+        } else {
+            snprintf(why, why_cap, "the gateway holds %u PEM files and the maximum is %d: remove "
+                     "a file first", (unsigned)files_now, GW_PEM_FILES_MAX);
+        }
         return false;
     }
     if (bytes_after > GW_PEM_TOTAL_MAX_BYTES) {

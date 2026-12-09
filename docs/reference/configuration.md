@@ -317,7 +317,7 @@ In the web UI, the keys are in the section **TLS** of the card **MQTT**: **Encry
 | `cert_file` | text | `""` | The PEM certificate of the client, for mutual TLS, in LittleFS. Empty = no client certificate |
 | `key_file` | text | `""` | The PEM private key of the client, **not encrypted** (PKCS#1, SEC1 or PKCS#8). Necessary with `cert_file`, and not permitted without it |
 
-- A file name has 1 to 32 characters `A-Z a-z 0-9 . _ -`, without `/`. It must not start with `.`, and it must not be `config.json`.
+- A file name has 1 to 32 characters `A-Z a-z 0-9 . _ -`, without `/`. It must not start with `.`, it must not be `config.json`, and it must not end with `.tmp`. The gateway removes a `.tmp` file at each boot: it is a write that a power cut stopped.
 - The button **Load a file…** below a file field of the card MQTT puts a file into the LittleFS partition, and the field selects it. The REST API uses `PUT /api/files`. Refer to [Connect to a broker with TLS](../how-to/connect-to-a-broker-with-tls.md) and [The REST API](rest-api.md#the-pem-files).
 - The card **Certificates** lists the files, with the keys that use each file. It loads, replaces and removes them at once, without **Save and restart**. A replaced file keeps its name: the gateway uses the new content after the next restart. You cannot remove a file that the saved configuration names. Refer to [Manage the certificates](../how-to/manage-the-certificates.md).
 - The gateway keeps 16 PEM files at most, and each file has 32768 bytes at most. All the PEM files together have 393216 bytes (384 KiB) at most.

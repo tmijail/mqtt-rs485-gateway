@@ -793,6 +793,10 @@ bool gw_config_file_name_ok(const char *name)
     if (n == 0 || n >= GW_FILE_SIZE || name[0] == '.' || strncmp(name, "config.json", 11) == 0) {
         return false;
     }
+    /* #443: a "*.tmp" file is a write that a power cut stopped; the mount removes it */
+    if (n >= 4 && strcmp(name + n - 4, ".tmp") == 0) {
+        return false;
+    }
     for (size_t i = 0; i < n; i++) {
         char c = name[i];
         if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
@@ -813,7 +817,7 @@ static bool get_file_name(const cJSON *o, const char *key, const char *path, cha
         char p[96];
         join(p, sizeof(p), path, key);
         return fail(err, p, "'%s' is not a valid file name (1-%d characters A-Z a-z 0-9 . _ "
-                    "-, no '/', not config.json)", out, GW_FILE_SIZE - 1);
+                    "-, no '/', not config.json, not .tmp)", out, GW_FILE_SIZE - 1);
     }
     return true;
 }
