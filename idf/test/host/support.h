@@ -85,6 +85,12 @@ typedef struct {
     bool fw_sha_set;             /* ... the last one gave a SHA-256 (not NULL) */
     uint8_t fw_sha[32];          /* ... and this one */
     bool fw_sha_at_update;       /* a SHA-256 was set when firmware_update was called */
+    const char *fw_url_arg;      /* #454: the URL pointer that firmware_update got */
+    size_t fw_at_count;          /* #454: count of publishes when firmware_update was called */
+    uint8_t fw_at_dout;          /* #454: dout when firmware_update was called */
+    size_t boot_at_count;        /* #454: count of publishes when boot_other was called */
+    uint8_t boot_at_dout;        /* #454: dout when boot_other was called */
+    int boot_at_fw_updates;      /* #454: firmware_update calls before boot_other */
     gw_node_diag_t diag;         /* SPB-17: what the diagnostics op reports */
 } recorder_t;
 

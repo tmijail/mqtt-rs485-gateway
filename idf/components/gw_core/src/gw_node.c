@@ -1401,14 +1401,20 @@ static bool on_ncmd_metric(void *ctx, const spb_rx_metric_t *m)
         return true;
     }
     if (fw_url) {
-        /* FW-1: started after this pass (gw_node_handle_message), so that a Firmware SHA-256
-         * later in the same NCMD applies to it (#215) */
+        /* FW-1: started after the decode (gw_node_handle_message, #454), so that a Firmware
+         * SHA-256 later in the same NCMD applies to it (#215). The first valid URL is the update. */
         if (m->is_null || m->kind != SPB_VAL_STRING || m->v.s[0] == '\0') {
             log_discard("NCMD", m, "Firmware Update needs the image URL as a string");
         } else if (n->ops.firmware_update == NULL) {
             log_discard("NCMD", m, "firmware updates not supported");
+        } else if (n->cmd_fw_url[0] == '\0') {
+            /* no format pass on the decode frames; the codec gives at most SPB_STRING_MAX
+             * characters, so the copy is whole */
+            size_t l = strnlen(m->v.s, SPB_STRING_MAX);
+            memcpy(n->cmd_fw_url, m->v.s, l);
+            n->cmd_fw_url[l] = '\0';
         } else {
-            n->cmd_fw_update = true;
+            log_discard("NCMD", m, "a Firmware Update URL came earlier in this NCMD");
         }
         return true;
     }
@@ -1424,8 +1430,7 @@ static bool on_ncmd_metric(void *ctx, const spb_rx_metric_t *m)
         } else if (n->ops.boot_other == NULL) {
             log_discard("NCMD", m, "booting the other slot not supported");
         } else {
-            GW_LOGW(TAG, "NCMD Boot Other Slot");
-            n->ops.boot_other(n->ops.ctx);
+            n->cmd_boot_other = true;   /* after the decode (#454) */
         }
         return true;
     }
@@ -1447,20 +1452,6 @@ static bool on_ncmd_metric(void *ctx, const spb_rx_metric_t *m)
         log_discard("NCMD", m, "neither name nor alias");
     } else {
         log_discard("NCMD", m, "unknown or read-only metric");
-    }
-    return true;
-}
-
-/* #215: the third pass of an NCMD with a valid Firmware Update: start the first one. */
-static bool on_ncmd_fw_url(void *ctx, const spb_rx_metric_t *m)
-{
-    gw_node_t *n = ctx;
-    bool url = m->name != NULL ? strcmp(m->name, NAME_FW_UPDATE) == 0
-                               : m->alias == GW_ALIAS_FW_UPDATE;
-    if (n->cmd_fw_update && url && !m->is_null && m->kind == SPB_VAL_STRING && m->v.s[0] != '\0') {
-        n->cmd_fw_update = false;
-        GW_LOGW(TAG, "NCMD Firmware Update from %s", m->v.s);
-        n->ops.firmware_update(n->ops.ctx, m->v.s);
     }
     return true;
 }
@@ -1703,7 +1694,8 @@ void gw_node_handle_message(gw_node_t *n, const char *topic, size_t topic_len,
         n->cmd_rebirth = n->cmd_reboot = false;
         n->cmd_do_mask = 0;
         n->cmd_scan_rate = false;
-        n->cmd_fw_update = n->cmd_fw_sha_bad = false;
+        n->cmd_fw_sha_bad = n->cmd_boot_other = false;
+        n->cmd_fw_url[0] = '\0';
         /* All or nothing: decode the whole payload first, then apply it. */
         if (!spb_decode(payload, len, NULL, NULL, NULL)) {
             GW_LOGW(TAG, "NCMD: undecodable payload (%u bytes: %s; strings up to %d characters, names up "
@@ -1712,12 +1704,25 @@ void gw_node_handle_message(gw_node_t *n, const char *topic, size_t topic_len,
             return;
         }
         spb_decode(payload, len, NULL, on_ncmd_metric, n);
-        if (n->cmd_fw_update && n->cmd_fw_sha_bad) {
-            n->cmd_fw_update = false;
-            GW_LOGW(TAG, "NCMD Firmware Update not started: the Firmware SHA-256 of the same NCMD "
-                         "is not valid");
-        } else if (n->cmd_fw_update) {
-            spb_decode(payload, len, NULL, on_ncmd_fw_url, n);   /* #215: the URL, after the SHA */
+        /* #454: the gw_fw operations, after the decode (so after the DOs and the Scan Rate of the
+         * NCMD) and before their confirmations, the rebirth
+         * (tck-id-operational-behavior-data-commands-ncmd-rebirth-verb) and the NDEATH of a reboot
+         * (tck-id-topics-ndeath-payload). Boot Other Slot first: before #454 the decode called it,
+         * and the URL started in a later pass */
+        if (n->cmd_boot_other) {
+            GW_LOGW(TAG, "NCMD Boot Other Slot");
+            n->ops.boot_other(n->ops.ctx);
+        }
+        if (n->cmd_fw_url[0] != '\0') {
+            if (n->cmd_fw_sha_bad) {
+                GW_LOGW(TAG, "NCMD Firmware Update not started: the Firmware SHA-256 of the same "
+                             "NCMD is not valid");
+            } else {
+                GW_LOGW(TAG, "NCMD Firmware Update from %s", n->cmd_fw_url);
+                n->ops.firmware_update(n->ops.ctx, n->cmd_fw_url);   /* #215: the SHA came first */
+            }
+            /* gw_fw has its own copy: the whole URL goes (a token in it too) */
+            memset(n->cmd_fw_url, 0, sizeof(n->cmd_fw_url));
         }
         if (n->cmd_do_mask) {
             publish_io(n, n->cmd_do_mask);
