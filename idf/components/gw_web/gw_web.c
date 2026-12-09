@@ -2353,7 +2353,8 @@ static esp_err_t files_put(httpd_req_t *req)
     }
     esp_err_t r;
     if (e == ESP_OK) {
-        jbuf_t j = {.cap = 384 + info_cap(&f[0].info) + (n > 1 ? info_cap(&f[1].info) : 0)};
+        /* f[0] two times: in "files" and in "file" */
+        jbuf_t j = {.cap = 384 + 2 * info_cap(&f[0].info) + (n > 1 ? info_cap(&f[1].info) : 0)};
         j.b = gw_storage_malloc(j.cap);
         if (j.b == NULL) {
             r = send_json(req, dry_run ? "200 OK" : "201 Created", "{\"ok\":true}\n");
