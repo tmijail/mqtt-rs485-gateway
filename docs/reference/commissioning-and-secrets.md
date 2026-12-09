@@ -92,7 +92,7 @@ The PEM files for MQTT TLS and for the image server stay in the LittleFS partiti
 - The QEMU build also keeps the spill of store & forward in this partition, in place of the microSD card. That spill is not in the budget.
 - A file above 32768 bytes gets the status `413`. A load above the number of files or above the total gets the status `507` and the reason, for example `the maximum for all files together is 393216`. The web UI shows the reason at the file field or in the dialog of the card **Certificates**.
 - A load also examines the free space of the partition: the bytes of the new files, and 8 KiB for each file.
-- The information of a file gives the number of all its certificates. It gives the subject and the last day of the first 4 certificates only (`GW_PEM_CERTS_MAX`).
+- The information of a file gives the number of all its certificates, and the subject and the last day of the first 64 (`GW_PEM_CERTS_MAX`). A file of 32768 bytes holds 64 certificates at most in practice, also with the smallest CA certificates (EC P-256, short names). Thus the card **Certificates** shows each certificate of a file. `gw_pemfile.h` gives the calculation.
 - A replaced file keeps its name, thus the configuration does not change. The gateway uses the new content after the next restart. When the saved configuration uses the file, the new content must be of the same kind, and the client key must still agree with the client certificate.
 - The replace dialog has no Restart button (decision of the product owner). Thus the operator can replace some files and restart one time.
 - The gateway refuses to remove a file that the saved configuration uses (`409`).

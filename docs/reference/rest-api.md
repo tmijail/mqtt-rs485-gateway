@@ -261,7 +261,7 @@ Each network has these fields. The list is strongest first, with one item for ea
 |---|---|
 | `name`, `size` | The file name and its size in bytes |
 | `kind` | `certificates`, `key` (an unencrypted private key) or `other` |
-| `count`, `certs` | For certificates: the number of certificates, and the first 4 with the subject, the last day of validity (UTC) and whether the certificate is a CA |
+| `count`, `certs` | For certificates: the number of certificates, and the first 64 with the subject, the last day of validity (UTC) and whether the certificate is a CA |
 | `key_type` | For a key: for example `EC P-256` or `RSA 2048` |
 | `agrees_with` | For a key: the certificate files whose first certificate has the public key of this key |
 | `used_by` | The keys of the saved configuration that name the file, for example `mqtt.tls.ca_file`. An empty list = the file is not in use |

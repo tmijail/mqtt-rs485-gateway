@@ -150,16 +150,6 @@ bool gw_pem_text_agrees(const char *key, size_t klen, const char *cert, size_t c
     return pair_ok(key, klen, cert, clen);
 }
 
-esp_err_t gw_pem_put(const char *name, const char *data, size_t len, gw_pem_info_t *out,
-                     char *why, size_t why_cap)
-{
-    gw_pem_load_t f = {.name = name, .pem = data, .len = len};
-    char path[GW_CFG_PATH_SIZE];
-    esp_err_t r = gw_pem_load(&f, 1, false, false, path, sizeof(path), why, why_cap);
-    *out = f.info;
-    return r;
-}
-
 typedef struct {
     gw_pemsize_t *names;
     size_t count, total, cap;

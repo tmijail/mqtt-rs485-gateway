@@ -2108,6 +2108,15 @@ static void jb_used(jbuf_t *j, unsigned mask)
     jb_add(j, "]");
 }
 
+/* #443: the bytes of jb_info() and of the fields after it (agrees_with: up to FILES_MAX names,
+ * used_by, replaced) for the file @p f: the certificates that it lists, each with its subject
+ * escaped (2 bytes for each character at most) */
+static size_t info_cap(const gw_pem_info_t *f)
+{
+    size_t certs = f->count < GW_PEM_CERTS_MAX ? f->count : GW_PEM_CERTS_MAX;
+    return 300 + FILES_MAX * (GW_FILE_SIZE + 3) + certs * (2 * GW_PEM_SUBJECT_MAX + 64);
+}
+
 static void jb_info(jbuf_t *j, const gw_pem_info_t *f)
 {
     jb_add(j, "{");
@@ -2140,22 +2149,26 @@ static esp_err_t files_get(httpd_req_t *req)
     }
     names_t n = {.names = gw_storage_calloc(FILES_MAX, GW_FILE_SIZE)};
     gw_pem_info_t *info = gw_storage_calloc(FILES_MAX, sizeof(*info));
-    jbuf_t j = {.cap = 384 + FILES_MAX * (300 + GW_PEM_CERTS_MAX * (2 * GW_PEM_SUBJECT_MAX + 64))};
-    j.b = gw_storage_malloc(j.cap);
-    esp_err_t r;
-    if (n.names == NULL || info == NULL || j.b == NULL) {
-        r = send_error(req, "503 Service Unavailable", NULL, "no memory");
-    } else {
-        size_t all = gw_storage_list_files(file_name, &n);
-        gw_filerefs_t refs;
-        bool known = gw_storage_file_refs(&refs);
-        size_t total = n.total;
+    jbuf_t j = {.cap = 384};
+    size_t all = 0;
+    if (n.names != NULL && info != NULL) {
+        all = gw_storage_list_files(file_name, &n);
         for (size_t i = 0; i < n.count; i++) {
             char why[96];
             if (!gw_pem_info(n.names[i], &info[i], why, sizeof(why))) {
                 info[i].kind = GW_PEM_OTHER;
             }
+            j.cap += info_cap(&info[i]);
         }
+        j.b = gw_storage_malloc(j.cap);   /* #443: for the certificates that the files hold */
+    }
+    esp_err_t r;
+    if (n.names == NULL || info == NULL || j.b == NULL) {
+        r = send_error(req, "503 Service Unavailable", NULL, "no memory");
+    } else {
+        gw_filerefs_t refs;
+        bool known = gw_storage_file_refs(&refs);
+        size_t total = n.total;
         jb_add(&j, "{\"files\":[");
         for (size_t i = 0; i < n.count; i++) {
             jb_add(&j, "%s", i ? "," : "");
@@ -2329,7 +2342,7 @@ static esp_err_t files_put(httpd_req_t *req)
     }
     esp_err_t r;
     if (e == ESP_OK) {
-        jbuf_t j = {.cap = 384 + 2 * (300 + GW_PEM_CERTS_MAX * (2 * GW_PEM_SUBJECT_MAX + 64))};
+        jbuf_t j = {.cap = 384 + info_cap(&f[0].info) + (n > 1 ? info_cap(&f[1].info) : 0)};
         j.b = gw_storage_malloc(j.cap);
         if (j.b == NULL) {
             r = send_json(req, dry_run ? "200 OK" : "201 Created", "{\"ok\":true}\n");

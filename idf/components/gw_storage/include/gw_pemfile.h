@@ -18,7 +18,13 @@
 extern "C" {
 #endif
 
-#define GW_PEM_CERTS_MAX   4    /* certificates of a file that the information gives */
+/* #443: the certificates of a file that the information gives (the subject and the last day of
+ * each; "count" gives all of them). The smallest certificate that mbedTLS takes as a CA is an EC
+ * P-256 certificate with a name of one character and only basicConstraints: 509 bytes in PEM.
+ * GW_PEM_FILE_MAX_BYTES / 509 = 64, so the information gives each certificate of a file in
+ * practice (a CA file for a migration has the old CA and the new one). gw_pem_info_t has about
+ * 108 bytes for each certificate: keep it in the PSRAM, never on a stack. */
+#define GW_PEM_CERTS_MAX   64
 #define GW_PEM_SUBJECT_MAX 96
 
 typedef struct {
@@ -48,13 +54,6 @@ bool gw_pem_key_agrees(const char *key, const char *cert);
 /** True if the private key @p key (@p klen bytes, NUL at key[klen]) agrees with the first
  *  certificate of @p cert (NUL at cert[clen]). */
 bool gw_pem_text_agrees(const char *key, size_t klen, const char *cert, size_t clen);
-
-/**
- * The load of a file from a file field of the web UI: gw_pem_load() of one file, without a
- * replace. An existing file is not changed (ESP_ERR_INVALID_STATE). @p out gets what it holds.
- */
-esp_err_t gw_pem_put(const char *name, const char *data, size_t len, gw_pem_info_t *out,
-                     char *why, size_t why_cap);
 
 /* One file of gw_pem_load(). */
 typedef struct {

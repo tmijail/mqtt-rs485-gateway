@@ -4332,6 +4332,25 @@ test("Load a file… of the card: an error at the final load keeps the dialog op
     assert.equal(await page.getAttribute("#pf-msg", "class"), "bad");
 });
 
+test("the card shows each certificate of a CA file for a migration (18 certificates), also at 390 px (#443)", async () => {
+    const f0 = FILES0();
+    // the old CA, 16 intermediate CAs and the new CA; the soonest expiry is not in the first four
+    const certs = Array.from({ length: 18 }, (_, i) => ({ subject: `CN=ACME CA ${i + 1}, O=ACME`, not_after: i === 16 ? "2027-01-10" : "2035-01-01", ca: true }));
+    const big = { name: "migration.pem", size: 32768, kind: "certificates", count: 18, certs, used_by: [] };
+    await openFiles({ files: { ...f0, files: [...f0.files, big], count: 4 } });
+    const row = (await pfRows()).find((r) => r[0] === "migration.pem");
+    assert.equal(row[1], "18 CA certificates");
+    for (const c of certs) assert.ok(row[2].includes(c.subject), c.subject);
+    assert.ok(row[3].includes("2027-01-10 (in 36 days)"), row[3]);
+    assert.equal(await page.$$eval("#pf .pf-t tr", (rs) => rs.find((r) => r.cells[0].textContent === "migration.pem").cells[2].querySelectorAll("br").length), 17);
+    // the list of a phone: one line for each certificate, and no tab scrolls to the side
+    await page.setViewportSize({ width: 390, height: 844 });
+    const items = await page.$$eval("#pf .pf-l .fi", (fs) => fs.filter((f) => f.querySelector(".fn").textContent === "migration.pem").map((f) => [...f.querySelectorAll(":scope > .mut")].map((d) => d.textContent))[0]);
+    assert.equal(items.length, 18);
+    assert.equal(items[16], "CN=ACME CA 17, O=ACME · until 2027-01-10 (in 36 days)");
+    assert.ok((await pageWidth()) <= 390, `page width ${await pageWidth()}`);
+});
+
 test("Load a file… of the card is disabled at max_total_bytes (#443)", async () => {
     await openFiles({ files: { ...FILES0(), count: 12, total_bytes: 393216 } });
     assert.equal(await page.isDisabled("#pf-load"), true);
