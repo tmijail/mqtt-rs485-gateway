@@ -36,6 +36,10 @@ void gw_tls_cert_info(const mbedtls_x509_crt *crt, gw_tlscert_t *out);
  *  task of @p conn, and the record of @p conn is cleared. */
 void gw_tls_conn_begin(gw_tls_conn_t conn);
 
+/** The calling task ends its connection @p conn (a task that deletes itself): a later task with
+ *  the same handle is not taken for it. Nothing when another task has @p conn. */
+void gw_tls_conn_end(gw_tls_conn_t conn);
+
 /** A new connection of @p conn will start, maybe in another task: its record is cleared, and the
  *  task stays (the start of a download by URL, before its TCP connection: #445). */
 void gw_tls_conn_reset(gw_tls_conn_t conn);

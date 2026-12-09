@@ -418,7 +418,7 @@ static void tls_hs_out(const gw_tlshs_t *h, const gw_tlscert_t *c)
     }
 }
 
-static void status_tls(const gw_edge_status_t *es, bool mqtt_up)
+static __attribute__((noinline)) void status_tls(const gw_edge_status_t *es, bool mqtt_up)
 {
     const gw_tls_cfg_t *t = &s_ctx.cfg->mqtt.tls;
     gw_tlshs_t hs;

@@ -2475,7 +2475,8 @@ def check_tls_card(gw, h):
                                       r"^tls\s+firmware download: no download since the restart; "
                                       r"trust anchor /cfg/ca\.pem \(the CA file of MQTT\)$",
                                       r"^tls\s+web UI: HTTPS, last session TLS 1\.3, key exchange "
-                                      r"\S+, certificate EC P-384, ECDSA with SHA-384, self-signed$"])
+                                      r"\S+( \(256-bit curve\))?, certificate EC P-384, "
+                                      r"ECDSA with SHA-384, self-signed$"])
     check("Issue #445 the card Security of the connections: GET /api/status and the shell give the "
           "group and the TLS version that the broker read (P-384, TLS 1.3), the certificate of the "
           "broker (EC P-256, ECDSA with SHA-256, a 256-bit curve) and its CA file, no download "

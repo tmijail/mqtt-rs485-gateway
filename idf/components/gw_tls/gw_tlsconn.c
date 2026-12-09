@@ -116,6 +116,16 @@ void gw_tls_conn_begin(gw_tls_conn_t conn)
     portEXIT_CRITICAL(&s_mux);
 }
 
+void gw_tls_conn_end(gw_tls_conn_t conn)
+{
+    TaskHandle_t me = xTaskGetCurrentTaskHandle();
+    portENTER_CRITICAL(&s_mux);
+    if (s_task[conn] == me) {
+        s_task[conn] = NULL;   /* the record stays: the card gives the last download */
+    }
+    portEXIT_CRITICAL(&s_mux);
+}
+
 void gw_tls_conn_reset(gw_tls_conn_t conn)
 {
     portENTER_CRITICAL(&s_mux);

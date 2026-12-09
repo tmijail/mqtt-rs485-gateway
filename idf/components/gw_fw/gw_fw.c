@@ -1119,6 +1119,7 @@ static void *xfer_alloc(size_t size)
 
 static void download_release(void)
 {
+    gw_tls_conn_end(GW_TLS_CONN_OTA);   /* #445: the task of the download ends (nothing in another task) */
     gw_storage_free(s_ca_pem);
     s_ca_pem = NULL;
     if (s_ca_chain != NULL) {
