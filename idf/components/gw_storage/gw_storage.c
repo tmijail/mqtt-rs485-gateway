@@ -2207,7 +2207,7 @@ esp_err_t gw_storage_write_file(const char *name, const void *data, size_t len, 
         snprintf(path, sizeof(path), CFG_MOUNT "/%s", name) >= (int)sizeof(path) ||
         snprintf(tmp, sizeof(tmp), "%s.tmp", path) >= (int)sizeof(tmp)) {
         snprintf(why, why_cap, "'%s' is not a valid file name (1-%d characters A-Z a-z 0-9 . _ -, "
-                 "not .json)", name, GW_FILE_SIZE - 1);
+                 "not .json or .tmp)", name, GW_FILE_SIZE - 1);
         return ESP_ERR_INVALID_ARG;
     }
     if (len == 0 || len > GW_STORAGE_FILE_MAX) {

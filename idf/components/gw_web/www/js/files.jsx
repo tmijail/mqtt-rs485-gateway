@@ -275,7 +275,7 @@ function pfDialog(f) {
             const bad = badFile([ff, kk].filter((x) => x), max, `The maximum is ${max} bytes.`);
             if (bad) { setEx(bad); return; }
             const name = f ? f.name : n.trim(), kname = kk ? (f ? pkey : kn.trim()) : "";
-            if (!nameOk(name) || (kk && !nameOk(kname))) { setEx(<ExamBad t="the name is not correct." p="Use 1 to 32 characters: A-Z a-z 0-9 . _ -. The name cannot start with a dot or end with .json." />); return; }
+            if (!nameOk(name) || (kk && !nameOk(kname))) { setEx(<ExamBad t="the name is not correct." p="Use 1 to 32 characters: A-Z a-z 0-9 . _ -. The name cannot start with a dot or end with .json or .tmp." />); return; }
             const q = `/api/files?name=${encodeURIComponent(name)}${kk ? `&key_name=${encodeURIComponent(kname)}` : ""}${f ? "&replace=1" : ""}`;
             const text = kk ? pemJoin(ff, kk) : ff.text;
             setEx(<Busy n={kk ? 2 : 1} />);

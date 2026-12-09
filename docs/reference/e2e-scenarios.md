@@ -164,7 +164,7 @@ MQTT-4, MQTT-5 and the memory checks of #80, #84 and #91.
   - The harness loads a CA file of exactly 32768 bytes (RSA-4096 certificates and the E2E CA) with `PUT /api/files`. After a restart, the gateway connects to the TLS broker with it. `GET /api/files` gives the subject of each certificate of the file.
   - The gateway refuses a file of 32769 bytes.
   - The harness fills the worst case: 16 PEM files of exactly 393216 bytes together. Each file of the fill holds many certificates.
-  - `GET /api/files` then lists each certificate of each file (up to 64), and the stack of the web server stays above its threshold (#110).
+  - `GET /api/files` then lists each certificate of each file (up to 81), and the stack of the web server stays above its threshold (#110).
   - The gateway refuses a replace that goes above the total. In the worst case, the partition still has the space of four configuration documents of `CONFIG_GW_CONFIG_MAX_BYTES`.
 - **#80 (`GW29`):** the memory thresholds at the worst case (refer to [Memory thresholds](e2e-harness.md#memory-thresholds)), and the stacks of the web tasks (#110).
 - **#91:** the validated document prints into one block of its size.

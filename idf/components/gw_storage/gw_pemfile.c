@@ -198,7 +198,7 @@ esp_err_t gw_pem_load(gw_pem_load_t *f, size_t n, bool replace, bool dry_run, ch
     for (size_t i = 0; i < n; i++) {
         if (!gw_storage_user_file_name_ok(f[i].name)) {
             snprintf(why, why_cap, "'%s' is not a valid file name (1-%d characters A-Z a-z 0-9 . "
-                     "_ -, not .json)", f[i].name, GW_FILE_SIZE - 1);
+                     "_ -, not .json or .tmp)", f[i].name, GW_FILE_SIZE - 1);
             return ESP_ERR_INVALID_ARG;
         }
         if (!gw_pem_file_size_ok(f[i].name, f[i].len, why, why_cap)) {

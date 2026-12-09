@@ -19,12 +19,13 @@ extern "C" {
 #endif
 
 /* #443: the certificates of a file that the information gives (the subject and the last day of
- * each; "count" gives all of them). The smallest certificate that mbedTLS takes as a CA is an EC
- * P-256 certificate with a name of one character and only basicConstraints: 509 bytes in PEM.
- * GW_PEM_FILE_MAX_BYTES / 509 = 64, so the information gives each certificate of a file in
- * practice (a CA file for a migration has the old CA and the new one). gw_pem_info_t has about
- * 108 bytes for each certificate: keep it in the PSRAM, never on a stack. */
-#define GW_PEM_CERT_MIN_BYTES 509
+ * each; "count" gives all of them). The smallest certificate that mbedTLS takes as a trust
+ * anchor is an EC P-256 certificate of version 1 (no extensions) with a name of one character:
+ * 404 bytes in PEM (485 bytes with basicConstraints, as version 3). GW_PEM_FILE_MAX_BYTES / 400 =
+ * 81, so the information gives each certificate of a CA file (a CA file for a migration has the
+ * old CA and the new one). gw_pem_info_t has about 108 bytes for each certificate: keep it in the
+ * PSRAM, never on a stack. */
+#define GW_PEM_CERT_MIN_BYTES 400
 #define GW_PEM_CERTS_MAX   (GW_PEM_FILE_MAX_BYTES / GW_PEM_CERT_MIN_BYTES)
 _Static_assert(GW_PEM_CERTS_MAX <= 255, "gw_pem_info_t.count is a uint8_t");
 #define GW_PEM_SUBJECT_MAX 96
