@@ -57,7 +57,9 @@ static const char *TAG = "storage";
  * its space, with FS_SPARE blocks for the metadata of LittleFS (a second directory pair, a
  * move of a metadata pair). A larger CONFIG_GW_CONFIG_MAX_BYTES needs a smaller total. The
  * spill of store & forward to /cfg/sf (CONFIG_GW_SF_SPILL_LITTLEFS, QEMU only: the stand-in for
- * the microSD card) is not in this budget. The mount removes stale "*.tmp" files. */
+ * the microSD card) is not in this budget. The mount removes stale "*.tmp" files. The small
+ * files of the gateway (.factory-reset; .nvsmig, the NVS copy of a migration in the secure QEMU
+ * build) take the margin: 4 blocks and FS_SPARE. */
 #define FS_BLOCKS          256
 #define FS_SPARE           6
 #define FS_FILE_BLOCKS(n)  ((n) / 4088 + 1)

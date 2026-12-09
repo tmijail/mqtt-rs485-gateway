@@ -2671,9 +2671,11 @@ def check_pem_size(pki):
     fill = [pem_put(f"fill{i}.pem", pem_padded(ca, n))[0] for i, n in enumerate(sizes)] \
         if possible else []
     j1 = listing()
-    # a replace of the last copy (the smallest one) with one byte more
-    above = pem_put(f"fill{k - 1}.pem", pem_padded(ca, sizes[-1] + 1), "&replace=1") \
-        if fill else (0, {})
+    # a replace of the smallest copy with one byte more (below PEM_FILE_MAX: 16 files of the
+    # total cannot all have PEM_FILE_MAX bytes)
+    s = sizes.index(min(sizes)) if sizes else 0
+    above = pem_put(f"fill{s}.pem", pem_padded(ca, sizes[s] + 1), "&replace=1") \
+        if fill and sizes[s] < PEM_FILE_MAX else (0, {})
     free = (j1.get("fs_total_bytes") or 0) - (j1.get("fs_used_bytes") or 0)
     # LittleFS: n / 4088 + 1 blocks of 4 KiB for a file of n bytes (gw_storage.c, #443)
     need = 4 * (sdkconfig_int(ARGS.sdkconfig, "GW_CONFIG_MAX_BYTES") // 4088 + 1) * 4096

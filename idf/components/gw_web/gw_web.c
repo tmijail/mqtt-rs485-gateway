@@ -2068,12 +2068,13 @@ _Static_assert(CONFIG_GW_CONFIG_MAX_BYTES >= 2 * GW_PEM_FILE_MAX_BYTES + 1,
 typedef struct {
     char (*names)[GW_FILE_SIZE];
     size_t count;
+    size_t total;   /* #443: the bytes of all the files, as gw_pem_load counts them */
 } names_t;
 
 static void file_name(void *ctx, const char *name, size_t size)
 {
     names_t *n = ctx;
-    (void)size;
+    n->total += size;
     if (n->count < FILES_MAX) {
         snprintf(n->names[n->count++], GW_FILE_SIZE, "%s", name);
     }
@@ -2148,13 +2149,12 @@ static esp_err_t files_get(httpd_req_t *req)
         size_t all = gw_storage_list_files(file_name, &n);
         gw_filerefs_t refs;
         bool known = gw_storage_file_refs(&refs);
-        size_t total = 0;
+        size_t total = n.total;
         for (size_t i = 0; i < n.count; i++) {
             char why[96];
             if (!gw_pem_info(n.names[i], &info[i], why, sizeof(why))) {
                 info[i].kind = GW_PEM_OTHER;
             }
-            total += info[i].size;
         }
         jb_add(&j, "{\"files\":[");
         for (size_t i = 0; i < n.count; i++) {
@@ -2192,8 +2192,8 @@ static esp_err_t files_get(httpd_req_t *req)
 /* #205 #221: a body that holds a certificate (with its chain) and its private key: the key
  * block goes to @p key, the rest to @p cert (two PSRAM buffers, NUL terminated). False with the
  * reason in @p why when the body has no key block, more than one, or no certificate text. */
-static bool split_pair(const char *body, size_t len, char **cert, size_t *clen, char **key,
-                       size_t *klen, char *why, size_t why_cap)
+static bool split_pair(const char *body, size_t len, size_t cert_max, char **cert, size_t *clen,
+                       char **key, size_t *klen, char *why, size_t why_cap)
 {
     size_t off, kn;
     *cert = *key = NULL;
@@ -2221,11 +2221,12 @@ static bool split_pair(const char *body, size_t len, char **cert, size_t *clen, 
     *clen = len - kn;
     /* #443: the end of the certificate file is the same at each size: without its line ends
      * (the web UI puts one between a certificate without one and its key, pemJoin, and the text
-     * after the key block also comes here), then one line end if the limit permits it */
+     * after the key block also comes here), then one line end if the limit of the caller
+     * (@p cert_max bytes) permits it */
     while (*clen > 0 && ((*cert)[*clen - 1] == '\n' || (*cert)[*clen - 1] == '\r')) {
         (*clen)--;
     }
-    if (*clen < GW_PEM_FILE_MAX_BYTES) {
+    if (*clen < cert_max) {
         (*cert)[(*clen)++] = '\n';
     }
     (*cert)[*clen] = '\0';
@@ -2305,7 +2306,8 @@ static esp_err_t files_put(httpd_req_t *req)
         snprintf(why, sizeof(why), "no memory");
         e = ESP_ERR_NO_MEM;
     } else if (pair) {
-        if (!split_pair(body, len, &cert, &clen, &key, &klen, why, sizeof(why))) {
+        if (!split_pair(body, len, GW_PEM_FILE_MAX_BYTES, &cert, &clen, &key, &klen, why,
+                        sizeof(why))) {
             e = strcmp(why, "no memory") == 0 ? ESP_ERR_NO_MEM : ESP_ERR_INVALID_ARG;
         } else {
             f[0] = (gw_pem_load_t){.name = name, .pem = cert, .len = clen};
@@ -2512,7 +2514,8 @@ static esp_err_t web_cert_put(httpd_req_t *req)
     if (c == NULL) {
         snprintf(why, sizeof(why), "no memory");
         e = ESP_ERR_NO_MEM;
-    } else if (!split_pair(body, len, &cert, &clen, &key, &klen, why, sizeof(why))) {
+    } else if (!split_pair(body, len, GW_WEBCERT_PEM_MAX - 1, &cert, &clen, &key, &klen, why,
+                           sizeof(why))) {
         e = strcmp(why, "no memory") == 0 ? ESP_ERR_NO_MEM : ESP_ERR_INVALID_ARG;
     } else {
         e = gw_webcert_put(cert, clen, key, klen, !dry_run, c, why, sizeof(why));

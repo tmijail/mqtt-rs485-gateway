@@ -295,7 +295,7 @@ The gateway also compares the load with the saved configuration:
 | `400` | The name is not correct, the body is not PEM certificates or an unencrypted PEM private key, the key does not agree, or the content does not agree with the key of the configuration. `path` gives that key, for example `mqtt.tls.ca_file`. A body with a certificate and a key without `key_name` is also refused |
 | `409` | A file with this name exists, and `replace=1` is not in the query |
 | `413` | A file is larger than 32768 bytes |
-| `507` | The gateway holds 16 files, all the PEM files together have more than 393216 bytes after the load, there is not sufficient space in the LittleFS partition, or the write failed |
+| `507` | One of these causes: the gateway holds 16 files; after the load, all the PEM files have more than 393216 bytes; the LittleFS partition has not sufficient space; the write failed |
 
 ```sh
 curl -k -u admin:<web password> -H "X-Requested-With: curl" -X PUT \
