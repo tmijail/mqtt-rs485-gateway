@@ -2444,6 +2444,38 @@ def check_tls_resumption(gw, work):
         web.stop()
 
 
+def check_tls_card(gw):
+    """Issue #445 (refs #413) on GW12: the card Security of the connections of the web UI gets
+    the values of the real connections. GET /api/status gives the server certificate of the MQTT
+    broker (make_pki: EC P-256, signed with ECDSA and SHA-256, so the mark of a 256-bit curve),
+    its CA file, the TLS version of this HTTPS request (TLS 1.3) and the self-signed P-384
+    certificate of the gateway (#442). The key exchange group stays null: Mbed TLS 4.1 gives it
+    by no public function (#445). The shell command status gives the same values."""
+    st, _, body = http("GET", "/api/status")
+    t = (as_json(body) or {}).get("tls") or {}
+    m, o, w = (t.get(k) or {} for k in ("mqtt", "ota", "web"))
+    want_mqtt = {"key": "EC P-256", "sig": "ECDSA with SHA-256", "key_256": True, "self_signed": False}
+    want_web = {"key": "EC P-384", "sig": "ECDSA with SHA-384", "key_256": False, "self_signed": True}
+    asked, hits = gw.shell("status", [r"^tls\s+MQTT broker 10\.0\.2\.2:\d+: TLS version not known, key "
+                                      r"exchange not known, certificate EC P-256 \(256-bit curve\), "
+                                      r"ECDSA with SHA-256; trust anchor /cfg/ca\.pem$",
+                                      r"^tls\s+firmware download: no download since the restart; "
+                                      r"trust anchor /cfg/ca\.pem \(the CA file of MQTT\)$",
+                                      r"^tls\s+web UI: HTTPS, certificate EC P-384, ECDSA with SHA-384, "
+                                      r"self-signed$"])
+    check("Issue #445 the card Security of the connections: GET /api/status and the shell give the "
+          "certificate of the broker (EC P-256, ECDSA with SHA-256, a 256-bit curve) and its CA "
+          "file, no download since the restart, and the TLS 1.3 connection of this request with "
+          "the self-signed P-384 certificate of the gateway; the key exchange group stays unknown",
+          st == 200 and m.get("enabled") is True and m.get("cert") == want_mqtt
+          and m.get("ca_file") == "ca.pem" and m.get("group") is None
+          and o.get("started") is False and o.get("ca_file") == "ca.pem"
+          and o.get("ca_from_mqtt") is True and w.get("https") is True
+          and w.get("version") == "TLS 1.3" and w.get("cert") == want_web
+          and w.get("by_gateway") is True and all(hits.values()),
+          f"status {st}: {json.dumps(t)}; shell: " + " | ".join(gw.find(r"^tls\s", asked)))
+
+
 def check_tls_groups(gw, obs, node, tap, plain, pki, t0):
     """Issue #441 (stage 1 of #413) on GW12, at the server side of each connection (TlsTap): the
     key exchange groups of the MQTT client and of the HTTPS server (gw_tlsgroups.c).
@@ -2463,6 +2495,7 @@ def check_tls_groups(gw, obs, node, tap, plain, pki, t0):
           h.get("groups") == GW_CLIENT_GROUPS and h.get("shares") == [["secp384r1"]]
           and h.get("hrr") is None and h.get("group") == "secp384r1" and h.get("version") == "1.3",
           f"groups {h.get('groups')}; {hello_text(h)}")
+    check_tls_card(gw)
 
     web = TlsTap(HTTPS_PORT)
     res = {}
