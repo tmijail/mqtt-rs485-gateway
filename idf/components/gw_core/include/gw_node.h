@@ -295,11 +295,13 @@ typedef struct {
     bool cmd_reboot;
     uint8_t cmd_do_mask;
     bool cmd_scan_rate;                /* NCMD carried Scan Rate: confirm it with NDATA */
-    /* FW-1, #454: the first valid Firmware Update URL of the NCMD ("" = none), a copy out of the
-     * decoder's buffer. The update starts after spb_decode() returned, so that gw_fw and its log
-     * lines do not run on top of the decode frames (the lowest stack point of the Sparkplug
-     * task). Up to the codec's limit: a URL of 256 characters still reaches firmware_update,
-     * which refuses it with its own reason (#87). In PSRAM with the node (issue #80). */
+    /* #454: the gw_fw operations of an NCMD run after spb_decode() returned, not in its metric
+     * callback, so that gw_fw (the flash, LittleFS, its log lines) does not run on top of the
+     * decode frames, the lowest stack point of the Sparkplug task. */
+    bool cmd_boot_other;               /* #144 item 6: Boot Other Slot */
+    /* FW-1: the first valid Firmware Update URL ("" = none), a copy out of the decoder's buffer,
+     * up to the codec's limit: a URL of 256 characters still reaches firmware_update, which
+     * refuses it with its own reason (#87). In PSRAM with the node (issue #80). */
     char cmd_fw_url[SPB_STRING_MAX + 1];
 } gw_node_t;
 

@@ -57,8 +57,7 @@ An update is one of the ways to put a new firmware on the gateway. A flash over 
 
 **The SHA-256 of the user (#215).**
 
-- The NCMD `Node Control/Firmware SHA-256` gives the SHA-256 of the image file, in the same NCMD as the URL or in an earlier one. The engine starts the update only after it read all the metrics of the NCMD.
-- When the NCMD has other metrics too, the update starts after the engine read all the metrics. Then the engine confirms the DOs and the Scan Rate with an NDATA, and does the rebirth or the reboot (#454).
+- The NCMD `Node Control/Firmware SHA-256` gives the SHA-256 of the image file, in the same NCMD as the URL or in an earlier one. The engine starts the update only after it read all the metrics of the NCMD. Then it confirms the other metrics of the NCMD (DO and Scan Rate NDATA), and does a rebirth or a reboot of the same NCMD (#454).
 - The value is 64 hexadecimal characters, capital or small letters. An empty value removes the check.
 - The gateway discards a value that is not valid, with the cause in the log. Then the URL of the same NCMD starts no update (`tck-id-operational-behavior-data-commands-ncmd-metric-value`).
 - The web UI and the API give the same check: the key `sha256` of `POST /api/firmware`, or the header `X-Image-SHA256` of an upload.

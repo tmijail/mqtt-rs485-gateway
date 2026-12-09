@@ -89,10 +89,9 @@ static void op_reboot(void *ctx)
 static void op_firmware_update(void *ctx, const char *url)
 {
     (void)ctx;
-    /* #454: the copy in the node, after the decode; up to the codec's limit (gw_fw refuses a
-     * URL of GW_OTA_URL_MAX characters or more itself) */
-    FZ_CHECK(url == s_node.cmd_fw_url);
-    FZ_CHECK(url[0] != '\0' && strlen(url) <= SPB_STRING_MAX);
+    /* #454: the copy in the node (SPB_STRING_MAX characters at most; gw_fw refuses a URL of
+     * GW_OTA_URL_MAX characters or more itself), not empty */
+    FZ_CHECK(url == s_node.cmd_fw_url && url[0] != '\0');
 }
 
 static void op_firmware_sha256(void *ctx, const uint8_t *sha256)

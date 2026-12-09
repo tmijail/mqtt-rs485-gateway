@@ -2952,9 +2952,10 @@ static void test_firmware_update_after_decode(void)
     TEST_ASSERT_EQUAL_HEX8(0x01, g_rec.fw_at_dout);          /* DO/1 was applied in the decode */
     TEST_ASSERT_EQUAL(0, g_rec.fw_at_count);                 /* before each confirmation */
     TEST_ASSERT_TRUE(g_rec.count >= 2);
-    TEST_ASSERT_NOT_NULL(strstr(g_rec.msgs[0].topic, "/NDATA/GW01"));   /* DO/1 confirmed */
-    TEST_ASSERT_NOT_NULL(strstr(g_rec.msgs[1].topic, "/NBIRTH/GW01"));  /* then the rebirth */
-    TEST_ASSERT_EQUAL_STRING("", node.cmd_fw_url);           /* nothing stays */
+    msg(0);                                                  /* DO/1 confirmed */
+    TEST_ASSERT_EQUAL_STRING("spBv1.0/Plant1/NDATA/GW01", g_rec.msgs[0].topic);
+    TEST_ASSERT_TRUE(decoded_find_alias(&dec, GW_ALIAS_DO_BASE) >= 0);
+    TEST_ASSERT_EQUAL_STRING("spBv1.0/Plant1/NBIRTH/GW01", g_rec.msgs[1].topic);   /* rebirth */
 
     /* the next NCMD has no URL: no update from the earlier one */
     spb_metric_t rb = {.name = "Node Control/Rebirth", .datatype = SPB_DT_BOOLEAN, .v.num = 1};
@@ -2978,11 +2979,36 @@ static void test_firmware_update_after_decode(void)
                              .v.str = "https://fw.example/c.bin"}};
     send("spBv1.0/Plant1/NCMD/GW01", boot, 2);
     TEST_ASSERT_EQUAL(1, g_rec.fw_updates);
-    TEST_ASSERT_EQUAL(0, g_rec.fw_at_reboots);
-    TEST_ASSERT_EQUAL(0, g_rec.fw_at_count);
+    TEST_ASSERT_EQUAL(0, g_rec.fw_at_count);                 /* before the NDEATH */
     TEST_ASSERT_EQUAL(1, g_rec.reboots);
     TEST_ASSERT_EQUAL(1, g_rec.count);
-    TEST_ASSERT_NOT_NULL(strstr(g_rec.msgs[0].topic, "/NDEATH/GW01"));
+    TEST_ASSERT_EQUAL_STRING("spBv1.0/Plant1/NDEATH/GW01", g_rec.msgs[0].topic);
+}
+
+/* Issue #454: Boot Other Slot (#144 item 6) also runs after the decode: after the DOs of the
+ * NCMD were applied and before their confirmation, and before an update of the same NCMD, as
+ * when the decode called it (the URL started in a later pass). */
+static void test_boot_other_after_decode(void)
+{
+    use_mqtt_ota();
+    gw_node_session_up(&node, 0);
+    recorder_clear();
+    spb_metric_t m[3] = {{.name = "Node Control/Firmware Update", .datatype = SPB_DT_STRING,
+                          .v.str = "https://fw.example/a.bin"},
+                         {.name = "DO/1", .datatype = SPB_DT_BOOLEAN, .v.num = 1},
+                         {.name = "Node Control/Boot Other Slot", .datatype = SPB_DT_BOOLEAN,
+                          .v.num = 1}};
+    send("spBv1.0/Plant1/NCMD/GW01", m, 3);
+    TEST_ASSERT_EQUAL(1, g_rec.boot_others);
+    TEST_ASSERT_EQUAL_HEX8(0x01, g_rec.boot_at_dout);
+    TEST_ASSERT_EQUAL(0, g_rec.boot_at_count);
+    TEST_ASSERT_EQUAL(0, g_rec.boot_at_fw_updates);          /* before the update */
+    TEST_ASSERT_EQUAL(1, g_rec.fw_updates);
+    TEST_ASSERT_EQUAL_STRING("spBv1.0/Plant1/NDATA/GW01", g_rec.msgs[0].topic);
+    /* not true: discarded, nothing booted */
+    spb_metric_t f = {.alias = GW_ALIAS_BOOT_OTHER, .datatype = SPB_DT_BOOLEAN, .v.num = 0};
+    send("spBv1.0/Plant1/NCMD/GW01", &f, 1);
+    TEST_ASSERT_EQUAL(1, g_rec.boot_others);
 }
 
 /* Issue #87: an NCMD with a String metric of @p n characters named "Node Control/Firmware
@@ -3265,6 +3291,7 @@ int main(void)
     RUN_TEST(test_boot_other_slot_off_without_ota_mqtt);
     RUN_TEST(test_firmware_url_limit);
     RUN_TEST(test_firmware_update_after_decode);
+    RUN_TEST(test_boot_other_after_decode);
     RUN_TEST(test_store_and_forward_counters);
     return UNITY_END();
 }

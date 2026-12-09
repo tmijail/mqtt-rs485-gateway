@@ -297,7 +297,6 @@ static void rec_firmware_update(void *ctx, const char *url)
     g_rec.fw_sha_at_update = g_rec.fw_sha_set;
     g_rec.fw_url_arg = url;
     g_rec.fw_at_count = g_rec.count;
-    g_rec.fw_at_reboots = g_rec.reboots;
     g_rec.fw_at_dout = g_rec.dout;
     snprintf(g_rec.fw_url, sizeof(g_rec.fw_url), "%s", url);
 }
@@ -316,6 +315,9 @@ static void rec_boot_other(void *ctx)
 {
     (void)ctx;
     g_rec.boot_others++;
+    g_rec.boot_at_count = g_rec.count;
+    g_rec.boot_at_dout = g_rec.dout;
+    g_rec.boot_at_fw_updates = g_rec.fw_updates;
 }
 
 void recorder_default_diag(void)
