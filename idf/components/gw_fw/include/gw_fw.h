@@ -177,10 +177,11 @@ void gw_fw_run_mapped(void (*fn)(void *), void *arg);
 
 void gw_fw_get_status(gw_fw_status_t *out);
 
-/** Issue #445: the trust anchor of a download by URL: the name of the CA file (ota.ca_file, or
- *  mqtt.tls.ca_file: @p from_mqtt true), or NULL for the public root CAs. @p started: a download
- *  by URL started since the boot. Any task, after gw_fw_init(). */
-const char *gw_fw_url_trust(bool *from_mqtt, bool *started);
+/** Issue #445: the trust anchor of a download by URL with the configuration @p cfg: the name of
+ *  the CA file (ota.ca_file, or mqtt.tls.ca_file when TLS of MQTT is on: @p from_mqtt true), or
+ *  NULL for the public root CAs. @p started: a download by URL started since the boot. Any task,
+ *  also before gw_fw_init(). gw_fw_init() takes the CA file of the downloads from it. */
+const char *gw_fw_url_trust(const gw_config_t *cfg, bool *from_mqtt, bool *started);
 
 /** A new image is on trial (TESTING, CONFIRMING or REJECTED). */
 bool gw_fw_on_trial(void);

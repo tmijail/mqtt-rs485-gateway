@@ -440,7 +440,7 @@ static void status_tls(const gw_edge_status_t *es, bool mqtt_up)
         out("; trust anchor %s%s\n", t->ca_file[0] ? "/cfg/" : "public root CAs", t->ca_file);
     }
     bool from_mqtt, started;
-    const char *ca = gw_fw_url_trust(&from_mqtt, &started);
+    const char *ca = gw_fw_url_trust(s_ctx.cfg, &from_mqtt, &started);
     gw_tls_get_last(GW_TLS_CONN_OTA, &hs, &cert);
     out("tls      firmware download: ");
     if (!started) {

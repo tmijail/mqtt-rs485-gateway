@@ -2890,6 +2890,7 @@ static struct {
 } s_sess_tls[WEB_TLS_SESSIONS];
 static unsigned s_sess_next;
 static gw_tlshs_t s_web_last;   /* the last session with a successful handshake (the shell) */
+static portMUX_TYPE s_web_last_mux = portMUX_INITIALIZER_UNLOCKED;   /* s_web_last: two tasks */
 
 static void sess_tls_free(int fd)
 {
@@ -2921,7 +2922,9 @@ static void https_session(esp_https_server_user_cb_arg_t *a)
     }
     s_sess_tls[slot].fd = fd + 1;
     gw_tls_get_last(GW_TLS_CONN_WEB, &s_sess_tls[slot].hs, NULL);
+    portENTER_CRITICAL(&s_web_last_mux);
     s_web_last = s_sess_tls[slot].hs;
+    portEXIT_CRITICAL(&s_web_last_mux);
 }
 
 /* #445: the handshake of the session of @p req, NULL when it is not known */
@@ -2942,7 +2945,9 @@ bool gw_web_tls_cert(gw_tlscert_t *out, gw_tlshs_t *last)
     if (!s_https || !gw_webcert_tls(out, &made_here)) {
         return false;
     }
-    *last = s_web_last;   /* a copy of a struct of the server task: a torn value is only text */
+    portENTER_CRITICAL(&s_web_last_mux);
+    *last = s_web_last;
+    portEXIT_CRITICAL(&s_web_last_mux);
     return true;
 }
 
@@ -3010,7 +3015,7 @@ static __attribute__((noinline)) void status_tls(out_t *o, httpd_req_t *req,
     outf(o, ",\"ca_file\":");
     out_str(o, c->mqtt.tls.ca_file);
     bool from_mqtt, started;
-    const char *ca = gw_fw_url_trust(&from_mqtt, &started);
+    const char *ca = gw_fw_url_trust(c, &from_mqtt, &started);
     gw_tls_get_last(GW_TLS_CONN_OTA, &hs, &cert);
     outf(o, "},\"ota\":{\"started\":%s,", started ? "true" : "false");
     tls_hs(o, &hs);

@@ -135,20 +135,10 @@ static int conn_of_task_locked(void)
     return -1;
 }
 
-int __real_mbedtls_ssl_handshake(mbedtls_ssl_context *ssl);
-int __wrap_mbedtls_ssl_handshake(mbedtls_ssl_context *ssl);
-int __wrap_mbedtls_ssl_handshake(mbedtls_ssl_context *ssl)
+/* the end of a call of the handshake of connection @p c with the result @p r. Not inlined: its
+ * frame (a certificate) is not on the stack during the handshake, the deepest path of the task */
+static __attribute__((noinline)) void hs_leave(int c, mbedtls_ssl_context *ssl, int r)
 {
-    portENTER_CRITICAL(&s_mux);
-    int c = conn_of_task_locked();
-    /* false also for a call after the handshake, for a post-handshake message (a NewSessionTicket
-     * of TLS 1.3, ssl_msg.c): the record stays until gw_tls_conn_begin() */
-    bool track = c >= 0 && gw_tlsrec_enter(&s_rec[c]);
-    portEXIT_CRITICAL(&s_mux);
-    int r = __real_mbedtls_ssl_handshake(ssl);
-    if (!track) {
-        return r;
-    }
     gw_tlscert_t cert = {0};
     const mbedtls_x509_crt *peer = r == 0 ? mbedtls_ssl_get_peer_cert(ssl) : NULL;
     if (peer != NULL) {
@@ -165,6 +155,22 @@ int __wrap_mbedtls_ssl_handshake(mbedtls_ssl_context *ssl)
         s_cert[c] = cert;
     }
     portEXIT_CRITICAL(&s_mux);
+}
+
+int __real_mbedtls_ssl_handshake(mbedtls_ssl_context *ssl);
+int __wrap_mbedtls_ssl_handshake(mbedtls_ssl_context *ssl);
+int __wrap_mbedtls_ssl_handshake(mbedtls_ssl_context *ssl)
+{
+    portENTER_CRITICAL(&s_mux);
+    int c = conn_of_task_locked();
+    /* false also for a call after the handshake, for a post-handshake message (a NewSessionTicket
+     * of TLS 1.3, ssl_msg.c): the record stays until gw_tls_conn_begin() */
+    bool track = c >= 0 && gw_tlsrec_enter(&s_rec[c]);
+    portEXIT_CRITICAL(&s_mux);
+    int r = __real_mbedtls_ssl_handshake(ssl);
+    if (track) {
+        hs_leave(c, ssl, r);
+    }
     return r;
 }
 

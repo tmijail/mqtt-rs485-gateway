@@ -102,7 +102,6 @@ static char *s_ca_pem;                 /* read for a download only (#80), freed 
 static mbedtls_x509_crt *s_ca_chain;   /* s_ca_pem parsed by the download task (#441), PSRAM */
 static const char *s_ca_name;          /* CA file of the update server, NULL: public CAs */
 static const char *s_ca_key;           /* its configuration key, for the messages */
-static bool s_ca_from_mqtt;            /* #445: s_ca_name is mqtt.tls.ca_file (no ota.ca_file) */
 static atomic_bool s_url_started;      /* #445: a download by URL started since the boot */
 /* Issue #215: the SHA-256 that the running transfer must agree with (s_sha_on) */
 static bool s_sha_on;
@@ -1365,11 +1364,11 @@ esp_err_t gw_fw_start_url(const char *url, const uint8_t *sha256, bool force, ch
     return ESP_OK;
 }
 
-const char *gw_fw_url_trust(bool *from_mqtt, bool *started)
+const char *gw_fw_url_trust(const gw_config_t *cfg, bool *from_mqtt, bool *started)
 {
-    *from_mqtt = s_ca_from_mqtt;
+    *from_mqtt = cfg->ota.ca_file[0] == '\0' && cfg->mqtt.tls.enabled && cfg->mqtt.tls.ca_file[0];
     *started = atomic_load(&s_url_started);
-    return s_ca_name;
+    return cfg->ota.ca_file[0] ? cfg->ota.ca_file : *from_mqtt ? cfg->mqtt.tls.ca_file : NULL;
 }
 
 /* ---------- upload (web server task) ---------- */
@@ -1855,12 +1854,10 @@ esp_err_t gw_fw_init(const gw_config_t *cfg, bool mqtt, const gw_fw_hooks_t *hoo
     }
     gw_storage_set_commit_hook(on_commit);   /* issue #144 item 1 */
 
-    const char *ca = cfg->ota.ca_file[0] ? cfg->ota.ca_file
-                     : cfg->mqtt.tls.enabled && cfg->mqtt.tls.ca_file[0] ? cfg->mqtt.tls.ca_file
-                                                                          : NULL;
+    bool from_mqtt, started;
+    const char *ca = gw_fw_url_trust(cfg, &from_mqtt, &started);
     s_ca_name = ca;
-    s_ca_from_mqtt = ca != NULL && cfg->ota.ca_file[0] == '\0';
-    s_ca_key = s_ca_from_mqtt ? "mqtt.tls.ca_file" : "ota.ca_file";
+    s_ca_key = from_mqtt ? "mqtt.tls.ca_file" : "ota.ca_file";
     ESP_LOGI(TAG, "firmware %s in %s; updates by URL trust %s%s; updates from MQTT %s (ota.mqtt)",
              s_st.running, s_st.slot, ca != NULL ? "/cfg/" : "the public root CAs",
              ca != NULL ? ca : "", mqtt ? "on" : "off");
