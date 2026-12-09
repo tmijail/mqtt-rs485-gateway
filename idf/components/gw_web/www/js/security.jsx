@@ -19,7 +19,7 @@ const Gap = ({ t }) => <td colspan="3" class="gap">{t}</td>;
 const Trust = ({ t }) => <td data-l="Trust anchor">{lines(t)}</td>;
 /* decision (e): a connection without TLS, and the link to the card that turns it on */
 const NoTls = ({ what, cc, card }) => <td colspan="4" class="gap"><span class="warn">No TLS: the connection is not encrypted</span>
-    <br />{`Turn on ${what} in `}<a href={`#cc-${cc}`} onClick={(e) => goCard(e, cc)}>{`Configuration › ${card}`}</a>.</td>;
+    <br />{`Turn on ${what} in `}<a href={`#c-${cc}`} onClick={(e) => goCard(e, cc)}>{`Configuration › ${card}`}</a>.</td>;
 const Row = ({ name, sub, children }) => <tr><th scope="row">{name}{sub && <div class="mut mk">{sub}</div>}</th>{children}</tr>;
 
 function Security({ s }) {

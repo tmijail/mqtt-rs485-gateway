@@ -45,7 +45,7 @@
        "make sure that esp-tls still calls mbedtls_ssl_handshake() and that Mbed TLS still computes " \
        "each key agreement with psa_raw_key_agreement(), then change this check"
 #endif
-#if !CONFIG_MBEDTLS_SSL_KEEP_PEER_CERTIFICATE || CONFIG_MBEDTLS_DYNAMIC_FREE_PEER_CERT
+#if !CONFIG_MBEDTLS_SSL_KEEP_PEER_CERTIFICATE
 #error "issue #445: mbedtls_ssl_get_peer_cert() needs the peer certificate after the handshake"
 #endif
 
@@ -93,6 +93,15 @@ void gw_tls_cert_info(const mbedtls_x509_crt *crt, gw_tlscert_t *out)
                        memcmp(crt->issuer_raw.p, crt->subject_raw.p, crt->subject_raw.len) == 0;
 }
 
+/* the record of @p conn cleared. Under s_mux */
+static void clear_locked(gw_tls_conn_t conn)
+{
+    gw_tlsrec_begin(&s_rec[conn]);
+    if (conn < GW_TLS_CONN_WEB) {
+        memset(&s_cert[conn], 0, sizeof(s_cert[conn]));
+    }
+}
+
 void gw_tls_conn_begin(gw_tls_conn_t conn)
 {
     TaskHandle_t me = xTaskGetCurrentTaskHandle();
@@ -103,10 +112,14 @@ void gw_tls_conn_begin(gw_tls_conn_t conn)
         }
     }
     s_task[conn] = me;
-    gw_tlsrec_begin(&s_rec[conn]);
-    if (conn < GW_TLS_CONN_WEB) {
-        memset(&s_cert[conn], 0, sizeof(s_cert[conn]));
-    }
+    clear_locked(conn);
+    portEXIT_CRITICAL(&s_mux);
+}
+
+void gw_tls_conn_reset(gw_tls_conn_t conn)
+{
+    portENTER_CRITICAL(&s_mux);
+    clear_locked(conn);
     portEXIT_CRITICAL(&s_mux);
 }
 

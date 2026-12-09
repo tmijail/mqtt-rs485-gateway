@@ -423,7 +423,9 @@ static void status_tls(const gw_edge_status_t *es, bool mqtt_up)
     const gw_tls_cfg_t *t = &s_ctx.cfg->mqtt.tls;
     gw_tlshs_t hs;
     gw_tlscert_t cert;
-    out("tls      MQTT broker %s:%u: ", es->host, es->port);
+    /* before the first attempt (no valid clock yet): the broker of the configuration */
+    out("tls      MQTT broker %s:%u: ", es->host != NULL ? es->host : s_ctx.cfg->mqtt.host,
+        es->host != NULL ? es->port : s_ctx.cfg->mqtt.port);
     if (!t->enabled) {
         out("no TLS, the connection is not encrypted\n");
     } else {
@@ -548,8 +550,8 @@ static int cmd_status(int argc, char **argv)
             out("mqtt     broker %u/%u %s:%u%s, %u failed attempt(s) in a row\n", es.broker + 1u,
                 es.broker_count, es.host, es.port, s_ctx.cfg->mqtt.tls.enabled ? " (TLS)" : "",
                 es.failures);
-            status_tls(&es, (f & GW_ST_MQTT_UP) != 0);
         }
+        status_tls(&es, (f & GW_ST_MQTT_UP) != 0);
         if (es.max_packet != 0 || es.oversize != 0) {
             out("limit    broker Maximum Packet Size %lu B; %lu message(s) too large, not "
                 "published%s%s%s\n",

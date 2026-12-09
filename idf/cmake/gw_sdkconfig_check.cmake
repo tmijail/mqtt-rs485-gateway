@@ -27,6 +27,9 @@ set(GW_SDKCONFIG_REQUIRED
     MBEDTLS_ECP_DP_SECP384R1_ENABLED
     # #442: the self-signed HTTPS certificate is signed with ECDSA and SHA-384 (gw_webcert.c)
     MBEDTLS_SHA384_C
+    # #445: the wrap of mbedtls_ssl_handshake reads the certificate of the server after the
+    # handshake (mbedtls_ssl_get_peer_cert, gw_tlsconn.c)
+    MBEDTLS_SSL_KEEP_PEER_CERTIFICATE
     # #448: TLS 1.3 session tickets of the HTTPS server only with psk_dhe_ke; a stale
     # sdkconfig must not bring psk_ke (no forward secrecy) or early data (0-RTT) into the build
     MBEDTLS_CLIENT_SSL_SESSION_TICKETS

@@ -153,6 +153,7 @@ MQTT-4, MQTT-5 and the memory checks of #80, #84 and #91.
   - The HTTPS server, with `openssl s_client`: a TLS 1.3 client with X25519 and P-384 and an X25519 key share gets a HelloRetryRequest for P-384, then P-384. A TLS 1.2 client gets P-384. A client with only X25519 or only P-256 gets no session. The default groups of OpenSSL must also give a session.
   - The stacks of the web tasks after these handshakes (#110).
   - A broker with X25519 only (a TLS server of the harness in front of the plain listener): the MQTT client gets a HelloRetryRequest for X25519 and connects again.
+- **#445 (`GW12`):** the card **Security of the connections**. `GET /api/status` and the shell command `status` give the group and the TLS version that the broker side read, the certificate of the broker and its CA file. They also give the TLS 1.3 connection of the request, with a group of the server list, and the certificate of the gateway. After the HelloRetryRequest of the broker with X25519 only, the group is x25519 with the mark of a 256-bit curve.
 - **#448 (`GW12`):** the TLS 1.3 session resumption of the HTTPS server, at the client and at the server side of each connection:
   - A TLS 1.3 client gets a NewSessionTicket. Its next 5 connections resume the session with `psk_dhe_ke`: the ServerHello has a `pre_shared_key` and a P-384 key share.
   - A client with X25519 and P-384 and an X25519 key share resumes after the HelloRetryRequest for P-384. A client that offers `psk_ke` and `psk_dhe_ke` gets `psk_dhe_ke`. A TLS 1.2 client gets no ticket and no resumption. A TLS 1.2 ClientHello of the harness with a TLS 1.3 ticket gets a `handshake_failure` alert. The same ClientHello without a ticket gets a full handshake.
@@ -226,6 +227,7 @@ Node `GW40`, with its own broker and HTTPS image server.
 - **#454, limit:** after a restart, the shell cannot read the stack of the old image, so the check comes before the last update. The last update runs the same steps in the `sparkplug` task, and then the restart. Each restart runs the same code. With the spill on, the restart logs the stack after a complete flush to the card ([sf, sf spill and stack margin](#sf-sf-spill-and-stack-margin)). No check measures the NDEATH and the DISCONNECT after that log.
 - An update by NCMD with the CA from `ota.ca_file`: progress, `testing`, then `installed` by the self-check. After a power cut, the image stays.
 - **#454:** after this update, the `sparkplug` stack of the new image keeps at least 1 KB free. This value starts at the boot of the new image. The new image does not do an update by NCMD.
+- **#445:** after the updates that got 404, `GET /api/status` gives the last handshake of the download: the group and the TLS version that the image server read, the certificate of the server and `ota.ca_file`.
 - **#441:** each connection of this download offers the client list (13 groups, P-384 first) with one P-384 key share, and the image server selects P-384 without a HelloRetryRequest. The download task logs the margin of its stack.
 
 ## FW-1 OTA by web upload

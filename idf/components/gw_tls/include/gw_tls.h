@@ -36,6 +36,10 @@ void gw_tls_cert_info(const mbedtls_x509_crt *crt, gw_tlscert_t *out);
  *  task of @p conn, and the record of @p conn is cleared. */
 void gw_tls_conn_begin(gw_tls_conn_t conn);
 
+/** A new connection of @p conn will start, maybe in another task: its record is cleared, and the
+ *  task stays (the start of a download by URL, before its TCP connection: #445). */
+void gw_tls_conn_reset(gw_tls_conn_t conn);
+
 /** The last successful handshake of @p conn (all 0 while a handshake runs and after one that
  *  failed: no value of an earlier connection stays), and, when @p cert is not NULL, the server
  *  certificate of a client (an empty key: not known). Any task. */

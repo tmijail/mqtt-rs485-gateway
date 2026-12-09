@@ -1358,6 +1358,8 @@ esp_err_t gw_fw_start_url(const char *url, const uint8_t *sha256, bool force, ch
         snprintf(why, cap, "no memory for the update task");
         return ESP_ERR_NO_MEM;
     }
+    /* #445: no value of an earlier download stays when this one fails before its handshake */
+    gw_tls_conn_reset(GW_TLS_CONN_OTA);
     atomic_store(&s_url_started, true);
     return ESP_OK;
 }

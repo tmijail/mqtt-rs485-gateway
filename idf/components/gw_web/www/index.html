@@ -309,7 +309,7 @@ button.coll .car{display:inline-block;width:1.1em;color:var(--mut)}
  <div class="card cc" data-cc="v6" data-t="IPv6"><div class="grid" id="f-v6"></div></div>
  <div class="card cc" data-cc="ntp" data-t="Time"><div id="f-ntp"></div></div>
  <div class="grp">MQTT and Sparkplug</div>
- <div class="card cc" data-cc="mqtt" data-t="MQTT"><div class="grid" id="f-mqtt"></div>
+ <div class="card cc" data-cc="mqtt" data-t="MQTT" id="c-mqtt"><div class="grid" id="f-mqtt"></div>
   <div class="tsec"><h2 class="lbl">Backup brokers<button type="button" class="qi" data-x="bk" data-t="Backup brokers" aria-label="About Backup brokers" aria-expanded="false" aria-controls="xpl">?</button></h2>
    <div id="f-bk" data-perr="mqtt.backup_brokers" tabindex="-1"><div id="f-bkm" style="display:contents"></div></div><div class="grid" id="f-bk2" style="margin-top:10px"></div></div>
   <div class="tsec"><h2 class="lbl">TLS<button type="button" class="qi" data-x="tls" data-t="TLS" aria-label="About TLS" aria-expanded="false" aria-controls="xpl">?</button></h2>
@@ -323,7 +323,7 @@ button.coll .car{display:inline-block;width:1.1em;color:var(--mut)}
    <div class="grid" id="f-sf" data-perr="sparkplug.store_forward" tabindex="-1"><div id="f-sfm" style="display:contents"></div></div></div></div>
  <div class="card cc" data-cc="ota" data-t="Firmware updates" id="c-ota"><div class="grid" id="f-ota"></div><div id="ota-msg" class="mut" aria-live="polite"></div><p class="mut" style="margin:10px 0 0">Install an image in the card Firmware of the Status tab.</p></div>
  <div class="grp">Services</div>
- <div class="card cc" data-cc="web" data-t="Web interface"><div class="grid" id="f-web"></div></div>
+ <div class="card cc" data-cc="web" data-t="Web interface" id="c-web"><div class="grid" id="f-web"></div></div>
  <!-- #205 #221: the card Certificates. Its buttons change the gateway at once, without Save and restart -->
  <div class="card cc" data-cc="certs" data-t="Certificates" id="certs"><p class="mut" style="margin:0 0 8px">The buttons of this card change the gateway at once. They do not wait for Save and restart.</p>
   <h2 class="lbl">HTTPS certificate of this page<button type="button" class="qi" data-x="wcert" data-t="HTTPS certificate of this page" aria-label="About HTTPS certificate of this page" aria-expanded="false" aria-controls="xpl">?</button></h2><div id="wc"><p class="mut">Reading…</p></div>
