@@ -81,7 +81,9 @@ void gw_tlsrec_begin(gw_tlsrec_t *r);
 
 /** A call of the handshake function. False after a handshake that succeeded: a call for a
  *  post-handshake message (a NewSessionTicket of TLS 1.3), which changes nothing. True: the call
- *  is a part of a new handshake (or of the one that waits for data), and the record is cleared. */
+ *  is a part of a new handshake, or of the handshake that waits for data. Then `last` is empty
+ *  (gw_tlsrec_begin or a failure cleared it), and a key agreement of an earlier call of the same
+ *  handshake stays. */
 bool gw_tlsrec_enter(gw_tlsrec_t *r);
 
 /** A key agreement with an ephemeral key of @p kind and @p bits. Only inside a handshake; the
