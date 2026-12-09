@@ -410,7 +410,7 @@ static void tls_hs_out(const gw_tlshs_t *h, const gw_tlscert_t *c)
     if (gw_tlsinfo_hs_group(h, g, sizeof(g), &g256)) {
         out("%s%s", g, g256 ? " (256-bit curve)" : "");
     } else {
-        out("%s", h->done && !h->kx ? "none (resumed session)" : "not known");
+        out("not known");   /* also without a key agreement: as gw_web.c tls_hs() */
     }
     if (c->key[0] != '\0') {
         out(", certificate %s%s, %s%s", c->key, c->key_256 ? " (256-bit curve)" : "", c->sig,
@@ -457,8 +457,13 @@ static void status_tls(const gw_edge_status_t *es, bool mqtt_up)
     } else if (s_ctx.starting) {
         out("tls      web UI: the web server is starting\n");
     } else if (gw_web_tls_cert(&cert, &hs)) {
-        out("tls      web UI: HTTPS, last session ");
-        tls_hs_out(&hs, &cert);
+        if (hs.done) {
+            out("tls      web UI: HTTPS, last session ");
+            tls_hs_out(&hs, &cert);
+        } else {
+            out("tls      web UI: HTTPS, no session since the restart, certificate %s, %s",
+                cert.key, cert.sig);
+        }
         out("\n");
     } else if (s_ctx.cfg->web.https) {
         out("tls      web UI: no TLS: web.https is on, but the server has no certificate and uses "

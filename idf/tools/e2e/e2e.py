@@ -2483,7 +2483,7 @@ def check_tls_card(gw, h):
           "server list and the self-signed P-384 certificate of the gateway",
           st == 200 and group == "P-384" and m.get("enabled") is True
           and m.get("version") == "TLS 1.3" and m.get("group") == group
-          and m.get("group_256") is False and m.get("no_kx") is False and m.get("cert") == want_mqtt
+          and m.get("group_256") is False and m.get("cert") == want_mqtt
           and m.get("ca_file") == "ca.pem" and o.get("started") is False and o.get("group") is None
           and o.get("ca_file") == "ca.pem" and o.get("ca_from_mqtt") is True
           and w.get("https") is True and w.get("version") == "TLS 1.3"
@@ -5820,7 +5820,7 @@ def run_ota(args, work, part):
               "certificate of the server (EC P-256, ECDSA with SHA-256) and ota.ca_file",
               st == 200 and o.get("started") is True and h.get("group")
               and o.get("group") == CARD_GROUP.get(h.get("group"))
-              and o.get("version") == f"TLS {h.get('version')}" and o.get("no_kx") is False
+              and o.get("version") == f"TLS {h.get('version')}"
               and o.get("cert") == {"key": "EC P-256", "sig": "ECDSA with SHA-256",
                                     "key_256": True, "self_signed": False}
               and o.get("ca_file") == "ca.pem" and o.get("ca_from_mqtt") is False,

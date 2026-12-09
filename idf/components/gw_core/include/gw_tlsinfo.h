@@ -98,6 +98,24 @@ void gw_tlsrec_leave(gw_tlsrec_t *r, gw_tlsrec_result_t result, uint16_t version
  *  handshake, no key agreement, a key of no TLS group). @p is_256: the mark "256-bit curve". */
 bool gw_tlsinfo_hs_group(const gw_tlshs_t *h, char *out, size_t cap, bool *is_256);
 
+/** One HTTPS session of the web server (#445): its socket and the values of its handshake. A
+ *  table of them gives the row "Web UI" of the card for the session of a request. */
+typedef struct {
+    int fd;              /* the socket + 1; 0: a free entry */
+    gw_tlshs_t hs;
+} gw_tlssess_t;
+
+/** The session of the socket @p fd closed: its entry in the table @p t of @p n is free. */
+void gw_tlssess_close(gw_tlssess_t *t, size_t n, int fd);
+
+/** A new session of the socket @p fd with the handshake @p hs: an earlier entry of @p fd is
+ *  replaced, else the first free entry. When no entry is free (a close that the server did not
+ *  report), the entry @p *next (mod @p n) is replaced and @p *next increments. */
+void gw_tlssess_open(gw_tlssess_t *t, size_t n, unsigned *next, int fd, const gw_tlshs_t *hs);
+
+/** The handshake of the session of the socket @p fd, NULL when the table has none. */
+const gw_tlshs_t *gw_tlssess_find(const gw_tlssess_t *t, size_t n, int fd);
+
 /** The name of the signature algorithm of a certificate from the content of its DER OID @p oid
  *  (@p len bytes, without the tag and the length) into @p out: "ECDSA with SHA-384",
  *  "RSA with SHA-256", "RSASSA-PSS", "Ed25519", "ML-DSA-65". An OID without a name gives

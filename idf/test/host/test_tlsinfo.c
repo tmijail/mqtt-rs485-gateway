@@ -134,6 +134,38 @@ static void test_record(void)
     TEST_ASSERT_FALSE(g256);
 }
 
+/* #445: the table of the HTTPS sessions of the web server */
+static void test_sessions(void)
+{
+    gw_tlssess_t t[3] = {0};
+    unsigned next = 0;
+    const gw_tlshs_t a = {.done = true, .version = 0x0304}, b = {.done = true, .version = 0x0303};
+    TEST_ASSERT_NULL(gw_tlssess_find(t, 3, 0));   /* socket 0 is not a free entry */
+    gw_tlssess_open(t, 3, &next, 0, &a);
+    gw_tlssess_open(t, 3, &next, 5, &b);
+    TEST_ASSERT_EQUAL_HEX16(0x0304, gw_tlssess_find(t, 3, 0)->version);
+    TEST_ASSERT_EQUAL_HEX16(0x0303, gw_tlssess_find(t, 3, 5)->version);
+    /* a new session of the same socket replaces its entry */
+    gw_tlssess_open(t, 3, &next, 5, &a);
+    TEST_ASSERT_EQUAL_HEX16(0x0304, gw_tlssess_find(t, 3, 5)->version);
+    gw_tlssess_close(t, 3, 5);
+    TEST_ASSERT_NULL(gw_tlssess_find(t, 3, 5));
+    TEST_ASSERT_NOT_NULL(gw_tlssess_find(t, 3, 0));
+    /* a full table (closes that the server did not report): the entries in turn */
+    gw_tlssess_open(t, 3, &next, 6, &b);
+    gw_tlssess_open(t, 3, &next, 7, &b);
+    gw_tlssess_open(t, 3, &next, 8, &a);
+    TEST_ASSERT_NULL(gw_tlssess_find(t, 3, 0));   /* entry 0 replaced */
+    TEST_ASSERT_EQUAL_HEX16(0x0304, gw_tlssess_find(t, 3, 8)->version);
+    gw_tlssess_open(t, 3, &next, 9, &a);
+    TEST_ASSERT_NULL(gw_tlssess_find(t, 3, 6));   /* entry 1 replaced */
+    /* a socket that is not valid changes nothing */
+    gw_tlssess_open(t, 3, &next, -1, &a);
+    gw_tlssess_close(t, 3, -1);
+    TEST_ASSERT_NULL(gw_tlssess_find(t, 3, -1));
+    TEST_ASSERT_NOT_NULL(gw_tlssess_find(t, 3, 7));
+}
+
 static void sig_is(const char *want, const uint8_t *oid, size_t len)
 {
     char s[GW_TLSINFO_SIG_MAX];
@@ -188,6 +220,7 @@ int main(void)
     RUN_TEST(test_key_256);
     RUN_TEST(test_group);
     RUN_TEST(test_record);
+    RUN_TEST(test_sessions);
     RUN_TEST(test_sig_names);
     RUN_TEST(test_sig_dotted);
     return UNITY_END();

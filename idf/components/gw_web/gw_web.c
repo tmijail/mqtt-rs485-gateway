@@ -2884,22 +2884,10 @@ static __attribute__((noinline)) void status_ap(out_t *o, httpd_req_t *req)
  * writer. When no entry is free (a close that reached neither), a new session takes the next one.
  */
 #define WEB_TLS_SESSIONS 3   /* sc.httpd.max_open_sockets: one entry for each session */
-static struct {
-    int fd;                  /* the socket + 1; 0: free */
-    gw_tlshs_t hs;           /* the handshake of the session */
-} s_sess_tls[WEB_TLS_SESSIONS];
+static gw_tlssess_t s_sess_tls[WEB_TLS_SESSIONS];   /* the rules: gw_tlssess_* of gw_core */
 static unsigned s_sess_next;
 static gw_tlshs_t s_web_last;   /* the last session with a successful handshake (the shell) */
 static portMUX_TYPE s_web_last_mux = portMUX_INITIALIZER_UNLOCKED;   /* s_web_last: two tasks */
-
-static void sess_tls_free(int fd)
-{
-    for (unsigned i = 0; i < WEB_TLS_SESSIONS; i++) {
-        if (s_sess_tls[i].fd == fd + 1) {
-            s_sess_tls[i].fd = 0;
-        }
-    }
-}
 
 static void https_session(esp_https_server_user_cb_arg_t *a)
 {
@@ -2907,36 +2895,22 @@ static void https_session(esp_https_server_user_cb_arg_t *a)
     if (esp_tls_get_conn_sockfd(a->tls, &fd) != ESP_OK || fd < 0) {
         return;
     }
-    sess_tls_free(fd);
     if (a->user_cb_state != HTTPD_SSL_USER_CB_SESS_CREATE) {
+        gw_tlssess_close(s_sess_tls, WEB_TLS_SESSIONS, fd);
         return;
     }
-    unsigned slot = WEB_TLS_SESSIONS;
-    for (unsigned i = 0; i < WEB_TLS_SESSIONS && slot == WEB_TLS_SESSIONS; i++) {
-        if (s_sess_tls[i].fd == 0) {
-            slot = i;
-        }
-    }
-    if (slot == WEB_TLS_SESSIONS) {
-        slot = s_sess_next++ % WEB_TLS_SESSIONS;
-    }
-    s_sess_tls[slot].fd = fd + 1;
-    gw_tls_get_last(GW_TLS_CONN_WEB, &s_sess_tls[slot].hs, NULL);
+    gw_tlshs_t hs;
+    gw_tls_get_last(GW_TLS_CONN_WEB, &hs, NULL);
+    gw_tlssess_open(s_sess_tls, WEB_TLS_SESSIONS, &s_sess_next, fd, &hs);
     portENTER_CRITICAL(&s_web_last_mux);
-    s_web_last = s_sess_tls[slot].hs;
+    s_web_last = hs;
     portEXIT_CRITICAL(&s_web_last_mux);
 }
 
 /* #445: the handshake of the session of @p req, NULL when it is not known */
 static const gw_tlshs_t *req_tls(httpd_req_t *req)
 {
-    int fd = httpd_req_to_sockfd(req);
-    for (unsigned i = 0; fd >= 0 && i < WEB_TLS_SESSIONS; i++) {
-        if (s_sess_tls[i].fd == fd + 1) {
-            return &s_sess_tls[i].hs;
-        }
-    }
-    return NULL;
+    return gw_tlssess_find(s_sess_tls, WEB_TLS_SESSIONS, httpd_req_to_sockfd(req));
 }
 
 bool gw_web_tls_cert(gw_tlscert_t *out, gw_tlshs_t *last)
@@ -2967,8 +2941,9 @@ static void tls_cert(out_t *o, const gw_tlscert_t *t)
 }
 
 /* #445: the values of the handshake @p h (NULL: not known): the TLS version and the key exchange
- * group (null when not known), and no_kx: the handshake had no key agreement (a TLS 1.2
- * resumption) */
+ * group, null when not known. A handshake without a key agreement that the wrap saw also gives
+ * null: the public functions cannot tell a TLS 1.2 resumption from a key agreement that the wrap
+ * did not see, and this configuration has no TLS 1.2 resumption (tls-key-exchange.md) */
 static void tls_hs(out_t *o, const gw_tlshs_t *h)
 {
     const char *v = h != NULL && h->done ? gw_tlsinfo_version(h->version) : NULL;
@@ -2984,8 +2959,7 @@ static void tls_hs(out_t *o, const gw_tlshs_t *h)
     } else {
         outf(o, ",\"group\":null");
     }
-    outf(o, ",\"group_256\":%s,\"no_kx\":%s", g256 ? "true" : "false",
-         h != NULL && h->done && !h->kx ? "true" : "false");
+    outf(o, ",\"group_256\":%s", g256 ? "true" : "false");
 }
 
 /*
@@ -3306,7 +3280,7 @@ static esp_err_t redirect_any(httpd_req_t *req)
  */
 static void https_close(httpd_handle_t hd, int sockfd)
 {
-    sess_tls_free(sockfd);   /* #445 */
+    gw_tlssess_close(s_sess_tls, WEB_TLS_SESSIONS, sockfd);   /* #445 */
     if (httpd_sess_get_transport_ctx(hd, sockfd) != NULL) {
         close(sockfd);
     }

@@ -233,3 +233,41 @@ bool gw_tlsinfo_hs_group(const gw_tlshs_t *h, char *out, size_t cap, bool *is_25
     *is_256 = gw_tlsinfo_key_256((gw_tlskey_kind_t)h->kx_kind, h->kx_bits);
     return true;
 }
+
+void gw_tlssess_close(gw_tlssess_t *t, size_t n, int fd)
+{
+    for (size_t i = 0; fd >= 0 && i < n; i++) {
+        if (t[i].fd == fd + 1) {
+            t[i].fd = 0;
+        }
+    }
+}
+
+void gw_tlssess_open(gw_tlssess_t *t, size_t n, unsigned *next, int fd, const gw_tlshs_t *hs)
+{
+    if (fd < 0 || n == 0) {
+        return;
+    }
+    gw_tlssess_close(t, n, fd);
+    size_t slot = n;
+    for (size_t i = 0; i < n && slot == n; i++) {
+        if (t[i].fd == 0) {
+            slot = i;
+        }
+    }
+    if (slot == n) {
+        slot = (*next)++ % n;
+    }
+    t[slot].fd = fd + 1;
+    t[slot].hs = *hs;
+}
+
+const gw_tlshs_t *gw_tlssess_find(const gw_tlssess_t *t, size_t n, int fd)
+{
+    for (size_t i = 0; fd >= 0 && i < n; i++) {
+        if (t[i].fd == fd + 1) {
+            return &t[i].hs;
+        }
+    }
+    return NULL;
+}

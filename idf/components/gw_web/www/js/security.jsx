@@ -28,8 +28,7 @@ function Security({ s }) {
     const t = s.tls;
     if (!t) return null;
     const m = t.mqtt, o = t.ota, w = t.web;
-    /* a handshake without a key agreement (a TLS 1.2 resumption): the text proposed in #445 */
-    const kx = (r) => <Val l="Key exchange" v={r.group ?? (r.no_kx ? "None: resumed session" : null)} mark={r.group_256} />;
+    const kx = (r) => <Val l="Key exchange" v={r.group} mark={r.group_256} />;
     return <table><tbody>
         <tr class="hd"><th>Connection</th><th>TLS version</th><th>Key exchange</th><th>Server certificate</th><th>Trust anchor</th></tr>
         <Row name="MQTT broker" sub={`${m.host.includes(":") ? `[${m.host}]` : m.host}:${m.port}`}>
