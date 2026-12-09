@@ -301,7 +301,8 @@ typedef struct {
     bool cmd_boot_other;               /* #144 item 6: Boot Other Slot */
     /* FW-1: the first valid Firmware Update URL ("" = none), a copy out of the decoder's buffer,
      * up to the codec's limit: a URL of 256 characters still reaches firmware_update, which
-     * refuses it with its own reason (#87). In PSRAM with the node (issue #80). */
+     * refuses it with its own reason (#87). In the node: PSRAM on the board (issue #80). Empty
+     * (all zero) out of gw_node_handle_message. */
     char cmd_fw_url[SPB_STRING_MAX + 1];
 } gw_node_t;
 

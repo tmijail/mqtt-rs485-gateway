@@ -1413,6 +1413,8 @@ static bool on_ncmd_metric(void *ctx, const spb_rx_metric_t *m)
             size_t l = strnlen(m->v.s, SPB_STRING_MAX);
             memcpy(n->cmd_fw_url, m->v.s, l);
             n->cmd_fw_url[l] = '\0';
+        } else {
+            log_discard("NCMD", m, "only the first Firmware Update URL of an NCMD starts");
         }
         return true;
     }
@@ -1719,7 +1721,8 @@ void gw_node_handle_message(gw_node_t *n, const char *topic, size_t topic_len,
                 GW_LOGW(TAG, "NCMD Firmware Update from %s", n->cmd_fw_url);
                 n->ops.firmware_update(n->ops.ctx, n->cmd_fw_url);   /* #215: the SHA came first */
             }
-            n->cmd_fw_url[0] = '\0';   /* gw_fw has its own copy: a token in the URL goes */
+            /* gw_fw has its own copy: the whole URL goes (a token in it too) */
+            memset(n->cmd_fw_url, 0, sizeof(n->cmd_fw_url));
         }
         if (n->cmd_do_mask) {
             publish_io(n, n->cmd_do_mask);

@@ -2789,12 +2789,15 @@ static void test_firmware_sha256_command(void)
     TEST_ASSERT_NOT_NULL(strstr(log, "Firmware SHA-256 needs a string"));
     TEST_ASSERT_NOT_NULL(strstr(log, "NCMD Firmware Update not started: the Firmware SHA-256 of "
                                      "the same NCMD is not valid"));
-    /* two URLs in one NCMD: only the first starts */
+    /* two URLs in one NCMD: only the first starts, the second is discarded with a log line */
+    gw_port_log_capture(log, sizeof(log));
     spb_metric_t two[2] = {{.name = "Node Control/Firmware Update", .datatype = SPB_DT_STRING,
                             .v.str = "https://fw.example/a.bin"},
                            {.alias = GW_ALIAS_FW_UPDATE, .datatype = SPB_DT_STRING,
                             .v.str = "https://fw.example/b.bin"}};
     send("spBv1.0/Plant1/NCMD/GW01", two, 2);
+    gw_port_log_capture(NULL, 0);
+    TEST_ASSERT_NOT_NULL(strstr(log, "only the first Firmware Update URL of an NCMD starts"));
     TEST_ASSERT_EQUAL(2, g_rec.fw_updates);
     TEST_ASSERT_EQUAL_STRING("https://fw.example/a.bin", g_rec.fw_url);
 }
@@ -2950,7 +2953,8 @@ static void test_firmware_update_after_decode(void)
     TEST_ASSERT_EQUAL_STRING("https://fw.example/a.bin", g_rec.fw_url);
     TEST_ASSERT_TRUE(g_rec.fw_url_arg == node.cmd_fw_url);   /* the copy, after the decode */
     TEST_ASSERT_EQUAL_HEX8(0x01, g_rec.fw_at_dout);          /* DO/1 was applied in the decode */
-    TEST_ASSERT_EQUAL_STRING("", node.cmd_fw_url);           /* the URL does not stay */
+    static const char zero[sizeof(node.cmd_fw_url)];
+    TEST_ASSERT_EQUAL_MEMORY(zero, node.cmd_fw_url, sizeof(zero));   /* no byte of the URL stays */
     TEST_ASSERT_EQUAL(0, g_rec.fw_at_count);                 /* before each confirmation */
     TEST_ASSERT_TRUE(g_rec.count >= 2);
     msg(0);                                                  /* DO/1 confirmed */
