@@ -3,6 +3,7 @@
 // object tls of GET /api/status: the MQTT broker, the last firmware download by URL and the
 // connection of this browser (decision (a)). The explainer of the card (helptext.js, sec) gives
 // the meaning of the marks and the link to the documentation (decisions (b) and (c)).
+import { effect } from "@preact/signals";
 import { $ } from "./core.js";
 import { goCard } from "./form.js";
 import { lines, mount } from "./ui.jsx";
@@ -51,4 +52,6 @@ function Security({ s }) {
 const Card = () => stat.value && <Security s={stat.value} />;
 export function init() {
     mount($("#st-sec"), <Card />);
+    /* the answer of a mode other than normal has no tls: no MQTT client and no download run */
+    effect(() => { const s = stat.value; $("#sec-card").classList.toggle("hidden", !!s && !s.tls); });
 }

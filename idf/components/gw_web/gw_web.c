@@ -3217,7 +3217,9 @@ static esp_err_t status_get(httpd_req_t *req)
     out_str(o, rtc.present ? gw_rtc_status_str((gw_rtc_status_t)rtc.status) : "not answering");
     outf(o, ",\"stores\":%lu}}", (unsigned long)rtc.stores);
     status_card(o, c);
-    status_tls(o, req, c);
+    if (s_ctx.mode == GW_WEB_NORMAL) {
+        status_tls(o, req, c);   /* #445: the MQTT client and the downloads run only in normal mode */
+    }
     status_ap(o, req);
     status_admin(o, c);
     {   /* #132: is a core dump in flash (no flash access; the summary is a route of its own) */

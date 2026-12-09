@@ -10013,7 +10013,7 @@ def check_index_gzip(st, hdr, page, source):
 WEBUI_API = HERE.parent.parent / "test" / "web" / "fixtures" / "api.json"
 # the keys that docs/reference/rest-api.md gives as optional (absent in some states), as paths of
 # api_shape_diff: a key of the same name at another path is not optional
-API_OPTIONAL = {"$.syslog", "$.card", "$.spill", "$.card_format", "$.core_dump", "$.ap",
+API_OPTIONAL = {"$.syslog", "$.tls", "$.card", "$.spill", "$.card_format", "$.core_dump", "$.ap",
                 "$.sha256_expected", "$.sha256_file"}
 
 

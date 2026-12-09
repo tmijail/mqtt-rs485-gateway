@@ -521,7 +521,7 @@ With a SHA-256, the gateway calculates the SHA-256 of the image that it wrote, b
 | `config` | `ok`, `source`, `error`, `path` |
 | `network` | `up`, `interfaces` |
 | `mqtt` | `connected` |
-| `tls` | The TLS values of each connection: `mqtt`, `ota` and `web` (#445). Refer to the text below the table |
+| `tls` (optional, normal mode) | The TLS values of each connection: `mqtt`, `ota` and `web` (#445). Refer to the text below the table |
 | `sparkplug` | `group_id`, `edge_node_id`, `diagnostics_s`. Only with a valid configuration |
 | `syslog` | The syslog client |
 | `heap` | `internal_free`, `internal_min`, `internal_largest` (the largest free block of the internal RAM) and `psram_free`, in bytes |

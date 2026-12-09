@@ -77,7 +77,7 @@ The firmware does not log the group of a connection. Mbed TLS 4.1 has no public 
 
 ## Security of the connections
 
-The card **Security of the connections** of the Status tab gives the TLS values of each connection (#445). The shell command `status` gives the same values in its `tls` lines. `GET /api/status` gives them in the object `tls`. Refer to [REST API](rest-api.md#get-apistatus).
+The card **Security of the connections** of the Status tab gives the TLS values of each connection (#445). The card shows only in normal mode: in the other modes, the MQTT client and the firmware download do not run. The shell command `status` gives the same values in its `tls` lines. `GET /api/status` gives them in the object `tls`. Refer to [REST API](rest-api.md#get-apistatus).
 
 ### Rows
 
@@ -106,7 +106,7 @@ The card **Security of the connections** of the Status tab gives the TLS values 
 |---|---|
 | Not connected | The MQTT session is not connected. The trust anchor stays |
 | No download since the restart | The gateway did not start an update by URL since the restart. The trust anchor stays |
-| No TLS: the connection is not encrypted | TLS of MQTT (`mqtt.tls.enabled`) or HTTPS of the web UI (`web.https`) is off. The link opens the card that turns it on |
+| No TLS: the connection is not encrypted | TLS of MQTT (`mqtt.tls.enabled`) or HTTPS of the web UI (`web.https`) is off. The link opens the card of that key |
 
 ### Marks
 
@@ -122,10 +122,10 @@ Mbed TLS 4.1 gives the group of a connection by no public function. esp-mqtt and
 | `mbedtls_ssl_handshake` | After a successful handshake: the TLS version (`mbedtls_ssl_get_version_number()`) and the server certificate of a client (`mbedtls_ssl_get_peer_cert()`) |
 | `psa_raw_key_agreement` | The ephemeral key of each key agreement in a handshake. Its PSA attributes give the family and the size of the key, thus the group |
 
-- **The connection of a value:** the task of the handshake. The hook `crt_bundle_attach` of the MQTT client and of the firmware download, and the configuration of each session of the HTTPS server, bind the task to its connection and clear its values.
+- **The connection of a value:** the task of the handshake identifies the connection. The hook `crt_bundle_attach` of the two clients binds the task to its connection and clears its values. The configuration of each session of the HTTPS server does the same.
 - **Values of an earlier connection:** a connection has values only after its handshake succeeded. While a handshake runs, and after a handshake that failed, the cells are "—".
 - **HelloRetryRequest:** the cell gives the group of the last key agreement of the handshake.
-- **No key agreement:** a resumed TLS 1.2 session has no key agreement. The cell gives "None: resumed session". With the configuration of this firmware, this case does not occur: the clients keep no session, and the HTTPS server resumes only TLS 1.3 sessions, with an ECDHE key agreement (#448).
+- **No key agreement:** a resumed TLS 1.2 session has no key agreement. The cell gives "None: resumed session". With the configuration of this firmware, this case does not occur. The clients keep no session. The HTTPS server resumes only TLS 1.3 sessions, with an ECDHE key agreement (#448).
 - **Other callers:** the wrap of `psa_raw_key_agreement` records a key only inside a handshake of a connection.
 - **An update of ESP-IDF or Mbed TLS:** a check in `gw_tlsconn.c` stops the build with another version. A later Mbed TLS can compute the secret with another function. Then the cell is "—", not a wrong value, and the E2E scenarios `tls` and `ota-fw1-ncmd` fail.
 - **The row Web UI:** the callback of `esp_https_server` copies the values of each new session into a table for each socket. `GET /api/status` gives the values of the session of its request.

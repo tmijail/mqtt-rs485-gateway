@@ -9144,6 +9144,18 @@ test("the card Security of the connections gives the values of each connection (
     assert.deepEqual((await secRow("Firmware download")).slice(2), ["None: resumed session", "RSA 4096 · RSA with SHA-256", "Public root CAs"]);
 });
 
+test("the card Security of the connections shows only in normal mode (#445)", async () => {
+    await open();
+    await page.locator(`${SEC} table`).waitFor();
+    const s = fixture("GET /api/status");
+    s.mode = "recovery";
+    delete s.tls;
+    await nextStatus(s);
+    await page.locator("#sec-card").waitFor({ state: "hidden" });
+    await nextStatus(fixture("GET /api/status"));
+    await page.locator("#sec-card").waitFor();
+});
+
 // decision (e), and the same form for the row Web UI when the page uses HTTP
 test("a connection without TLS says that it is not encrypted and links to the card that turns on TLS (#445)", async () => {
     await open();

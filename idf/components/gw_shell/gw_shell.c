@@ -430,7 +430,7 @@ static void status_tls(const gw_edge_status_t *es, bool mqtt_up)
         out("no TLS, the connection is not encrypted\n");
     } else {
         gw_tls_get_last(GW_TLS_CONN_MQTT, &hs, &cert);
-        if (!mqtt_up || !hs.done) {
+        if (!mqtt_up) {
             out("not connected");
         } else {
             tls_hs_out(&hs, &cert);
@@ -457,6 +457,9 @@ static void status_tls(const gw_edge_status_t *es, bool mqtt_up)
         out("tls      web UI: HTTPS, last session ");
         tls_hs_out(&hs, &cert);
         out("\n");
+    } else if (s_ctx.cfg->web.https) {
+        out("tls      web UI: no TLS: web.https is on, but the server has no certificate and uses "
+            "HTTP\n");
     } else {
         out("tls      web UI: no TLS, the connection is not encrypted (web.https off)\n");
     }
