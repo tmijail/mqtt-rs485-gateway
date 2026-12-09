@@ -49,18 +49,11 @@
 #error "issue #445: mbedtls_ssl_get_peer_cert() needs the peer certificate after the handshake"
 #endif
 
-/* the handshake of each connection: its task, and the last key agreement in it */
-typedef struct {
-    TaskHandle_t task;   /* NULL: no task yet */
-    bool in;             /* inside __real_mbedtls_ssl_handshake() */
-    bool kx;
-    gw_tlskey_kind_t kind;
-    uint16_t bits;
-} hs_t;
-
+/* the task and the record of each connection (gw_tlsrec of gw_core: the rules of the record) */
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
-static hs_t s_hs[GW_TLS_CONN_COUNT];
-static gw_tls_last_t s_last[GW_TLS_CONN_COUNT];
+static TaskHandle_t s_task[GW_TLS_CONN_COUNT];
+static gw_tlsrec_t s_rec[GW_TLS_CONN_COUNT];
+static gw_tlscert_t s_cert[GW_TLS_CONN_WEB];   /* the server certificate of a client */
 
 static gw_tlskey_kind_t kind_of(psa_key_type_t t)
 {
@@ -105,71 +98,58 @@ void gw_tls_conn_begin(gw_tls_conn_t conn)
     TaskHandle_t me = xTaskGetCurrentTaskHandle();
     portENTER_CRITICAL(&s_mux);
     for (int i = 0; i < GW_TLS_CONN_COUNT; i++) {
-        if (i != (int)conn && s_hs[i].task == me) {
-            s_hs[i].task = NULL;   /* one connection for each task */
+        if (s_task[i] == me) {
+            s_task[i] = NULL;   /* one connection for each task */
         }
     }
-    s_hs[conn] = (hs_t){.task = me};
-    memset(&s_last[conn], 0, sizeof(s_last[conn]));
+    s_task[conn] = me;
+    gw_tlsrec_begin(&s_rec[conn]);
+    if (conn < GW_TLS_CONN_WEB) {
+        memset(&s_cert[conn], 0, sizeof(s_cert[conn]));
+    }
     portEXIT_CRITICAL(&s_mux);
 }
 
-/* the connection of the calling task, or -1 */
-static int conn_of_task(void)
+/* the connection of the calling task, or -1. Under s_mux */
+static int conn_of_task_locked(void)
 {
     TaskHandle_t me = xTaskGetCurrentTaskHandle();
-    int c = -1;
-    portENTER_CRITICAL(&s_mux);
     for (int i = 0; i < GW_TLS_CONN_COUNT; i++) {
-        if (s_hs[i].task == me) {
-            c = i;
+        if (s_task[i] == me) {
+            return i;
         }
     }
-    portEXIT_CRITICAL(&s_mux);
-    return c;
+    return -1;
 }
 
 int __real_mbedtls_ssl_handshake(mbedtls_ssl_context *ssl);
 int __wrap_mbedtls_ssl_handshake(mbedtls_ssl_context *ssl);
 int __wrap_mbedtls_ssl_handshake(mbedtls_ssl_context *ssl)
 {
-    int c = conn_of_task();
-    bool done = false;
-    if (c >= 0) {
-        portENTER_CRITICAL(&s_mux);
-        done = s_last[c].done;
-        s_hs[c].in = !done;
-        portEXIT_CRITICAL(&s_mux);
-    }
-    if (c < 0 || done) {
-        /* not a connection, or a call after its handshake: Mbed TLS calls the function again
-         * for a post-handshake message, for example a NewSessionTicket of TLS 1.3 (ssl_msg.c).
-         * The record stays: a new connection clears it in gw_tls_conn_begin() */
-        return __real_mbedtls_ssl_handshake(ssl);
-    }
-    /* a new handshake, or the next step of a handshake that waits for data (WANT_READ) */
-    int r = __real_mbedtls_ssl_handshake(ssl);
-    gw_tls_last_t l = {0};
-    bool ok = r == 0;
-    if (ok) {
-        l.done = true;
-        l.version = (uint16_t)mbedtls_ssl_get_version_number(ssl);
-        const mbedtls_x509_crt *peer = mbedtls_ssl_get_peer_cert(ssl);
-        if (c != GW_TLS_CONN_WEB && peer != NULL) {
-            gw_tls_cert_info(peer, &l.cert);   /* the first certificate: the server */
-            l.cert_known = true;
-        }
-    }
     portENTER_CRITICAL(&s_mux);
-    s_hs[c].in = false;
-    if (ok) {
-        l.kx = s_hs[c].kx;
-        l.kx_kind = s_hs[c].kind;
-        l.kx_bits = s_hs[c].bits;
-        s_last[c] = l;
+    int c = conn_of_task_locked();
+    /* false also for a call after the handshake, for a post-handshake message (a NewSessionTicket
+     * of TLS 1.3, ssl_msg.c): the record stays until gw_tls_conn_begin() */
+    bool track = c >= 0 && gw_tlsrec_enter(&s_rec[c]);
+    portEXIT_CRITICAL(&s_mux);
+    int r = __real_mbedtls_ssl_handshake(ssl);
+    if (!track) {
+        return r;
     }
-    if (r != MBEDTLS_ERR_SSL_WANT_READ && r != MBEDTLS_ERR_SSL_WANT_WRITE) {
-        s_hs[c].kx = false;   /* the next handshake of the task starts without a key agreement */
+    gw_tlscert_t cert = {0};
+    const mbedtls_x509_crt *peer = r == 0 ? mbedtls_ssl_get_peer_cert(ssl) : NULL;
+    if (peer != NULL) {
+        gw_tls_cert_info(peer, &cert);   /* a client: the first certificate of the server */
+    }
+    gw_tlsrec_result_t res = r == 0 ? GW_TLSREC_OK
+                             : r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE
+                                 ? GW_TLSREC_AGAIN
+                                 : GW_TLSREC_FAILED;
+    uint16_t version = r == 0 ? (uint16_t)mbedtls_ssl_get_version_number(ssl) : 0;
+    portENTER_CRITICAL(&s_mux);
+    gw_tlsrec_leave(&s_rec[c], res, version);
+    if (r == 0 && c < GW_TLS_CONN_WEB) {
+        s_cert[c] = cert;
     }
     portEXIT_CRITICAL(&s_mux);
     return r;
@@ -190,39 +170,34 @@ psa_status_t __wrap_psa_raw_key_agreement(psa_algorithm_t alg, mbedtls_svc_key_i
 {
     psa_status_t st = __real_psa_raw_key_agreement(alg, private_key, peer_key, peer_key_length,
                                                    output, output_size, output_length);
-    int c = conn_of_task();
-    if (st != PSA_SUCCESS || c < 0 || !s_hs[c].in) {
+    portENTER_CRITICAL(&s_mux);
+    int c = conn_of_task_locked();
+    bool in = c >= 0 && s_rec[c].in;
+    portEXIT_CRITICAL(&s_mux);
+    if (st != PSA_SUCCESS || !in) {
         return st;   /* not in a handshake of a connection */
     }
     psa_key_attributes_t a = PSA_KEY_ATTRIBUTES_INIT;
     bool known = psa_get_key_attributes(private_key, &a) == PSA_SUCCESS;
     gw_tlskey_kind_t k = known ? kind_of(psa_get_key_type(&a)) : GW_TLSKEY_OTHER;
-    uint16_t bits = known ? (uint16_t)psa_get_key_bits(&a) : 0;
+    unsigned bits = known ? (unsigned)psa_get_key_bits(&a) : 0;
     psa_reset_key_attributes(&a);
     portENTER_CRITICAL(&s_mux);
-    s_hs[c].kx = true;   /* the last key agreement of the handshake (after a HelloRetryRequest) */
-    s_hs[c].kind = k;
-    s_hs[c].bits = bits;
+    gw_tlsrec_kx(&s_rec[c], k, bits);   /* the last one of the handshake (a HelloRetryRequest) */
     portEXIT_CRITICAL(&s_mux);
     return st;
 }
 
-void gw_tls_get_last(gw_tls_conn_t conn, gw_tls_last_t *out)
+void gw_tls_get_last(gw_tls_conn_t conn, gw_tlshs_t *hs, gw_tlscert_t *cert)
 {
     portENTER_CRITICAL(&s_mux);
-    *out = s_last[conn];
-    portEXIT_CRITICAL(&s_mux);
-}
-
-bool gw_tls_last_group(const gw_tls_last_t *l, char *out, size_t cap, bool *is_256)
-{
-    *is_256 = false;
-    if (!l->done || !l->kx || !gw_tlsinfo_group(l->kx_kind, l->kx_bits, out, cap)) {
-        if (cap > 0) {
-            out[0] = '\0';
+    *hs = s_rec[conn].last;
+    if (cert != NULL) {
+        if (conn < GW_TLS_CONN_WEB) {
+            *cert = s_cert[conn];
+        } else {
+            memset(cert, 0, sizeof(*cert));
         }
-        return false;
     }
-    *is_256 = gw_tlsinfo_key_256(l->kx_kind, l->kx_bits);
-    return true;
+    portEXIT_CRITICAL(&s_mux);
 }

@@ -85,6 +85,55 @@ static void test_group(void)
     TEST_ASSERT_EQUAL_STRING("P-", s);   /* truncated, with its NUL */
 }
 
+/* #445: the record of the handshakes of a connection (the wraps of gw_tlsconn.c give the events) */
+static void test_record(void)
+{
+    gw_tlsrec_t r;
+    char g[16];
+    bool g256;
+    gw_tlsrec_begin(&r);
+    gw_tlsrec_kx(&r, GW_TLSKEY_EC_SECP_R1, 256);   /* outside a handshake: another caller */
+    TEST_ASSERT_FALSE(r.kx);
+
+    /* a handshake that waits for data, then a HelloRetryRequest: the last key agreement wins */
+    TEST_ASSERT_TRUE(gw_tlsrec_enter(&r));
+    gw_tlsrec_kx(&r, GW_TLSKEY_EC_SECP_R1, 384);
+    gw_tlsrec_leave(&r, GW_TLSREC_AGAIN, 0);
+    TEST_ASSERT_FALSE(r.last.done);
+    TEST_ASSERT_TRUE(gw_tlsrec_enter(&r));
+    gw_tlsrec_kx(&r, GW_TLSKEY_EC_MONTGOMERY, 255);
+    gw_tlsrec_leave(&r, GW_TLSREC_OK, 0x0304);
+    TEST_ASSERT_TRUE(r.last.done);
+    TEST_ASSERT_EQUAL_HEX16(0x0304, r.last.version);
+    TEST_ASSERT_TRUE(gw_tlsinfo_hs_group(&r.last, g, sizeof(g), &g256));
+    TEST_ASSERT_EQUAL_STRING("x25519", g);
+    TEST_ASSERT_TRUE(g256);
+
+    /* a call after the handshake (a NewSessionTicket) changes nothing */
+    TEST_ASSERT_FALSE(gw_tlsrec_enter(&r));
+    gw_tlsrec_kx(&r, GW_TLSKEY_EC_SECP_R1, 521);
+    TEST_ASSERT_EQUAL_STRING("x25519", (gw_tlsinfo_hs_group(&r.last, g, sizeof(g), &g256), g));
+
+    /* a new connection clears the values; a failed handshake leaves none */
+    gw_tlsrec_begin(&r);
+    TEST_ASSERT_FALSE(r.last.done);
+    TEST_ASSERT_FALSE(gw_tlsinfo_hs_group(&r.last, g, sizeof(g), &g256));
+    TEST_ASSERT_EQUAL_STRING("", g);
+    TEST_ASSERT_TRUE(gw_tlsrec_enter(&r));
+    gw_tlsrec_kx(&r, GW_TLSKEY_EC_SECP_R1, 384);
+    gw_tlsrec_leave(&r, GW_TLSREC_FAILED, 0);
+    TEST_ASSERT_FALSE(r.last.done);
+
+    /* the next handshake of the connection has no key agreement (a TLS 1.2 resumption): no
+       group of the failed one */
+    TEST_ASSERT_TRUE(gw_tlsrec_enter(&r));
+    gw_tlsrec_leave(&r, GW_TLSREC_OK, 0x0303);
+    TEST_ASSERT_TRUE(r.last.done);
+    TEST_ASSERT_FALSE(r.last.kx);
+    TEST_ASSERT_FALSE(gw_tlsinfo_hs_group(&r.last, g, sizeof(g), &g256));
+    TEST_ASSERT_FALSE(g256);
+}
+
 static void sig_is(const char *want, const uint8_t *oid, size_t len)
 {
     char s[GW_TLSINFO_SIG_MAX];
@@ -138,6 +187,7 @@ int main(void)
     RUN_TEST(test_key);
     RUN_TEST(test_key_256);
     RUN_TEST(test_group);
+    RUN_TEST(test_record);
     RUN_TEST(test_sig_names);
     RUN_TEST(test_sig_dotted);
     return UNITY_END();

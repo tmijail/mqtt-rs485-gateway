@@ -54,6 +54,48 @@ bool gw_tlsinfo_key_256(gw_tlskey_kind_t kind, unsigned bits);
  *  key that is not of a TLS group. */
 bool gw_tlsinfo_group(gw_tlskey_kind_t kind, unsigned bits, char *out, size_t cap);
 
+/** The values of one TLS handshake (#445): the card Security of the connections reads them. */
+typedef struct {
+    bool done;           /* the handshake succeeded: the fields below are its values */
+    bool kx;             /* it had a key agreement (not a TLS 1.2 resumption) */
+    uint8_t kx_kind;     /* gw_tlskey_kind_t of the ephemeral key of its last key agreement */
+    uint16_t kx_bits;
+    uint16_t version;    /* the version number of mbedTLS: 0x0303, 0x0304 */
+} gw_tlshs_t;
+
+/** The record of the handshakes of one connection (#445): the last handshake that succeeded, and
+ *  the handshake that runs now. The IDF side (gw_tlsconn.c) gives it the events of its wraps. */
+typedef struct {
+    gw_tlshs_t last;     /* all 0 while a handshake runs and after one that failed */
+    bool in;             /* inside a handshake */
+    bool kx;             /* the key agreement of the handshake that runs */
+    uint8_t kind;
+    uint16_t bits;
+} gw_tlsrec_t;
+
+/** The result of one call of the handshake function. */
+typedef enum { GW_TLSREC_OK, GW_TLSREC_AGAIN, GW_TLSREC_FAILED } gw_tlsrec_result_t;
+
+/** A new connection: no value of an earlier connection stays. */
+void gw_tlsrec_begin(gw_tlsrec_t *r);
+
+/** A call of the handshake function. False after a handshake that succeeded: a call for a
+ *  post-handshake message (a NewSessionTicket of TLS 1.3), which changes nothing. True: the call
+ *  is a part of a new handshake (or of the one that waits for data), and the record is cleared. */
+bool gw_tlsrec_enter(gw_tlsrec_t *r);
+
+/** A key agreement with an ephemeral key of @p kind and @p bits. Only inside a handshake; the
+ *  last one wins (a HelloRetryRequest). */
+void gw_tlsrec_kx(gw_tlsrec_t *r, gw_tlskey_kind_t kind, unsigned bits);
+
+/** The end of a call that gw_tlsrec_enter() accepted, with its @p result and, for
+ *  GW_TLSREC_OK, the TLS @p version. */
+void gw_tlsrec_leave(gw_tlsrec_t *r, gw_tlsrec_result_t result, uint16_t version);
+
+/** The group of the handshake @p h into @p out ("P-384"); false when it is not known (no
+ *  handshake, no key agreement, a key of no TLS group). @p is_256: the mark "256-bit curve". */
+bool gw_tlsinfo_hs_group(const gw_tlshs_t *h, char *out, size_t cap, bool *is_256);
+
 /** The name of the signature algorithm of a certificate from the content of its DER OID @p oid
  *  (@p len bytes, without the tag and the length) into @p out: "ECDSA with SHA-384",
  *  "RSA with SHA-256", "RSASSA-PSS", "Ed25519", "ML-DSA-65". An OID without a name gives

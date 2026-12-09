@@ -21,6 +21,7 @@
 #include "gw_auth.h"
 #include "gw_rng.h"
 #include "gw_storage.h"
+#include "gw_tls.h"
 #include "lwip/sockets.h"
 #include "mbedtls/pk.h"
 #include "mbedtls/x509_crt.h"
@@ -36,6 +37,7 @@ static const char *TAG = "web";
 static char *s_cert;
 static char *s_key;
 static char s_src[16];
+static gw_tlscert_t s_tls;   /* #445: of the certificate in use (describe of gw_webcert_load) */
 
 /* #442 (#413, decision 2 of the product owner): the one place that selects the algorithm of a
  * key that the gateway makes itself, and the hash of its signatures: EC P-384 (secp384r1) with
@@ -202,6 +204,7 @@ static bool describe(const char *pem, size_t len, gw_webcert_info_t *out)
         date_of(out->not_before, &crt->valid_from);
         date_of(out->not_after, &crt->valid_to);
         key_type_of(&crt->pk, out->key_type, sizeof(out->key_type));
+        gw_tls_cert_info(crt, &out->tls);
         uint8_t d[GW_SHA256_LEN];
         gw_sha256(crt->raw.p, crt->raw.len, d);
         size_t n = 0;
@@ -320,6 +323,7 @@ bool gw_webcert_load(const char *hostname, const char **cert, const char **key)
     if (ok) {
         /* console and log: not a secret, and the user needs it to trust the page */
         ESP_LOGI(TAG, "HTTPS certificate SHA-256 fingerprint %s", info->fingerprint);
+        s_tls = info->tls;
     }
     gw_storage_free(info);
     if (!ok) {
@@ -330,9 +334,14 @@ bool gw_webcert_load(const char *hostname, const char **cert, const char **key)
     return true;
 }
 
-bool gw_webcert_made_here(void)
+bool gw_webcert_tls(gw_tlscert_t *out, bool *made_here)
 {
-    return strcmp(s_src, GW_WEBCERT_SRC_FIRST) == 0 || strcmp(s_src, GW_WEBCERT_SRC_NEW) == 0;
+    if (s_cert == NULL) {
+        return false;
+    }
+    *out = s_tls;
+    *made_here = strcmp(s_src, GW_WEBCERT_SRC_FIRST) == 0 || strcmp(s_src, GW_WEBCERT_SRC_NEW) == 0;
+    return true;
 }
 
 bool gw_webcert_get(bool pending, gw_webcert_info_t *out)

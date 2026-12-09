@@ -4,8 +4,7 @@
 // connection of this browser (decision (a)). The explainer of the card (helptext.js, sec) gives
 // the meaning of the marks and the link to the documentation (decisions (b) and (c)).
 import { $ } from "./core.js";
-import { show } from "./form.js";
-import { ccReveal } from "./cards.js";
+import { goCard } from "./form.js";
 import { lines, mount } from "./ui.jsx";
 import { stat } from "./status.jsx";
 
@@ -16,15 +15,8 @@ const Mark = ({ on }) => on && <div class="warn mk">256-bit curve</div>;
 const Val = ({ l, v, mark, sub }) => <td data-l={l}>{v ?? NONE}<Mark on={mark} />{sub && <div class="mut mk">{sub}</div>}</td>;
 const Cert = ({ c, sub }) => <Val l="Server certificate" v={c && `${c.key} · ${c.sig}`} mark={c && c.key_256} sub={c && sub} />;
 /* the cells of a connection that has no values now (not connected, no download) */
-const Gap = ({ t }) => <td colspan="3" class="mut gap">{t}</td>;
+const Gap = ({ t }) => <td colspan="3" class="gap">{t}</td>;
 const Trust = ({ t }) => <td data-l="Trust anchor">{lines(t)}</td>;
-/* the Configuration card with data-cc @p cc, opened (as the link of the card Firmware) */
-function goCard(e, cc) {
-    e.preventDefault();
-    show("config");
-    const c = document.querySelector(`.card[data-cc="${cc}"]`);
-    if (c) { ccReveal(c.firstElementChild); c.scrollIntoView({ block: "start" }); }
-}
 /* decision (e): a connection without TLS, and the link to the card that turns it on */
 const NoTls = ({ what, cc, card }) => <td colspan="4" class="gap"><span class="warn">No TLS: the connection is not encrypted</span>
     <br />{`Turn on ${what} in `}<a href={`#cc-${cc}`} onClick={(e) => goCard(e, cc)}>{`Configuration › ${card}`}</a>.</td>;
@@ -45,7 +37,7 @@ function Security({ s }) {
         </Row>
         <Row name="Firmware download">
             {!o.started ? <Gap t="No download since the restart" /> : <><Val l="TLS version" v={o.version} />{kx(o)}<Cert c={o.cert} /></>}
-            <Trust t={o.ca_file ? (o.ca_from_mqtt ? [o.ca_file, <span class="mut mk">The CA file of MQTT</span>] : [o.ca_file]) : ["Public root CAs"]} />
+            <Trust t={[o.ca_file || "Public root CAs", ...(o.ca_from_mqtt ? [<span class="mut mk">The CA file of MQTT</span>] : [])]} />
         </Row>
         <Row name="Web UI" sub={w.https && "The connection of this browser"}>
             {!w.https ? <NoTls what="HTTPS" cc="web" card="Web interface" />

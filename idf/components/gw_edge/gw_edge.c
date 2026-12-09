@@ -1070,6 +1070,15 @@ void gw_edge_get_status(gw_edge_status_t *out)
     portEXIT_CRITICAL(&s_st_mux);
 }
 
+bool gw_edge_get_broker(const char **host, uint16_t *port)
+{
+    portENTER_CRITICAL(&s_st_mux);
+    *host = s_st.host;
+    *port = s_st.port;
+    portEXIT_CRITICAL(&s_st_mux);
+    return *host != NULL;
+}
+
 /* SPB-3 / issue #161: the Will (with its bdSeq) is set before the attempt starts, so the attempt
  * takes the next bdSeq here. When the previous attempt sent no CONNECT packet, its value is taken
  * again: the bdSeq of two CONNECT packets in sequence differs by exactly 1

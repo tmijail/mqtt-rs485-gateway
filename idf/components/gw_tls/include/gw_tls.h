@@ -27,18 +27,6 @@ typedef enum {
     GW_TLS_CONN_COUNT,
 } gw_tls_conn_t;
 
-/** The last handshake of a connection. All false and 0 while a handshake runs, and after a
- *  handshake that failed: no value of an earlier handshake stays. */
-typedef struct {
-    bool done;               /* the last handshake succeeded: the fields below are its values */
-    uint16_t version;        /* mbedtls_ssl_protocol_version (0x0303, 0x0304) */
-    bool kx;                 /* the handshake had a key agreement (not a TLS 1.2 resumption) */
-    gw_tlskey_kind_t kx_kind;   /* the ephemeral key of the last key agreement of the handshake */
-    uint16_t kx_bits;
-    bool cert_known;         /* the clients: the certificate of the server */
-    gw_tlscert_t cert;
-} gw_tls_last_t;
-
 /** The key, the signature algorithm and the self-signature of @p crt into @p out (only the public
  *  fields and functions of mbedTLS). */
 void gw_tls_cert_info(const mbedtls_x509_crt *crt, gw_tlscert_t *out);
@@ -48,8 +36,7 @@ void gw_tls_cert_info(const mbedtls_x509_crt *crt, gw_tlscert_t *out);
  *  task of @p conn, and the record of @p conn is cleared. */
 void gw_tls_conn_begin(gw_tls_conn_t conn);
 
-/** A copy of the record of @p conn. Any task. */
-void gw_tls_get_last(gw_tls_conn_t conn, gw_tls_last_t *out);
-
-/** The group of @p l into @p out ("P-384"), false when it is not known; @p is_256: the mark. */
-bool gw_tls_last_group(const gw_tls_last_t *l, char *out, size_t cap, bool *is_256);
+/** The last successful handshake of @p conn (all 0 while a handshake runs and after one that
+ *  failed: no value of an earlier connection stays), and, when @p cert is not NULL, the server
+ *  certificate of a client (an empty key: not known). Any task. */
+void gw_tls_get_last(gw_tls_conn_t conn, gw_tlshs_t *hs, gw_tlscert_t *cert);

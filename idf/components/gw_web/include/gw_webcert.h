@@ -1,6 +1,7 @@
 /* Issue #64, #205: the web server's certificate (see gw_webcert.c). */
 #pragma once
 
+#include "gw_tlsinfo.h"
 #include <stdbool.h>
 #include <stddef.h>
 
@@ -27,6 +28,7 @@ typedef struct {
     char not_after[11];
     char fingerprint[96];    /* SHA-256 of the DER of the first certificate, "AB:CD:..." */
     char key_type[24];       /* "EC P-384", "RSA 2048" */
+    gw_tlscert_t tls;         /* #445: the names of the card Security of the connections */
     unsigned chain;          /* certificates in the PEM */
     bool self_signed;        /* the issuer is the subject */
 } gw_webcert_info_t;
@@ -46,9 +48,10 @@ bool gw_webcert_load(const char *hostname, const char **cert, const char **key);
  */
 bool gw_webcert_get(bool pending, gw_webcert_info_t *out);
 
-/** #445: true when the gateway made the certificate that gw_webcert_load gave (at its first boot
- *  or on request), false for a certificate that the owner loaded. */
-bool gw_webcert_made_here(void);
+/** #445: the key and the signature algorithm of the certificate that gw_webcert_load gave, into
+ *  @p out, and @p made_here: the gateway made it (at its first boot or on request), not the
+ *  owner. False before gw_webcert_load or when it failed. */
+bool gw_webcert_tls(gw_tlscert_t *out, bool *made_here);
 
 /**
  * #205: examine a certificate of the plant: @p cert (PEM, with its chain, NUL at cert[clen]) and

@@ -166,7 +166,8 @@ export const lines = (a) => a.map((x, i) => <Fragment key={i}>{i > 0 && <br />}{
 
 /* the text of HELP: "\n" starts a paragraph, "\n~" the last line (in grey), `x` is code, and
    [text](https://...) a link that opens in a new tab (#445: help.js gives it the keyboard focus) */
-const link = (p) => p.split(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/).map((x, i, a) => (i % 3 === 1 ? <a href={a[i + 1]} target="_blank" rel="noopener">{x}</a> : i % 3 === 2 ? null : x));
+const LINK = /\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/;
+const link = (p) => p.split(LINK).map((x, i, a) => (i % 3 === 1 ? <a href={a[i + 1]} target="_blank" rel="noopener">{x}</a> : i % 3 === 2 ? null : x));
 function Text({ s }) {
     const [m, n] = s.split("\n~"), fmt = (p) => p.split(/`([^`]+)`/).map((x, i) => (i % 2 ? <code>{x}</code> : link(x)));
     return <>{m.split("\n").map((p) => <p>{fmt(p)}</p>)}{n && <p class="mut">{fmt(n)}</p>}</>;
@@ -176,7 +177,7 @@ function Text({ s }) {
 function Explainer() {
     const x = xpl.value, sh = !!x && x.sheet, t = x ? HELP[x.b.dataset.x] || "" : "";
     /* #445: a popup with a link is a dialog (not modal): a tooltip has no control */
-    const dlg = sh || /\]\(https:/.test(t);
+    const dlg = sh || LINK.test(t);
     return <>
         <div class={sh ? "scrim" : "scrim hidden"} />
         <div id="xpl" class={`xpl${x ? "" : " hidden"}${sh ? " sheet" : ""}`} role={dlg ? "dialog" : "tooltip"}

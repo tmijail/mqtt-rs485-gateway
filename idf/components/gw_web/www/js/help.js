@@ -52,14 +52,11 @@ const qiOf=e=>e.target.closest?e.target.closest("button.qi"):null;
 const inXpl=n=>!!XPL()&&XPL().contains(n);
 /* #445: the links of the open explainer (a text with [text](url), helptext.js) */
 const links=()=>[...XPL().querySelectorAll("#xpl-b a[href]")];
-/* #445: the element that Tab reaches after the (?) button @p b in the page (not in the explainer,
-   which is at the end of the page), or null */
-const TABBABLE='a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
-function after(b){const a=[...document.querySelectorAll(TABBABLE)].filter(n=>n===b||(!inXpl(n)&&n.getClientRects().length>0&&!n.closest("[inert],.hidden")));return a[a.indexOf(b)+1]||null}
 /* #445: Tab and Shift+Tab in an explainer with links. A popup: Tab on its (?) button goes to the
    first link and pins the popup; Shift+Tab on the first link goes back to the button; Tab on the
-   last link closes the popup and goes to the element after the button. A sheet (a modal dialog,
-   #375) keeps the focus on Close and its links, in a cycle. True when the key moved the focus */
+   last link closes the popup and gives the focus to the button, and the browser then moves it to
+   the next element of the page (its own tab order). A sheet (a modal dialog, #375) keeps the focus
+   on Close and its links, in a cycle. True when tab() moved the focus itself */
 function tab(e,x){
  const a=document.activeElement,l=links();
  if(x.sheet){const c=[XPL().querySelector(".x"),...l],i=c.indexOf(a);c[i<0?(e.shiftKey?c.length-1:0):(i+(e.shiftKey?c.length-1:1))%c.length].focus();return true}
@@ -68,7 +65,7 @@ function tab(e,x){
  const i=l.indexOf(a);if(i<0)return false;
  if(e.shiftKey){if(i>0)l[i-1].focus();else back(x.b);return true}
  if(i<l.length-1){l[i+1].focus();return true}
- const n=after(x.b);xClose(false);(n||x.b).focus();return true}
+ xClose(false);back(x.b);return false}
 
 /* the wiring of the elements of this part: main.js calls it once, in the order of the page */
 export function init(){

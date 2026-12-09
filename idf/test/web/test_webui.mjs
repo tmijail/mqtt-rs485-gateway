@@ -9136,7 +9136,7 @@ test("the card Security of the connections gives the values of each connection (
     Object.assign(s.tls.web, { version: null, group: null });
     Object.assign(s.tls.ota, { group: null, no_kx: true });   // a TLS 1.2 resumption (#445 comment)
     Object.assign(s.tls.mqtt, { ca_file: "" });
-    s.tls.ota.ca_file = "";
+    Object.assign(s.tls.ota, { ca_file: "", ca_from_mqtt: false });
     s.mqtt.connected = false;
     await nextStatus(s);
     assert.deepEqual(await secRow("MQTT broker"), ["MQTT broker 192.168.1.10:8883", "Not connected", "Public root CAs"]);

@@ -2879,19 +2879,25 @@ static __attribute__((noinline)) void status_ap(out_t *o, httpd_req_t *req)
  * Issue #445 (refs #413): the row "Web UI" of the card "Security of the connections" gives the
  * connection of the browser that shows the page (decision (a) of 2026-12-09). The server task
  * runs each handshake, then the user_cb of esp_https_server for the new session: the callback
- * copies the record of that handshake (gw_tls_get_last, gw_tlsconn.c) into this table, for each
- * socket. The server task is the only reader and writer. A socket whose close did not reach the
- * callback has its entry replaced by the next session of that socket, or by a new session when the
- * table is full.
+ * copies the values of that handshake (gw_tls_get_last, gw_tlsconn.c) into this table, for each
+ * socket. https_close() and the callback free an entry. The server task is the only reader and
+ * writer. When no entry is free (a close that reached neither), a new session takes the next one.
  */
-#define WEB_TLS_SESSIONS 3   /* sc.httpd.max_open_sockets */
+#define WEB_TLS_SESSIONS 3   /* sc.httpd.max_open_sockets: one entry for each session */
 static struct {
-    int fd;                  /* -1: free */
-    gw_tls_last_t hs;        /* the handshake of the session */
-} s_sess_tls[WEB_TLS_SESSIONS] = {{.fd = -1}, {.fd = -1}, {.fd = -1}};
+    int fd;                  /* the socket + 1; 0: free */
+    gw_tlshs_t hs;           /* the handshake of the session */
+} s_sess_tls[WEB_TLS_SESSIONS];
 static unsigned s_sess_next;
-static gw_tlscert_t s_web_cert;   /* the certificate of the server, from its start */
-static bool s_web_cert_known;
+
+static void sess_tls_free(int fd)
+{
+    for (unsigned i = 0; i < WEB_TLS_SESSIONS; i++) {
+        if (s_sess_tls[i].fd == fd + 1) {
+            s_sess_tls[i].fd = 0;
+        }
+    }
+}
 
 static void https_session(esp_https_server_user_cb_arg_t *a)
 {
@@ -2899,36 +2905,29 @@ static void https_session(esp_https_server_user_cb_arg_t *a)
     if (esp_tls_get_conn_sockfd(a->tls, &fd) != ESP_OK || fd < 0) {
         return;
     }
-    unsigned slot = WEB_TLS_SESSIONS;
-    for (unsigned i = 0; i < WEB_TLS_SESSIONS; i++) {
-        if (s_sess_tls[i].fd == fd) {
-            slot = i;
-        }
-    }
-    if (a->user_cb_state == HTTPD_SSL_USER_CB_SESS_CLOSE) {
-        if (slot < WEB_TLS_SESSIONS) {
-            s_sess_tls[slot].fd = -1;
-        }
+    sess_tls_free(fd);
+    if (a->user_cb_state != HTTPD_SSL_USER_CB_SESS_CREATE) {
         return;
     }
-    for (unsigned i = 0; slot == WEB_TLS_SESSIONS && i < WEB_TLS_SESSIONS; i++) {
-        if (s_sess_tls[i].fd < 0) {
+    unsigned slot = WEB_TLS_SESSIONS;
+    for (unsigned i = 0; i < WEB_TLS_SESSIONS && slot == WEB_TLS_SESSIONS; i++) {
+        if (s_sess_tls[i].fd == 0) {
             slot = i;
         }
     }
     if (slot == WEB_TLS_SESSIONS) {
         slot = s_sess_next++ % WEB_TLS_SESSIONS;
     }
-    s_sess_tls[slot].fd = fd;
-    gw_tls_get_last(GW_TLS_CONN_WEB, &s_sess_tls[slot].hs);
+    s_sess_tls[slot].fd = fd + 1;
+    gw_tls_get_last(GW_TLS_CONN_WEB, &s_sess_tls[slot].hs, NULL);
 }
 
 /* #445: the handshake of the session of @p req, NULL when it is not known */
-static const gw_tls_last_t *req_tls(httpd_req_t *req)
+static const gw_tlshs_t *req_tls(httpd_req_t *req)
 {
     int fd = httpd_req_to_sockfd(req);
     for (unsigned i = 0; fd >= 0 && i < WEB_TLS_SESSIONS; i++) {
-        if (s_sess_tls[i].fd == fd) {
+        if (s_sess_tls[i].fd == fd + 1) {
             return &s_sess_tls[i].hs;
         }
     }
@@ -2937,34 +2936,14 @@ static const gw_tls_last_t *req_tls(httpd_req_t *req)
 
 bool gw_web_tls_cert(gw_tlscert_t *out)
 {
-    if (!s_https || !s_web_cert_known) {
-        return false;
-    }
-    *out = s_web_cert;
-    return true;
+    bool made_here;
+    return s_https && gw_webcert_tls(out, &made_here);
 }
 
-/* #445: the certificate of the HTTPS server, once at its start (the PEM of gw_webcert_load) */
-static void web_cert_info(const char *pem)
+/* #445: the server certificate of a row of "tls" (null when it is not known: @p t NULL, or no key) */
+static void tls_cert(out_t *o, const gw_tlscert_t *t)
 {
-    mbedtls_x509_crt *crt = gw_storage_calloc(1, sizeof(*crt));
-    if (crt == NULL) {
-        return;
-    }
-    psa_crypto_init();   /* the parse of the key needs PSA (as gw_webcert.c) */
-    mbedtls_x509_crt_init(crt);
-    if (mbedtls_x509_crt_parse(crt, (const unsigned char *)pem, strlen(pem) + 1) == 0) {
-        gw_tls_cert_info(crt, &s_web_cert);
-        s_web_cert_known = true;
-    }
-    mbedtls_x509_crt_free(crt);
-    gw_storage_free(crt);
-}
-
-/* #445: the server certificate of a row of "tls" (null when it is not known) */
-static void tls_cert(out_t *o, bool known, const gw_tlscert_t *t)
-{
-    if (!known) {
+    if (t == NULL || t->key[0] == '\0') {
         outf(o, ",\"cert\":null");
         return;
     }
@@ -2976,14 +2955,14 @@ static void tls_cert(out_t *o, bool known, const gw_tlscert_t *t)
          t->self_signed ? "true" : "false");
 }
 
-/* #445: the values of the handshake @p l (NULL: not known): the TLS version and the key exchange
+/* #445: the values of the handshake @p h (NULL: not known): the TLS version and the key exchange
  * group (null when not known), and no_kx: the handshake had no key agreement (a TLS 1.2
  * resumption) */
-static void tls_hs(out_t *o, const gw_tls_last_t *l)
+static void tls_hs(out_t *o, const gw_tlshs_t *h)
 {
-    const char *v = l != NULL && l->done ? gw_tlsinfo_version(l->version) : NULL;
+    const char *v = h != NULL && h->done ? gw_tlsinfo_version(h->version) : NULL;
     char g[24];
-    bool g256 = false, known = l != NULL && gw_tls_last_group(l, g, sizeof(g), &g256);
+    bool g256 = false, known = h != NULL && gw_tlsinfo_hs_group(h, g, sizeof(g), &g256);
     if (v != NULL) {
         outf(o, "\"version\":\"%s\"", v);
     } else {
@@ -2995,7 +2974,7 @@ static void tls_hs(out_t *o, const gw_tls_last_t *l)
         outf(o, ",\"group\":null");
     }
     outf(o, ",\"group_256\":%s,\"no_kx\":%s", g256 ? "true" : "false",
-         l != NULL && l->done && !l->kx ? "true" : "false");
+         h != NULL && h->done && !h->kx ? "true" : "false");
 }
 
 /*
@@ -3006,31 +2985,37 @@ static void tls_hs(out_t *o, const gw_tls_last_t *l)
 static __attribute__((noinline)) void status_tls(out_t *o, httpd_req_t *req,
                                                  const gw_config_t *c)
 {
-    gw_edge_status_t es;
-    gw_edge_get_status(&es);
-    gw_tls_last_t last;
-    gw_tls_get_last(GW_TLS_CONN_MQTT, &last);
+    const char *host;
+    uint16_t port;
+    if (!gw_edge_get_broker(&host, &port)) {
+        host = c->mqtt.host;
+        port = c->mqtt.port;
+    }
+    gw_tlshs_t hs;
+    gw_tlscert_t cert;
+    gw_tls_get_last(GW_TLS_CONN_MQTT, &hs, &cert);
     outf(o, ",\"tls\":{\"mqtt\":{\"enabled\":%s,\"host\":",
          c->mqtt.tls.enabled ? "true" : "false");
-    out_str(o, es.host != NULL ? es.host : c->mqtt.host);
-    outf(o, ",\"port\":%u,", es.host != NULL ? es.port : c->mqtt.port);
-    tls_hs(o, c->mqtt.tls.enabled ? &last : NULL);
-    tls_cert(o, last.done && last.cert_known && c->mqtt.tls.enabled, &last.cert);
+    out_str(o, host);
+    outf(o, ",\"port\":%u,", port);
+    tls_hs(o, &hs);
+    tls_cert(o, &cert);
     outf(o, ",\"ca_file\":");
     out_str(o, c->mqtt.tls.ca_file);
     bool from_mqtt, started;
     const char *ca = gw_fw_url_trust(&from_mqtt, &started);
-    gw_tls_get_last(GW_TLS_CONN_OTA, &last);
+    gw_tls_get_last(GW_TLS_CONN_OTA, &hs, &cert);
     outf(o, "},\"ota\":{\"started\":%s,", started ? "true" : "false");
-    tls_hs(o, &last);
-    tls_cert(o, last.done && last.cert_known, &last.cert);
+    tls_hs(o, &hs);
+    tls_cert(o, &cert);
     outf(o, ",\"ca_file\":");
     out_str(o, ca != NULL ? ca : "");
     outf(o, ",\"ca_from_mqtt\":%s},\"web\":{\"https\":%s,", from_mqtt ? "true" : "false",
          s_https ? "true" : "false");
+    bool made_here = false, known = s_https && gw_webcert_tls(&cert, &made_here);
     tls_hs(o, s_https ? req_tls(req) : NULL);
-    tls_cert(o, s_https && s_web_cert_known, &s_web_cert);
-    outf(o, ",\"by_gateway\":%s}}", s_https && gw_webcert_made_here() ? "true" : "false");
+    tls_cert(o, known ? &cert : NULL);
+    outf(o, ",\"by_gateway\":%s}}", known && made_here ? "true" : "false");
 }
 
 static esp_err_t status_get(httpd_req_t *req)
@@ -3304,6 +3289,7 @@ static esp_err_t redirect_any(httpd_req_t *req)
  */
 static void https_close(httpd_handle_t hd, int sockfd)
 {
+    sess_tls_free(sockfd);   /* #445 */
     if (httpd_sess_get_transport_ctx(hd, sockfd) != NULL) {
         close(sockfd);
     }
@@ -3425,7 +3411,7 @@ esp_err_t gw_web_start(const gw_web_ctx_t *ctx)
         sc.httpd.server_port = 0;
         sc.httpd.ctrl_port = ESP_HTTPD_DEF_CTRL_PORT + 1;
         sc.httpd.stack_size = 10240;   /* handshake + configuration validation */
-        sc.httpd.max_open_sockets = 3;
+        sc.httpd.max_open_sockets = WEB_TLS_SESSIONS;
         sc.httpd.close_fn = https_close;   /* one close() for a failed handshake (see above) */
         sc.port_secure = ctx->cfg->web.https_port;
         sc.servercert = (const uint8_t *)cert;
@@ -3433,7 +3419,6 @@ esp_err_t gw_web_start(const gw_web_ctx_t *ctx)
         sc.prvtkey_pem = (const uint8_t *)key;
         sc.prvtkey_len = strlen(key) + 1;
         sc.user_cb = https_session;   /* #445 */
-        web_cert_info(cert);
         ESP_RETURN_ON_ERROR(httpd_ssl_start(&s_server, &sc), TAG, "httpd_ssl_start");
         if (start_redirect(ctx->cfg->web.port) != ESP_OK) {
             ESP_LOGE(TAG, "no HTTP redirect on port %u", ctx->cfg->web.port);

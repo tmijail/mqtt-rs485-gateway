@@ -182,3 +182,54 @@ void gw_tlsinfo_sig(const uint8_t *oid, size_t len, char *out, size_t cap)
         snprintf(out, cap, "unknown");
     }
 }
+
+void gw_tlsrec_begin(gw_tlsrec_t *r)
+{
+    memset(r, 0, sizeof(*r));
+}
+
+bool gw_tlsrec_enter(gw_tlsrec_t *r)
+{
+    if (r->last.done) {
+        return false;
+    }
+    r->in = true;
+    return true;
+}
+
+void gw_tlsrec_kx(gw_tlsrec_t *r, gw_tlskey_kind_t kind, unsigned bits)
+{
+    if (!r->in) {
+        return;   /* another caller of the key agreement, not a handshake */
+    }
+    r->kx = true;
+    r->kind = (uint8_t)kind;
+    r->bits = (uint16_t)bits;
+}
+
+void gw_tlsrec_leave(gw_tlsrec_t *r, gw_tlsrec_result_t result, uint16_t version)
+{
+    r->in = false;
+    if (result == GW_TLSREC_AGAIN) {
+        return;   /* the handshake waits for data: the next call goes on with it */
+    }
+    if (result == GW_TLSREC_OK) {
+        r->last = (gw_tlshs_t){.done = true, .kx = r->kx, .kx_kind = r->kind,
+                               .kx_bits = r->bits, .version = version};
+    }
+    r->kx = false;   /* the next handshake starts without a key agreement */
+}
+
+bool gw_tlsinfo_hs_group(const gw_tlshs_t *h, char *out, size_t cap, bool *is_256)
+{
+    *is_256 = false;
+    if (!h->done || !h->kx ||
+        !gw_tlsinfo_group((gw_tlskey_kind_t)h->kx_kind, h->kx_bits, out, cap)) {
+        if (cap > 0) {
+            out[0] = '\0';
+        }
+        return false;
+    }
+    *is_256 = gw_tlsinfo_key_256((gw_tlskey_kind_t)h->kx_kind, h->kx_bits);
+    return true;
+}

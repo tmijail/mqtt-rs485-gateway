@@ -7,8 +7,7 @@ import { effect, signal } from "@preact/signals";
 import { $, api } from "./core.js";
 import { mount } from "./ui.jsx";
 import { ask } from "./dialog.jsx";
-import { ccReveal } from "./cards.js";
-import { show } from "./form.js";
+import { goCard } from "./form.js";
 import { poll, stat } from "./status.jsx";
 
 /* #215: the Firmware card. fwW: the last GET /api/firmware; fwUp: the upload of this page in
@@ -177,7 +176,7 @@ $("#fw-fpick").onclick=()=>$("#fw-file").click();
 $("#fw-file").onchange=e=>{const f=e.target.files[0];e.target.value="";if(!f)return;fwFile=f;fwref();
  $("#fw-fname").textContent=f.name;$("#fw-fsize").textContent=`${f.size} B`;$("#fw-fpick").textContent="Choose another file";fwmsg("");fwGoUpd()};
 $("#fw-sha").oninput=()=>{if($("#fw-sha").classList.contains("err"))fwShaErr("")};
-$("#fw-mq-go").onclick=e=>{e.preventDefault();show("config");const c=$("#c-ota");if(c){ccReveal(c.firstElementChild);c.scrollIntoView({block:"start"})}};
+$("#fw-mq-go").onclick=e=>goCard(e,"ota");
 $("#fw-go").onclick=async()=>{fwref();const sha=fwShaRead();
  if(sha===null){fwmsg("Not started: correct the SHA-256.","bad");$("#fw-sha").focus();return}
  const w=fwW.peek()||{},slot=w.other_slot||"the other slot",run=w.running||"this firmware",
