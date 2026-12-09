@@ -2047,8 +2047,9 @@ def run_tls(args, work):
     node = "GW12"
     tap = TlsTap(p13)
     t0 = time.monotonic()
-    gw = boot_variant(args, work, "tls13", node_config(node, port=tap.port, tls={
-        "enabled": True, "ca_file": "ca.pem"}), {"ca.pem": ca})
+    cfg12 = node_config(node, port=tap.port, tls={"enabled": True, "ca_file": "ca.pem"})
+    cfg12["web"] = {"username": "admin", "password": WEB_PASSWORD}   # #445: GET /api/status
+    gw = boot_variant(args, work, "tls13", cfg12, {"ca.pem": ca})
     nb = obs.wait(f"{T}/NBIRTH/{node}", 60)
     loaded = gw.find(r"TLS: ca_file: 1 certificate\(s\) from /cfg/ca\.pem", t0)
     attempt = gw.find(r"connecting to 10\.0\.2\.2:%d \(TLS\) as 'GW12'" % tap.port, t0)
