@@ -424,7 +424,9 @@ static void status_tls(const gw_edge_status_t *es, bool mqtt_up)
     gw_tlshs_t hs;
     gw_tlscert_t cert;
     /* before the first attempt (no valid clock yet): the broker of the configuration */
-    out("tls      MQTT broker %s:%u: ", es->host != NULL ? es->host : s_ctx.cfg->mqtt.host,
+    const char *host = es->host != NULL ? es->host : s_ctx.cfg->mqtt.host;
+    bool v6 = strchr(host, ':') != NULL;   /* an IPv6 literal in brackets */
+    out("tls      MQTT broker %s%s%s:%u: ", v6 ? "[" : "", host, v6 ? "]" : "",
         es->host != NULL ? es->port : s_ctx.cfg->mqtt.port);
     if (!t->enabled) {
         out("no TLS, the connection is not encrypted\n");
@@ -452,8 +454,9 @@ static void status_tls(const gw_edge_status_t *es, bool mqtt_up)
         from_mqtt ? " (the CA file of MQTT)" : "");
     if (!s_ctx.cfg->web.enabled) {
         out("tls      web UI: off (web.enabled)\n");
-    } else if (gw_web_tls_cert(&cert)) {
-        gw_tls_get_last(GW_TLS_CONN_WEB, &hs, NULL);
+    } else if (s_ctx.starting) {
+        out("tls      web UI: the web server is starting\n");
+    } else if (gw_web_tls_cert(&cert, &hs)) {
         out("tls      web UI: HTTPS, last session ");
         tls_hs_out(&hs, &cert);
         out("\n");

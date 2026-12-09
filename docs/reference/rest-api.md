@@ -565,9 +565,9 @@ The object `tls` has an object for each connection of the card Security of the c
 | `mqtt.ca_file` | `mqtt.tls.ca_file`. Empty: the public root CAs |
 | `ota.started` | An update by URL started since the restart |
 | `ota.ca_file`, `ota.ca_from_mqtt` | The CA file of a download: `ota.ca_file`, else `mqtt.tls.ca_file` when TLS of MQTT is on (`ca_from_mqtt` is `true`). Empty: the public root CAs |
-| `web.https` | The web server uses HTTPS |
+| `web.https`, `web.https_config` | The web server uses HTTPS, and `web.https` of the configuration. Without a certificate the server uses HTTP also with `web.https` on |
 | `web.by_gateway` | The gateway made the certificate of the web server |
-| `version` | `TLS 1.2` or `TLS 1.3`, from the last handshake. For `web`, the connection of the request. `null` when it is not known |
+| `version` | `TLS 1.2` or `TLS 1.3`, from the last handshake. For `mqtt`, only while the session is connected. For `web`, the connection of the request. `null` when it is not known |
 | `group`, `group_256` | The group of the last key agreement of the handshake, for example `P-384`, and `true` for a curve of 256 bits. `null` when it is not known |
 | `no_kx` | `true` when the last handshake succeeded without a key agreement (a resumed TLS 1.2 session) |
 | `cert` | The server certificate: `key`, `sig` (the signature algorithm), `key_256` (a curve of 256 bits) and `self_signed`. `null` when it is not known |

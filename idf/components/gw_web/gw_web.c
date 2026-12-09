@@ -2889,6 +2889,7 @@ static struct {
     gw_tlshs_t hs;           /* the handshake of the session */
 } s_sess_tls[WEB_TLS_SESSIONS];
 static unsigned s_sess_next;
+static gw_tlshs_t s_web_last;   /* the last session with a successful handshake (the shell) */
 
 static void sess_tls_free(int fd)
 {
@@ -2920,6 +2921,7 @@ static void https_session(esp_https_server_user_cb_arg_t *a)
     }
     s_sess_tls[slot].fd = fd + 1;
     gw_tls_get_last(GW_TLS_CONN_WEB, &s_sess_tls[slot].hs, NULL);
+    s_web_last = s_sess_tls[slot].hs;
 }
 
 /* #445: the handshake of the session of @p req, NULL when it is not known */
@@ -2934,10 +2936,14 @@ static const gw_tlshs_t *req_tls(httpd_req_t *req)
     return NULL;
 }
 
-bool gw_web_tls_cert(gw_tlscert_t *out)
+bool gw_web_tls_cert(gw_tlscert_t *out, gw_tlshs_t *last)
 {
     bool made_here;
-    return s_https && gw_webcert_tls(out, &made_here);
+    if (!s_https || !gw_webcert_tls(out, &made_here)) {
+        return false;
+    }
+    *last = s_web_last;   /* a copy of a struct of the server task: a torn value is only text */
+    return true;
 }
 
 /* #445: the server certificate of a row of "tls" (null when it is not known: @p t NULL, or no key) */
@@ -2983,7 +2989,7 @@ static void tls_hs(out_t *o, const gw_tlshs_t *h)
  * handshake. Not inlined: the status of gw_edge stays off the stack frame of status_get.
  */
 static __attribute__((noinline)) void status_tls(out_t *o, httpd_req_t *req,
-                                                 const gw_config_t *c)
+                                                 const gw_config_t *c, bool mqtt_up)
 {
     const char *host;
     uint16_t port;
@@ -2998,8 +3004,9 @@ static __attribute__((noinline)) void status_tls(out_t *o, httpd_req_t *req,
          c->mqtt.tls.enabled ? "true" : "false");
     out_str(o, host);
     outf(o, ",\"port\":%u,", port);
-    tls_hs(o, &hs);
-    tls_cert(o, &cert);
+    /* the values of a closed session do not stay: the record changes only at the next handshake */
+    tls_hs(o, mqtt_up ? &hs : NULL);
+    tls_cert(o, mqtt_up ? &cert : NULL);
     outf(o, ",\"ca_file\":");
     out_str(o, c->mqtt.tls.ca_file);
     bool from_mqtt, started;
@@ -3010,8 +3017,10 @@ static __attribute__((noinline)) void status_tls(out_t *o, httpd_req_t *req,
     tls_cert(o, &cert);
     outf(o, ",\"ca_file\":");
     out_str(o, ca != NULL ? ca : "");
-    outf(o, ",\"ca_from_mqtt\":%s},\"web\":{\"https\":%s,", from_mqtt ? "true" : "false",
-         s_https ? "true" : "false");
+    /* https_config: web.https, also when the server has no certificate and uses HTTP */
+    outf(o, ",\"ca_from_mqtt\":%s},\"web\":{\"https\":%s,\"https_config\":%s,",
+         from_mqtt ? "true" : "false", s_https ? "true" : "false",
+         c->web.https ? "true" : "false");
     bool made_here = false, known = s_https && gw_webcert_tls(&cert, &made_here);
     tls_hs(o, s_https ? req_tls(req) : NULL);
     tls_cert(o, known ? &cert : NULL);
@@ -3218,7 +3227,8 @@ static esp_err_t status_get(httpd_req_t *req)
     outf(o, ",\"stores\":%lu}}", (unsigned long)rtc.stores);
     status_card(o, c);
     if (s_ctx.mode == GW_WEB_NORMAL) {
-        status_tls(o, req, c);   /* #445: the MQTT client and the downloads run only in normal mode */
+        /* #445: the MQTT client and the downloads run only in normal mode */
+        status_tls(o, req, c, (f & GW_ST_MQTT_UP) != 0);
     }
     status_ap(o, req);
     status_admin(o, c);

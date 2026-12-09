@@ -9161,12 +9161,18 @@ test("a connection without TLS says that it is not encrypted and links to the ca
     await open();
     const s = fixture("GET /api/status");
     s.tls.mqtt.enabled = false;
-    s.tls.web.https = false;
+    Object.assign(s.tls.web, { https: false, https_config: false });
     await nextStatus(s);
     assert.deepEqual(await secRow("MQTT broker"), ["MQTT broker 192.168.1.10:8883",
         "No TLS: the connection is not encrypted Turn on TLS in Configuration › MQTT."]);
     assert.deepEqual(await secRow("Web UI"), ["Web UI", "No TLS: the connection is not encrypted Turn on HTTPS in Configuration › Web interface."]);
     assert.equal(await page.$$eval(`${SEC} td.gap .warn`, (es) => es.length), 2);
+    // web.https on, but the server has no certificate and uses HTTP: the warning without the link
+    s.tls.web.https_config = true;
+    await nextStatus(s);
+    assert.deepEqual(await secRow("Web UI"), ["Web UI", "No TLS: the connection is not encrypted"]);
+    s.tls.web.https_config = false;
+    await nextStatus(s);
     for (const [link, cc] of [["Configuration › MQTT", "mqtt"], ["Configuration › Web interface", "web"]]) {
         await tab("status");
         await page.locator(SEC).getByRole("link", { name: link }).click();
@@ -9256,7 +9262,7 @@ test("at 390 px each connection of the card is a block, and the page does not sc
     await open();
     await page.setViewportSize({ width: 390, height: 844 });
     const s = secMarks();
-    s.tls.mqtt.host = "broker-with-a-long-name.plant.example.com";
+    s.tls.mqtt.host = "fd00:1234:5678:9abc::10";   // an IPv6 literal: in brackets before the port
     s.tls.mqtt.cert.sig = "OID 1.2.156.10197.1.501.123456.7891011";
     await nextStatus(s);
     assert.deepEqual(await page.$$eval(`${SEC} tr`, (trs) => trs.map((t) => getComputedStyle(t).display)), ["none", "block", "block", "block"],
@@ -9264,6 +9270,7 @@ test("at 390 px each connection of the card is a block, and the page does not sc
     assert.deepEqual(await page.$$eval(`${SEC} tr:not(.hd)`, (trs) => trs.map((t) => getComputedStyle(t).borderBottomStyle)), ["solid", "solid", "none"],
         "a line between the blocks");
     assert.equal(await page.$eval(`${SEC} td[data-l="Key exchange"]`, (td) => getComputedStyle(td, "::before").content), '"Key exchange"', "each value has its label");
+    assert.equal(await page.textContent(`${SEC} tr:nth-child(2) th .mk`), "[fd00:1234:5678:9abc::10]:8883");
     assert.ok(await pageWidth() <= 390, `the page is ${await pageWidth()} px wide`);
     assert.ok(await page.$eval("#sec-card", (c) => c.scrollWidth <= c.clientWidth), "the card does not scroll to the side");
 });

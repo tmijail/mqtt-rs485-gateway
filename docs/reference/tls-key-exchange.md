@@ -106,7 +106,7 @@ The card **Security of the connections** of the Status tab gives the TLS values 
 |---|---|
 | Not connected | The MQTT session is not connected. The trust anchor stays |
 | No download since the restart | The gateway did not start an update by URL since the restart. The trust anchor stays |
-| No TLS: the connection is not encrypted | TLS of MQTT (`mqtt.tls.enabled`) or HTTPS of the web UI (`web.https`) is off. The link opens the card of that key |
+| No TLS: the connection is not encrypted | TLS of MQTT (`mqtt.tls.enabled`) or HTTPS of the web UI (`web.https`) is off. The link opens the card of that key. With `web.https` on, the server uses HTTP when it has no certificate: then the row has no link |
 
 ### Marks
 
