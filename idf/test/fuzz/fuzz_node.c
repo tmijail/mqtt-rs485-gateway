@@ -92,6 +92,7 @@ static void op_firmware_update(void *ctx, const char *url)
     /* #454: the copy in the node (SPB_STRING_MAX characters at most; gw_fw refuses a URL of
      * GW_OTA_URL_MAX characters or more itself), not empty */
     FZ_CHECK(url == s_node.cmd_fw_url && url[0] != '\0');
+    FZ_CHECK(strnlen(url, SPB_STRING_MAX + 1) <= SPB_STRING_MAX);
 }
 
 static void op_firmware_sha256(void *ctx, const uint8_t *sha256)

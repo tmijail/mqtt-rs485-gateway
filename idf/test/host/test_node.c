@@ -2986,8 +2986,8 @@ static void test_firmware_update_after_decode(void)
 }
 
 /* Issue #454: Boot Other Slot (#144 item 6) also runs after the decode: after the DOs of the
- * NCMD were applied and before their confirmation, and before an update of the same NCMD, as
- * when the decode called it (the URL started in a later pass). */
+ * NCMD were applied and before their confirmation, and before an update of the same NCMD (before
+ * #454 the decode called it, and the URL started in a later pass). */
 static void test_boot_other_after_decode(void)
 {
     use_mqtt_ota();

@@ -1702,8 +1702,9 @@ void gw_node_handle_message(gw_node_t *n, const char *topic, size_t topic_len,
             return;
         }
         spb_decode(payload, len, NULL, on_ncmd_metric, n);
-        /* #454: the gw_fw operations, after the decode and before the confirmations of the other
-         * metrics; Boot Other Slot first, as before (the decode called it, the URL came later) */
+        /* #454: the gw_fw operations, after the decode (so after the DOs and the Scan Rate of the
+         * NCMD) and before their confirmations. Boot Other Slot first: before #454 the decode
+         * called it, and the URL started in a later pass */
         if (n->cmd_boot_other) {
             GW_LOGW(TAG, "NCMD Boot Other Slot");
             n->ops.boot_other(n->ops.ctx);
