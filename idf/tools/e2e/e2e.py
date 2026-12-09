@@ -3195,15 +3195,14 @@ def check_web_stacks(line, when, redirect=True):
 
 
 # Issue #468: what must stay free on the stack of the shell task (console_repl) after its deepest
-# commands. 'config load' validates, saves and formats a LittleFS that does not mount on this
-# stack; an interrupt at the deepest point puts its frame on it too.
+# commands (the reasons: SHELL_STACK_BYTES in gw_shell.c)
 SHELL_STACK_MIN_B = 1024
-SHELL_STACK_RX = r"shell: console_repl stack (\d+) B free \(high-water mark\) after "
+SHELL_STACK_RX = r"shell: console_repl stack free \(high-water mark\): (\d+) of \d+ B after "
 
 
 def check_shell_stack(gw, since, when, timeout=30):
     """#468: the free stack of console_repl that the firmware logs after a deep shell command,
-    before its restart, against SHELL_STACK_MIN_B. Returns the value or None."""
+    before its restart, against SHELL_STACK_MIN_B."""
     gw.wait_log(SHELL_STACK_RX, timeout, since)
     line = (gw.find(SHELL_STACK_RX, since) or [""])[0]
     m = re.search(SHELL_STACK_RX, line)
@@ -3211,7 +3210,6 @@ def check_shell_stack(gw, since, when, timeout=30):
     check(f"Issue #468 shell task stack (console_repl) >= {SHELL_STACK_MIN_B} B free {when}",
           free is not None and free >= SHELL_STACK_MIN_B,
           line.split("shell: ")[-1].strip() or "no console_repl stack line")
-    return free
 
 
 # Issue #91: what must stay contiguous beside the printed document at the validation without

@@ -82,21 +82,19 @@ static vprintf_like_t s_prev_vprintf;
 static char s_out[1024];
 static size_t s_out_len;
 
-/* #468: the lowest free stack of the shell task since boot, in the log, after the deepest
- * commands ('config load' with a format of LittleFS, 'factory-reset'), before their restart.
- * The E2E reads it there, because the restart comes before the next 'status'. */
-static void log_stack(const char *after)
-{
-    ESP_LOGI(TAG, "console_repl stack %u B free (high-water mark) after %s",
-             (unsigned)uxTaskGetStackHighWaterMark(NULL), after);
-}
-
 /* #468: the stack of the shell task (console_repl), from the internal heap at boot. 'config load'
  * validates and saves on it, and the save formats a LittleFS that does not mount; that path
  * needs about 4 KB, the default of esp_console. An interrupt at the deepest point puts its frame
  * on this stack too, so the default overflowed in some runs. The E2E requires >= 1 KB free after
  * the deepest commands (SHELL_STACK_MIN_B). */
 #define SHELL_STACK_BYTES 6144
+
+/* #468: for the E2E, after the deepest commands and before their restart (no 'status' after) */
+static void log_stack(const char *after)
+{
+    ESP_LOGI(TAG, "console_repl stack free (high-water mark): %u of %u B after %s",
+             (unsigned)uxTaskGetStackHighWaterMark(NULL), (unsigned)SHELL_STACK_BYTES, after);
+}
 
 #define CONSOLE_LOCK_MS 500   /* a log line never waits longer than this for an answer */
 
