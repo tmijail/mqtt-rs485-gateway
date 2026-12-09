@@ -442,6 +442,11 @@ static void test_tls_section(void)
     TEST_ASSERT_TRUE(gw_config_file_name_ok("A-z_0.9"));
     TEST_ASSERT_FALSE(gw_config_file_name_ok(""));
     TEST_ASSERT_FALSE(gw_config_file_name_ok("config.json"));
+    /* #443: the mount removes "*.tmp" files, so the configuration cannot name one */
+    TEST_ASSERT_FALSE(gw_config_file_name_ok("broker.tmp"));
+    TEST_ASSERT_TRUE(gw_config_file_name_ok("broker.tmp.pem"));
+    ASSERT_REJECTED(parse_mqtt("\"host\":\"b\",\"tls\":{\"enabled\":true,\"ca_file\":\"ca.tmp\"}"),
+                    "mqtt.tls.ca_file: 'ca.tmp' is not a valid file name");
     ASSERT_REJECTED(parse_mqtt("\"host\":\"b\",\"tls\":{\"enabled\":1}"),
                     "mqtt.tls.enabled: expected true or false");
     ASSERT_REJECTED(parse_mqtt("\"host\":\"b\",\"tls\":{\"verify\":false}"),

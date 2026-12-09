@@ -242,8 +242,7 @@ typedef struct {
     uint8_t di_reported;
     uint8_t do_reported;
     /* #215, per NCMD (here: in the padding before count_reported, issue #80: 21 504 B) */
-    bool cmd_fw_update;                /* the NCMD carried a valid Firmware Update URL */
-    bool cmd_fw_sha_bad;               /* ... and a Firmware SHA-256 that is not valid */
+    bool cmd_fw_sha_bad;               /* the NCMD carried a Firmware SHA-256 that is not valid */
     uint64_t count_reported[GW_NODE_IO_COUNT];   /* IO-4 */
     uint64_t run_reported[GW_RUN_HOURS_CHANNELS];   /* #217 */
     uint32_t scan_rate_ms;             /* SPB-15: current override, 0 = per-device poll_ms */
@@ -296,6 +295,15 @@ typedef struct {
     bool cmd_reboot;
     uint8_t cmd_do_mask;
     bool cmd_scan_rate;                /* NCMD carried Scan Rate: confirm it with NDATA */
+    /* #454: the gw_fw operations of an NCMD run after spb_decode() returned, not in its metric
+     * callback, so that gw_fw (the flash, LittleFS, its log lines) does not run on top of the
+     * decode frames, the lowest stack point of the Sparkplug task. */
+    bool cmd_boot_other;               /* #144 item 6: Boot Other Slot */
+    /* FW-1: the first valid Firmware Update URL ("" = none), a copy out of the decoder's buffer,
+     * up to the codec's limit: a URL of 256 characters still reaches firmware_update, which
+     * refuses it with its own reason (#87). In the node: PSRAM on the board (issue #80). Empty
+     * (all zero) out of gw_node_handle_message. */
+    char cmd_fw_url[SPB_STRING_MAX + 1];
 } gw_node_t;
 
 void gw_node_init(gw_node_t *n, const gw_config_t *cfg, const gw_node_ops_t *ops,

@@ -44,7 +44,7 @@ All the brokers of the list (the primary broker and the backup brokers) use the 
 
 When the trust anchor is a file, do the procedures below in their order. When the trust anchor is the public root CAs, refer to [If the gateway uses the public root CAs](#if-the-gateway-uses-the-public-root-cas).
 
-The list shows the subject of the first four certificates of a file. The gateway uses each certificate of the file.
+The list shows the subject and the last day of each certificate of a file, up to 81 certificates. The gateway uses each certificate of the file.
 
 On the USB console, the shell command `config` gives the trust anchor of the brokers in the line `tls`: `CA /cfg/<name>` or `CA ESP-IDF root bundle`. At each boot, the log line `updates by URL trust …` gives the trust anchor of the image server.
 
@@ -57,7 +57,7 @@ You need:
 - The certificate of the old CA, as a PEM file. The gateway never sends a file back to the browser, so use your copy.
 - A text editor.
 
-A file has 16384 bytes at most, with the two CAs.
+A file has 32768 bytes at most, with the two CAs.
 
 The MQTT connection uses a replaced file only after a restart. A restart stops the polling and the Sparkplug session for some seconds, and the gateway sends the NDEATH.
 

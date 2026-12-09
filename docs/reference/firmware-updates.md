@@ -53,6 +53,13 @@ An update is one of the ways to put a new firmware on the gateway. A flash over 
 
 **Why `Boot Other Slot` needs `ota.mqtt`.** The specification gives no rule for this command, thus the gateway selects its conditions. The image in the other slot can be an earlier image, or an image that failed its trial. Without this condition, each client that can publish to the NCMD topic of the node can change the running firmware to that image.
 
+**The order in one NCMD (#454).**
+
+- The engine reads all the metrics of the NCMD first. It sets the DOs and the Scan Rate during this read.
+- Then it starts `Boot Other Slot`, and after it the update of the first valid `Firmware Update` URL.
+- `gw_fw` does one operation at a time. Thus with `Boot Other Slot` in the same NCMD, `gw_fw` refuses the update (`an update is already running`).
+- Then the engine confirms the DOs and the Scan Rate with an NDATA, and does a rebirth or a reboot of the same NCMD.
+
 **The URL.** An update URL has 255 characters at most, through the NCMD and through the web UI (#87). The firmware rejects a longer URL and gives the cause. It never truncates the URL.
 
 **The SHA-256 of the user (#215).**

@@ -3747,6 +3747,8 @@ async function filesRoute(list, put, del = () => ({ status: 200, body: { ok: tru
     return seen;
 }
 const PEM = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n";
+/* #443: the refusal of the gateway when the PEM files together are above GW_PEM_TOTAL_MAX_BYTES */
+const TOTAL_ERR = "after the load, the PEM files have 393300 bytes and the maximum for all files together is 393216: remove a file first";
 const newCa = { name: "new-ca.pem", size: 1200, kind: "certificates", count: 1, certs: [{ subject: "CN=New CA", not_after: "2035-01-01", ca: true }], used_by: [] };
 
 test("Load a file… of a file field loads the PEM file and selects it (#221, #330)", async () => {
@@ -3754,6 +3756,7 @@ test("Load a file… of a file field loads the PEM file and selects it (#221, #3
     let files = FILES0();
     await filesRoute(() => files, (q) => {
         if (q.get("name") === "ca.pem") return { status: 409, body: { error: "exists" } };
+        if (q.get("name") === "full.pem") return { status: 507, body: { error: TOTAL_ERR } };
         files = { ...files, files: [...files.files, { ...newCa, name: q.get("name") }], count: 4 };
         return { status: 201, body: { file: { ...newCa, name: q.get("name"), kind: q.get("name").endsWith(".key") ? "key" : "certificates" } } };
     });
@@ -3773,9 +3776,15 @@ test("Load a file… of a file field loads the PEM file and selects it (#221, #3
     // a file with the same name: refused (409)
     await load(btn, "ca.pem");
     await waitText("#tls-msg", /^ca\.pem is already in the gateway\. Replace it in the card Certificates, or give the file another name\.$/, "attached");
+    // #443: a file at the limit goes to the gateway
+    await load('[data-load="ota.ca_file"]', "atmax.pem", "x".repeat(32768));
+    await waitText("#ota-msg", /^atmax\.pem is in the gateway\. The field .+ shows it\. Select Save and restart to use it\.$/);
+    // the total of the PEM files: the error of the gateway at the field (#191)
+    await load('[data-load="ota.ca_file"]', "full.pem", PEM);
+    await waitText("#ota-msg", new RegExp(`^full\\.pem is not loaded \\(507\\): ${TOTAL_ERR}$`));
     // too large
-    await load('[data-load="ota.ca_file"]', "big.pem", "x".repeat(16385));
-    await waitText("#ota-msg", /^big\.pem: 16385 B\. The maximum is 16384 B\.$/);
+    await load('[data-load="ota.ca_file"]', "big.pem", "x".repeat(32769));
+    await waitText("#ota-msg", /^big\.pem: 32769 B\. The maximum is 32768 B\.$/);
     await tab("json");
     assert.equal((await rawJson()).mqtt.tls.ca_file, "new-ca.pem");
 });
@@ -4323,6 +4332,62 @@ test("Load a file… of the card: an error at the final load keeps the dialog op
     assert.equal(await page.getAttribute("#pf-msg", "class"), "bad");
 });
 
+test("the card shows each certificate of a CA file for a migration (18 certificates), also at 390 px (#443)", async () => {
+    const f0 = FILES0();
+    // the old CA, 16 intermediate CAs and the new CA; the soonest expiry is not in the first four,
+    // and the long subjects wrap in the column Subject
+    const long = (i) => `CN=ACME Plant Issuing Certification Authority ${i + 1}, OU=Operational Technology, O=ACME Corporation, C=DE`;
+    const certs = Array.from({ length: 18 }, (_, i) => ({ subject: i % 3 === 1 ? long(i) : `CN=ACME CA ${i + 1}, O=ACME`, not_after: i === 16 ? "2027-01-10" : i === 4 ? "2026-01-01" : "2035-01-01", ca: true }));
+    const big = { name: "migration.pem", size: 32768, kind: "certificates", count: 18, certs, used_by: [] };
+    await openFiles({ files: { ...f0, files: [...f0.files, big], count: 4 } });
+    const row = (await pfRows()).find((r) => r[0] === "migration.pem");
+    assert.equal(row[1], "18 CA certificates");
+    for (const c of certs) assert.ok(row[2].includes(c.subject), c.subject);
+    // option 1b of the product owner: one line for each certificate, its date on the first line of
+    // its subject (a wrapped subject moves no date), each date under the header Valid until, the
+    // first line of each cell at the top of the row; the colour of an expiry on its date
+    const geo = await page.evaluate(() => {
+        const tr = [...document.querySelectorAll("#pf .pf-t tr")].find((r) => r.cells[0].textContent === "migration.pem");
+        const th = [...document.querySelectorAll("#pf .pf-t th")].find((h) => h.textContent === "Valid until");
+        const pad = parseFloat(getComputedStyle(th).paddingLeft);
+        const lines = [...tr.querySelectorAll(".cr")].map((cr) => {
+            const [s, d] = cr.children, sr = s.getClientRects(), dr = d.getBoundingClientRect();
+            return { sTop: sr[0].top, sLines: sr.length === 1 ? Math.round(s.getBoundingClientRect().height / parseFloat(getComputedStyle(s).lineHeight || 16)) : sr.length,
+                     sBottom: s.getBoundingClientRect().bottom, dTop: dr.top, dLeft: dr.left, cls: d.querySelector("span") ? d.querySelector("span").className : "" };
+        });
+        const name = document.createRange();
+        name.selectNodeContents(tr.cells[0]);
+        return { lines, dateX: th.getBoundingClientRect().left + pad, nameTop: name.getClientRects()[0].top, cells: tr.cells.length };
+    });
+    assert.equal(geo.cells, 5, "one cell over Subject and Valid until");
+    assert.equal(geo.lines.length, 18);
+    assert.ok(geo.lines.some((l) => l.sLines > 1), "a long subject wraps");
+    geo.lines.forEach((l, i) => {
+        assert.ok(Math.abs(l.dTop - l.sTop) <= 3, `certificate ${i + 1}: date at ${l.dTop}, subject at ${l.sTop}`);
+        assert.ok(Math.abs(l.dLeft - geo.dateX) <= 1, `certificate ${i + 1}: date at x ${l.dLeft}, header at ${geo.dateX}`);
+        if (i > 0) assert.ok(l.sTop >= geo.lines[i - 1].sBottom - 1, `certificate ${i + 1} under certificate ${i}`);
+    });
+    assert.ok(Math.abs(geo.lines[0].sTop - geo.nameTop) <= 1, `the first subject (${geo.lines[0].sTop}) on the line of the file name (${geo.nameTop})`);
+    assert.equal(geo.lines[4].cls, "bad");
+    assert.equal(geo.lines[16].cls, "warn");
+    assert.ok(row[3].includes("2027-01-10 (in 36 days)") || row[2].includes("2027-01-10 (in 36 days)"));
+    // a file of one certificate keeps its two cells
+    const one = await page.$$eval("#pf .pf-t tr", (rs) => rs.filter((r) => r.cells[0].textContent === "ca.pem").map((r) => [r.cells.length, r.className]));
+    assert.deepEqual(one, [[6, ""]]);
+    // the list of a phone: one line for each certificate, and no tab scrolls to the side
+    await page.setViewportSize({ width: 390, height: 844 });
+    const items = await page.$$eval("#pf .pf-l .fi", (fs) => fs.filter((f) => f.querySelector(".fn").textContent === "migration.pem").map((f) => [...f.querySelectorAll(":scope > .mut")].map((d) => d.textContent))[0]);
+    assert.equal(items.length, 18);
+    assert.equal(items[16], `${long(16)} · until 2027-01-10 (in 36 days)`);
+    assert.ok((await pageWidth()) <= 390, `page width ${await pageWidth()}`);
+});
+
+test("Load a file… of the card is disabled at max_total_bytes (#443)", async () => {
+    await openFiles({ files: { ...FILES0(), count: 12, total_bytes: 393216 } });
+    assert.equal(await page.isDisabled("#pf-load"), true);
+    assert.match(await page.textContent("#pf"), /12 files · 384\.0 KB/);
+});
+
 test("Load a file… of the card is disabled at max_files (#330)", async () => {
     await openFiles({ files: { ...FILES0(), count: 16, max_files: 16 } });
     assert.equal(await page.isDisabled("#pf-load"), true);
@@ -4331,11 +4396,18 @@ test("Load a file… of the card is disabled at max_files (#330)", async () => {
 
 test("Load a file… of the card refuses a file too large and a bad key name (#330)", async () => {
     await openFiles();
-    await filesRoute(() => FILES0(), () => ({ status: 200, body: { files: [newCa] } }));
+    await filesRoute(() => FILES0(), (q) => (q.get("name") === "full.pem" ? { status: 507, body: { error: TOTAL_ERR } } : { status: 200, body: { files: [newCa] } }));
     await page.click("#pf-load");
     await dialog("Load a file");
-    await pick("f", "big.pem", "-----BEGIN CERTIFICATE-----\n" + "x".repeat(16400));
-    await waitText("#pf-ex", /^Not loaded: big\.pem has \d+ bytes\.The maximum is 16384 bytes\.$/);
+    // #443: a file at the limit goes to the examination of the gateway
+    const head = "-----BEGIN CERTIFICATE-----\n";
+    await pick("f", "atmax.pem", head + "x".repeat(32768 - head.length));
+    await waitText("#pf-ex", /^The gateway examined the file\./);
+    // the total of the PEM files: the refusal of the gateway in the dialog
+    await page.fill("#pf-n", "full.pem");
+    await waitText("#pf-ex", new RegExp(`^Not loaded: ${TOTAL_ERR}$`));
+    await pick("f", "big.pem", "-----BEGIN CERTIFICATE-----\n" + "x".repeat(32800));
+    await waitText("#pf-ex", /^Not loaded: big\.pem has \d+ bytes\.The maximum is 32768 bytes\.$/);
     await pick("f", "a.pem");
     await pick("k", "a.key", KEYPEM);
     await page.waitForFunction(() => document.getElementById("pf-kn").value === "a.key");

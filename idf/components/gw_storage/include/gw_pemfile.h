@@ -18,7 +18,16 @@
 extern "C" {
 #endif
 
-#define GW_PEM_CERTS_MAX   4    /* certificates of a file that the information gives */
+/* #443: the certificates of a file that the information gives (the subject and the last day of
+ * each; "count" gives all of them). The smallest certificate that mbedTLS takes as a trust
+ * anchor is an EC P-256 certificate of version 1 (no extensions) with a name of one character:
+ * 404 bytes in PEM (485 bytes with basicConstraints, as version 3). GW_PEM_FILE_MAX_BYTES / 400 =
+ * 81, so the information gives each certificate of a CA file (a CA file for a migration has the
+ * old CA and the new one). gw_pem_info_t has about 108 bytes for each certificate: keep it in the
+ * PSRAM, never on a stack. */
+#define GW_PEM_CERT_MIN_BYTES 400
+#define GW_PEM_CERTS_MAX   (GW_PEM_FILE_MAX_BYTES / GW_PEM_CERT_MIN_BYTES)
+_Static_assert(GW_PEM_CERTS_MAX <= 255, "gw_pem_info_t.count is a uint8_t");
 #define GW_PEM_SUBJECT_MAX 96
 
 typedef struct {
@@ -49,13 +58,6 @@ bool gw_pem_key_agrees(const char *key, const char *cert);
  *  certificate of @p cert (NUL at cert[clen]). */
 bool gw_pem_text_agrees(const char *key, size_t klen, const char *cert, size_t clen);
 
-/**
- * The load of a file from a file field of the web UI: gw_pem_load() of one file, without a
- * replace. An existing file is not changed (ESP_ERR_INVALID_STATE). @p out gets what it holds.
- */
-esp_err_t gw_pem_put(const char *name, const char *data, size_t len, gw_pem_info_t *out,
-                     char *why, size_t why_cap);
-
 /* One file of gw_pem_load(). */
 typedef struct {
     const char *name;     /* in: the name in the gateway */
@@ -69,8 +71,9 @@ typedef struct {
 /**
  * #221: the load of the card Certificates: one file, or a certificate (@p f[0]) and its key
  * (@p f[1]) together. Each file must be PEM certificates or an unencrypted PEM private key, up
- * to GW_PEM_FILE_MAX_BYTES; the partition holds GW_PEM_FILES_MAX files at most. Without
- * @p replace, an existing name is refused (ESP_ERR_INVALID_STATE). When the saved configuration
+ * to GW_PEM_FILE_MAX_BYTES; the partition holds GW_PEM_FILES_MAX files and
+ * GW_PEM_TOTAL_MAX_BYTES at most (#443). Without @p replace, an existing name is refused
+ * (ESP_ERR_INVALID_STATE). When the saved configuration
  * uses a file, the new content must be of the same kind, and the client key must still agree
  * with the client certificate (gw_pemload_plan). With @p dry_run nothing is written.
  * Errors: ESP_ERR_INVALID_ARG (the content, the name, the pair: @p path gives the JSON path of a

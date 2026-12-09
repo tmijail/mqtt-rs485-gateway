@@ -2062,15 +2062,20 @@ static esp_err_t wifi_scan_get(httpd_req_t *req)
 
 #define FILES_MAX GW_PEM_FILES_MAX   /* files that GET /api/files lists */
 
+/* #443: read_body() refuses a body above CONFIG_GW_CONFIG_MAX_BYTES, also for PUT /api/files */
+_Static_assert(CONFIG_GW_CONFIG_MAX_BYTES >= 2 * GW_PEM_FILE_MAX_BYTES + 1,
+               "CONFIG_GW_CONFIG_MAX_BYTES is smaller than the body of a certificate and its key");
+
 typedef struct {
     char (*names)[GW_FILE_SIZE];
     size_t count;
+    size_t total;   /* #443: the bytes of all the files, as gw_pem_load counts them */
 } names_t;
 
 static void file_name(void *ctx, const char *name, size_t size)
 {
     names_t *n = ctx;
-    (void)size;
+    n->total += size;
     if (n->count < FILES_MAX) {
         snprintf(n->names[n->count++], GW_FILE_SIZE, "%s", name);
     }
@@ -2104,6 +2109,24 @@ static void jb_used(jbuf_t *j, unsigned mask)
     jb_add(j, "]");
 }
 
+/* #443: the certificates of @p f that jb_info() lists */
+static unsigned pem_listed(const gw_pem_info_t *f)
+{
+    return f->count < GW_PEM_CERTS_MAX ? f->count : GW_PEM_CERTS_MAX;
+}
+
+/* #443: the bytes of jb_info() and of the fields after it (used_by, replaced; for a key
+ * agrees_with, up to FILES_MAX names) for the file @p f: each listed certificate with its
+ * subject escaped (2 bytes for each character at most) */
+static size_t info_cap(const gw_pem_info_t *f)
+{
+    size_t n = 300 + (f->kind == GW_PEM_KEY ? FILES_MAX * (GW_FILE_SIZE + 3) : 0);
+    for (unsigned i = 0; i < pem_listed(f); i++) {
+        n += 2 * strlen(f->certs[i].subject) + 64;
+    }
+    return n;
+}
+
 static void jb_info(jbuf_t *j, const gw_pem_info_t *f)
 {
     jb_add(j, "{");
@@ -2112,7 +2135,7 @@ static void jb_info(jbuf_t *j, const gw_pem_info_t *f)
            f->kind == GW_PEM_CERTS ? "certificates" : f->kind == GW_PEM_KEY ? "key" : "other");
     if (f->kind == GW_PEM_CERTS) {
         jb_add(j, ",\"count\":%u,\"certs\":[", f->count);
-        for (unsigned i = 0; i < f->count && i < GW_PEM_CERTS_MAX; i++) {
+        for (unsigned i = 0; i < pem_listed(f); i++) {
             jb_add(j, "%s{", i ? "," : "");
             jb_str(j, "subject", f->certs[i].subject);
             jb_add(j, ",\"not_after\":\"%s\",\"ca\":%s}", f->certs[i].not_after,
@@ -2136,23 +2159,26 @@ static esp_err_t files_get(httpd_req_t *req)
     }
     names_t n = {.names = gw_storage_calloc(FILES_MAX, GW_FILE_SIZE)};
     gw_pem_info_t *info = gw_storage_calloc(FILES_MAX, sizeof(*info));
-    jbuf_t j = {.cap = 384 + FILES_MAX * (300 + GW_PEM_CERTS_MAX * (2 * GW_PEM_SUBJECT_MAX + 64))};
-    j.b = gw_storage_malloc(j.cap);
-    esp_err_t r;
-    if (n.names == NULL || info == NULL || j.b == NULL) {
-        r = send_error(req, "503 Service Unavailable", NULL, "no memory");
-    } else {
-        size_t all = gw_storage_list_files(file_name, &n);
-        gw_filerefs_t refs;
-        bool known = gw_storage_file_refs(&refs);
-        size_t total = 0;
+    jbuf_t j = {.cap = 384};
+    size_t all = 0;
+    if (n.names != NULL && info != NULL) {
+        all = gw_storage_list_files(file_name, &n);
         for (size_t i = 0; i < n.count; i++) {
             char why[96];
             if (!gw_pem_info(n.names[i], &info[i], why, sizeof(why))) {
                 info[i].kind = GW_PEM_OTHER;
             }
-            total += info[i].size;
+            j.cap += info_cap(&info[i]);
         }
+        j.b = gw_storage_malloc(j.cap);   /* #443: for the certificates that the files hold */
+    }
+    esp_err_t r;
+    if (n.names == NULL || info == NULL || j.b == NULL) {
+        r = send_error(req, "503 Service Unavailable", NULL, "no memory");
+    } else {
+        gw_filerefs_t refs;
+        bool known = gw_storage_file_refs(&refs);
+        size_t total = n.total;
         jb_add(&j, "{\"files\":[");
         for (size_t i = 0; i < n.count; i++) {
             jb_add(&j, "%s", i ? "," : "");
@@ -2173,9 +2199,11 @@ static esp_err_t files_get(httpd_req_t *req)
         size_t fs_total = 0, fs_used = 0;
         gw_storage_fs_info(&fs_total, &fs_used);
         jb_add(&j, "],\"count\":%u,\"total_bytes\":%u,\"max_files\":%d,\"max_file_bytes\":%d,"
-               "\"config_known\":%s,\"fs_total_bytes\":%u,\"fs_used_bytes\":%u}\n",
+               "\"max_total_bytes\":%d,\"config_known\":%s,\"fs_total_bytes\":%u,"
+               "\"fs_used_bytes\":%u}\n",
                (unsigned)all, (unsigned)total, GW_PEM_FILES_MAX, GW_PEM_FILE_MAX_BYTES,
-               known ? "true" : "false", (unsigned)fs_total, (unsigned)fs_used);
+               GW_PEM_TOTAL_MAX_BYTES, known ? "true" : "false", (unsigned)fs_total,
+               (unsigned)fs_used);
         r = jb_send(req, "200 OK", &j);
     }
     gw_storage_free(n.names);
@@ -2187,8 +2215,8 @@ static esp_err_t files_get(httpd_req_t *req)
 /* #205 #221: a body that holds a certificate (with its chain) and its private key: the key
  * block goes to @p key, the rest to @p cert (two PSRAM buffers, NUL terminated). False with the
  * reason in @p why when the body has no key block, more than one, or no certificate text. */
-static bool split_pair(const char *body, size_t len, char **cert, size_t *clen, char **key,
-                       size_t *klen, char *why, size_t why_cap)
+static bool split_pair(const char *body, size_t len, size_t cert_max, char **cert, size_t *clen,
+                       char **key, size_t *klen, char *why, size_t why_cap)
 {
     size_t off, kn;
     *cert = *key = NULL;
@@ -2199,7 +2227,7 @@ static bool split_pair(const char *body, size_t len, char **cert, size_t *clen, 
                                            : "the body has more than one PEM private key");
         return false;
     }
-    *cert = gw_storage_malloc(len - kn + 1);
+    *cert = gw_storage_malloc(len - kn + 2);   /* a line end at the end, and the NUL */
     *key = gw_storage_malloc(kn + 1);
     if (*cert == NULL || *key == NULL) {
         gw_storage_free(*cert);
@@ -2214,6 +2242,24 @@ static bool split_pair(const char *body, size_t len, char **cert, size_t *clen, 
     memcpy(*cert, body, off);
     memcpy(*cert + off, body + off + kn, len - off - kn);
     *clen = len - kn;
+    /* #443: the end of the certificate file is the same at each size: without its line ends
+     * (the web UI puts one between a certificate without one and its key, pemJoin, and the text
+     * after the key block also comes here), then one line end if the limit of the caller
+     * (@p cert_max bytes) permits it */
+    while (*clen > 0 && ((*cert)[*clen - 1] == '\n' || (*cert)[*clen - 1] == '\r')) {
+        (*clen)--;
+    }
+    if (*clen == 0) {
+        memset(*key, 0, kn);   /* a private key */
+        gw_storage_free(*cert);
+        gw_storage_free(*key);
+        *cert = *key = NULL;
+        snprintf(why, why_cap, "the body has no certificate: give the certificate and its key");
+        return false;
+    }
+    if (*clen < cert_max) {
+        (*cert)[(*clen)++] = '\n';
+    }
     (*cert)[*clen] = '\0';
     return true;
 }
@@ -2266,7 +2312,9 @@ static esp_err_t files_put(httpd_req_t *req)
     }
     bool pair = query_get(req, "key_name", key_name, sizeof(key_name)) && key_name[0] != '\0';
     bool replace = query_one(req, "replace"), dry_run = query_one(req, "dry_run");
-    size_t max = (pair ? 2 : 1) * GW_PEM_FILE_MAX_BYTES;
+    /* a pair: the two files and the line end that the web UI puts between them (pemJoin,
+     * split_pair) */
+    size_t max = pair ? 2 * GW_PEM_FILE_MAX_BYTES + 1 : GW_PEM_FILE_MAX_BYTES;
     if (req->content_len > max) {
         char msg[80];
         snprintf(msg, sizeof(msg), "body of %u bytes not accepted (maximum %u)",
@@ -2289,11 +2337,14 @@ static esp_err_t files_put(httpd_req_t *req)
         snprintf(why, sizeof(why), "no memory");
         e = ESP_ERR_NO_MEM;
     } else if (pair) {
-        if (!split_pair(body, len, &cert, &clen, &key, &klen, why, sizeof(why))) {
+        if (!split_pair(body, len, GW_PEM_FILE_MAX_BYTES, &cert, &clen, &key, &klen, why,
+                        sizeof(why))) {
             e = strcmp(why, "no memory") == 0 ? ESP_ERR_NO_MEM : ESP_ERR_INVALID_ARG;
         } else {
-            f[0] = (gw_pem_load_t){.name = name, .pem = cert, .len = clen};
-            f[1] = (gw_pem_load_t){.name = key_name, .pem = key, .len = klen};
+            /* the fields one by one: a compound literal of gw_pem_load_t (about 7 KB with
+             * GW_PEM_CERTS_MAX) can be a copy on the stack of httpd (#443) */
+            f[0].name = name, f[0].pem = cert, f[0].len = clen;
+            f[1].name = key_name, f[1].pem = key, f[1].len = klen;
             n = 2;
         }
     } else {
@@ -2304,14 +2355,15 @@ static esp_err_t files_put(httpd_req_t *req)
                      "as a pair (key_name=...)", name);
             e = ESP_ERR_INVALID_ARG;
         }
-        f[0] = (gw_pem_load_t){.name = name, .pem = body, .len = len};
+        f[0].name = name, f[0].pem = body, f[0].len = len;
     }
     if (e == ESP_OK) {
         e = gw_pem_load(f, n, replace, dry_run, path, sizeof(path), why, sizeof(why));
     }
     esp_err_t r;
     if (e == ESP_OK) {
-        jbuf_t j = {.cap = 384 + 2 * (300 + GW_PEM_CERTS_MAX * (2 * GW_PEM_SUBJECT_MAX + 64))};
+        /* f[0] two times: in "files" and in "file" */
+        jbuf_t j = {.cap = 384 + 2 * info_cap(&f[0].info) + (n > 1 ? info_cap(&f[1].info) : 0)};
         j.b = gw_storage_malloc(j.cap);
         if (j.b == NULL) {
             r = send_json(req, dry_run ? "200 OK" : "201 Created", "{\"ok\":true}\n");
@@ -2496,7 +2548,8 @@ static esp_err_t web_cert_put(httpd_req_t *req)
     if (c == NULL) {
         snprintf(why, sizeof(why), "no memory");
         e = ESP_ERR_NO_MEM;
-    } else if (!split_pair(body, len, &cert, &clen, &key, &klen, why, sizeof(why))) {
+    } else if (!split_pair(body, len, GW_WEBCERT_PEM_MAX - 1, &cert, &clen, &key, &klen, why,
+                           sizeof(why))) {
         e = strcmp(why, "no memory") == 0 ? ESP_ERR_NO_MEM : ESP_ERR_INVALID_ARG;
     } else {
         e = gw_webcert_put(cert, clen, key, klen, !dry_run, c, why, sizeof(why));

@@ -201,6 +201,89 @@ static void test_san_host(void)
     TEST_ASSERT_FALSE(gw_san_has_host("DNS:gw01", ""));
 }
 
+/* #443: a PEM file of 32 KiB (a post-quantum chain), and the total of the PEM files */
+static void test_pem_limits(void)
+{
+    char why[200];
+    TEST_ASSERT_EQUAL_INT(32768, GW_PEM_FILE_MAX_BYTES);
+    /* a file at the limit, and a file above it */
+    TEST_ASSERT_TRUE(gw_pem_file_size_ok("ca.pem", GW_PEM_FILE_MAX_BYTES, why, sizeof(why)));
+    TEST_ASSERT_TRUE(gw_pem_file_size_ok("ca.pem", 1, why, sizeof(why)));
+    TEST_ASSERT_FALSE(gw_pem_file_size_ok("ca.pem", GW_PEM_FILE_MAX_BYTES + 1, why, sizeof(why)));
+    TEST_ASSERT_EQUAL_STRING("ca.pem: 32769 bytes (1 to 32768)", why);
+    TEST_ASSERT_FALSE(gw_pem_file_size_ok("ca.pem", 0, why, sizeof(why)));
+    /* the number of files: 16 at most */
+    TEST_ASSERT_TRUE(gw_pem_store_ok(15, 1, 1000, why, sizeof(why)));
+    TEST_ASSERT_TRUE(gw_pem_store_ok(16, 0, 1000, why, sizeof(why)));   /* a replace */
+    TEST_ASSERT_FALSE(gw_pem_store_ok(16, 1, 1000, why, sizeof(why)));
+    TEST_ASSERT_EQUAL_STRING("the gateway holds 16 PEM files and the maximum is 16: remove a file "
+                             "first", why);
+    TEST_ASSERT_FALSE(gw_pem_store_ok(15, 2, 1000, why, sizeof(why)));   /* a pair */
+    TEST_ASSERT_EQUAL_STRING("the gateway holds 15 PEM files, the load adds 2, and the maximum is "
+                             "16: remove a file first", why);
+    /* the total: 12 files at the limit fit; a byte more does not */
+    TEST_ASSERT_EQUAL_INT(393216, GW_PEM_TOTAL_MAX_BYTES);
+    TEST_ASSERT_TRUE(gw_pem_store_ok(11, 1, GW_PEM_TOTAL_MAX_BYTES, why, sizeof(why)));
+    TEST_ASSERT_FALSE(gw_pem_store_ok(12, 0, GW_PEM_TOTAL_MAX_BYTES + 1, why, sizeof(why)));
+    TEST_ASSERT_EQUAL_STRING("after the load, the PEM files have 393217 bytes and the maximum for "
+                             "all files together is 393216: remove a file first", why);
+    /* the count comes first */
+    TEST_ASSERT_FALSE(gw_pem_store_ok(16, 1, GW_PEM_TOTAL_MAX_BYTES + 1, why, sizeof(why)));
+    TEST_ASSERT_NOT_NULL(strstr(why, "PEM files and the maximum is 16"));
+}
+
+/* #443: a load against the files of the partition: new names, replaces, the total */
+static void test_pemload_space(void)
+{
+    char why[200];
+    bool ex[2];
+    const size_t M = GW_PEM_FILE_MAX_BYTES;
+    /* 12 files of M bytes: the partition is at the total */
+    gw_pemsize_t st[12];
+    for (unsigned i = 0; i < 12; i++) {
+        snprintf(st[i].name, sizeof(st[i].name), "f%u.pem", i);
+        st[i].size = M;
+    }
+    const size_t total = 12 * M;
+    /* a replace that keeps the size, or makes the file smaller: accepted */
+    gw_pemsize_t ld[2] = {{"f3.pem", M}, {"", 0}};
+    TEST_ASSERT_TRUE(gw_pemload_space(st, 12, 12, total, ld, 1, ex, why, sizeof(why)));
+    TEST_ASSERT_TRUE(ex[0]);
+    ld[0].size = 100;
+    TEST_ASSERT_TRUE(gw_pemload_space(st, 12, 12, total, ld, 1, ex, why, sizeof(why)));
+    /* a new file: above the total */
+    ld[0] = (gw_pemsize_t){"new.pem", 100};
+    TEST_ASSERT_FALSE(gw_pemload_space(st, 12, 12, total, ld, 1, ex, why, sizeof(why)));
+    TEST_ASSERT_FALSE(ex[0]);
+    TEST_ASSERT_NOT_NULL(strstr(why, "393316 bytes"));
+    /* a replace that makes a file larger, when another file is smaller: accepted to the total */
+    st[0].size = 1000;
+    ld[0] = (gw_pemsize_t){"f1.pem", M};
+    TEST_ASSERT_TRUE(gw_pemload_space(st, 12, 12, total - M + 1000, ld, 1, ex, why,
+                                      sizeof(why)));
+    ld[0] = (gw_pemsize_t){"f0.pem", M};
+    TEST_ASSERT_TRUE(gw_pemload_space(st, 12, 12, total - M + 1000, ld, 1, ex, why,
+                                      sizeof(why)));
+    TEST_ASSERT_TRUE(ex[0]);
+    /* a pair: a replaced certificate and a new key, exactly to the total, then one byte above */
+    st[0].size = M - 99;
+    gw_pemsize_t pair[2] = {{"f0.pem", M - 198}, {"f0.key", 198}};
+    TEST_ASSERT_TRUE(gw_pemload_space(st, 12, 12, total - 99, pair, 2, ex, why, sizeof(why)));
+    TEST_ASSERT_TRUE(ex[0] && !ex[1]);
+    pair[1].size = 199;
+    TEST_ASSERT_FALSE(gw_pemload_space(st, 12, 12, total - 99, pair, 2, ex, why, sizeof(why)));
+    TEST_ASSERT_NOT_NULL(strstr(why, "393217 bytes"));
+    /* the same name two times counts once */
+    gw_pemsize_t two[2] = {{"f0.pem", M - 99}, {"f0.pem", M - 99}};
+    TEST_ASSERT_TRUE(gw_pemload_space(st, 12, 12, total - 99, two, 2, ex, why, sizeof(why)));
+    TEST_ASSERT_TRUE(ex[0] && ex[1]);
+    gw_pemsize_t dup[2] = {{"a.pem", 10}, {"a.pem", 10}};
+    TEST_ASSERT_TRUE(gw_pemload_space(st, 0, 15, 1000, dup, 2, ex, why, sizeof(why)));
+    /* the number of files: a new name at 16 files */
+    TEST_ASSERT_FALSE(gw_pemload_space(st, 0, 16, 1000, dup, 1, ex, why, sizeof(why)));
+    TEST_ASSERT_NOT_NULL(strstr(why, "holds 16 PEM files"));
+}
+
 /* #205: the NVS space of the certificate that waits for the restart */
 static void test_nvs_need(void)
 {
@@ -241,5 +324,7 @@ int main(void)
     RUN_TEST(test_plan_refused_requests);
     RUN_TEST(test_san_host);
     RUN_TEST(test_nvs_need);
+    RUN_TEST(test_pem_limits);
+    RUN_TEST(test_pemload_space);
     return UNITY_END();
 }

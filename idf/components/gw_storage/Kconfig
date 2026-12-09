@@ -15,7 +15,7 @@ menu "Gateway: storage"
 
     config GW_CONFIG_MAX_BYTES
         int "Largest accepted /cfg/config.json (bytes)"
-        range 4096 1048576
+        range 69632 131072
         default 131072
         help
             The spec maximum (16 devices, 256 tags with every field) is about 46 KB of
@@ -23,6 +23,13 @@ menu "Gateway: storage"
             document tree (about 200 KB for 256 tags) are allocated at boot, in PSRAM,
             and freed before the gateway starts. A larger file is
             rejected: the gateway then stays stopped with the configuration error state.
+            The maximum of the range comes from the LittleFS partition of 1 MiB (#443):
+            four documents of this size (config.json, its temporary file,
+            config.prev.json and config.next.json), the PEM files
+            (GW_PEM_TOTAL_MAX_BYTES) and a margin for the metadata must fit.
+            gw_storage.c examines this at compile time.
+            The minimum of the range: the body of PUT /api/files with a certificate
+            and its key (2 x 32768 bytes and a line end) must fit (gw_web.c examines it).
 
     choice GW_SF_SPILL
         prompt "Store & forward spill (SPB-14, sparkplug.store_forward.sd)"
