@@ -107,7 +107,7 @@ A save or a dry run of `PUT /api/config` examines the files that the document na
 |---|---|
 | `GET /api/web/certificate` | The certificate that the web server uses, and the certificate that waits for the restart. Never a key. Refer to [`GET /api/web/certificate`](#get-apiwebcertificate) |
 | `PUT /api/web/certificate` | Loads the certificate of the plant and its key. It waits for the restart. `?dry_run=1` only examines. Refer to [`PUT /api/web/certificate`](#put-apiwebcertificate) |
-| `POST /api/web/certificate/new` | Makes a new key and a self-signed certificate for the hostname. It waits for the restart. `201` with the certificate, as in `PUT` |
+| `POST /api/web/certificate/new` | Makes a new key and a self-signed certificate for the hostname. It waits for the restart. `201` with the certificate, as in `PUT`. `500` when the gateway cannot make the key or the certificate. `503` when there is no memory. `507` when the gateway cannot store them in NVS, as in `PUT` |
 | `DELETE /api/web/certificate/pending` | Discards the certificate that waits for the restart. `200 {"ok":true,"discarded":true}`. `404` when no certificate waits |
 
 The web server uses a new certificate only after a restart. Until then, it uses the certificate of this boot. A second load, or a new certificate, replaces the certificate that waits.

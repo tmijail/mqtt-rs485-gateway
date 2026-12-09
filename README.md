@@ -4,17 +4,18 @@
 
 [![CI](https://github.com/tmijail/mqtt-rs485-gateway/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tmijail/mqtt-rs485-gateway/actions/workflows/ci.yml)
 ![Status: experimental](https://img.shields.io/badge/status-experimental-red)
-![Hardware: not tested](https://img.shields.io/badge/hardware-not%20tested-red)
+![Hardware: bench measurements only](https://img.shields.io/badge/hardware-bench%20measurements%20only-red)
 ![ESP-IDF v6.1](https://img.shields.io/badge/ESP--IDF-v6.1-blue)
 ![Sparkplug B 3.0.0](https://img.shields.io/badge/Sparkplug%20B-3.0.0-blue)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
 > [!WARNING]
-> **Do not use this firmware in a plant. It is experimental, and it has never run on the board.**
+> **Do not use this firmware in a plant. It is experimental, and no test plan ran on the board.**
 >
 > - No version is released. The project is before v1.0, and the formats of the stored data can change without a migration.
-> - The firmware ran only in host tests and in QEMU (an emulated ESP32-S3), against a test broker and a simulated Modbus device.
-> - The Ethernet chip (W5500), the RS485 hardware mode, the I/O expander of the outputs, the digital inputs, the status LED, the Wi-Fi, the microSD card and the real PSRAM are compile-only. Nobody has tested them (#1, #18).
+> - The tests of the firmware are host tests and tests in QEMU (an emulated ESP32-S3), against a test broker and a simulated Modbus device.
+> - On one board, the firmware ran only for measurements of the network and of TLS (December 2026, #413). These used the Wi-Fi and the PSRAM.
+> - Nobody has tested the Ethernet chip (W5500), the RS485 hardware mode, the I/O expander of the outputs, the digital inputs, the status LED and the microSD card on a board (#1, #18).
 > - Some board data comes from the vendor documentation and is not verified ([Board data to verify](docs/reference/board-data-to-verify.md)).
 >
 > For the status of each requirement, refer to [Requirements status](docs/reference/requirements-status.md) and [Known limitations](docs/reference/known-limitations.md).
@@ -120,7 +121,7 @@ The isolated CAN port of the board is out of scope. For the pins and the data th
 ## Quick start
 
 > [!CAUTION]
-> Use a board on the bench only, not in a plant. The firmware has never run on the board (see the warning at the top).
+> Use a board on the bench only, not in a plant. No test plan ran on the board (see the warning at the top).
 
 1. Install ESP-IDF v6.1 for the `esp32s3` target. Refer to [Build the firmware](docs/how-to/build-the-firmware.md).
 2. Build and flash the firmware, and open the console:
