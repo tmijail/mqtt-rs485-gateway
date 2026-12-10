@@ -8708,7 +8708,8 @@ def run_config_failsafe(args, work, slave):
                   f"GET {st2} (path {path!r}); PUT {st3} {b3.decode().strip()}; NBIRTH GW03: {bool(nb)}")
         if name == "unmountable":
             # issue #468: the way out from the shell. 'config load' formats the LittleFS that does
-            # not mount before the save, on the stack of the shell task
+            # not mount before the save, on the stack of the shell task. The console answered
+            # 'status' above, so it takes the command
             asked = time.monotonic()
             gw.console("config load")
             gw.wait_log(r"^paste the JSON document", 10, asked)
@@ -11820,12 +11821,14 @@ def check_reset_power_cut(args, work):
     gw = Gateway(args, work / "uart0-resetshell.log", flash)
     t0 = time.monotonic()
     gw.start()
-    gw.wait_log(r"main: commissioning: no configuration since the factory reset", 90, t0)
+    comm = gw.wait_log(r"main: commissioning: no configuration since the factory reset", 90, t0)
+    gw.shell("status", [r"^config\s"])   # the console answers before a write command goes to it
     asked = time.monotonic()
     gw.console("factory-reset")
-    gw.wait_log(r"^factory-reset: this erases the configuration", 5, asked)
+    prompt = gw.wait_log(r"^factory-reset: this erases the configuration", 5, asked)
     gw.console("ERASE")
-    check_shell_stack(gw, asked, "after 'factory-reset'", timeout=60)
+    check_shell_stack(gw, asked, f"after 'factory-reset' (commissioning {comm is not None}, prompt "
+                      f"{prompt is not None})", timeout=60)
     gw.kill()
 
 
