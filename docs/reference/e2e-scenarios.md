@@ -8,7 +8,7 @@ The list of the scenarios, their order and their `--only` names are in `SCENARIO
 
 | Scenario | `--only` | Variant | Nodes |
 |---|---|---|---|
-| `failsafe` | `failsafe` | PSRAM | `GW03` |
+| `failsafe` | `failsafe` | PSRAM | `GW03`, `GW52` |
 | `network` | `network` | PSRAM | `GW02` |
 | `web` | `web` | PSRAM | `GW04`, `GW05`, `GW06` |
 | `reset` | `reset` | PSRAM | `GW07`, `GW08`, `GW09`, `GW10`, `GW11` |
@@ -89,7 +89,7 @@ CFG-1, CFG-2, CFG-3, CFG-6, IO-2. The gateway boots with five rejected `config.j
 - The DOs go off before the configuration loads (IO-2).
 - The network starts with DHCP. The web UI and `/api/status` answer with the commissioning password and the reason. `POST /api/modbus/read` and `POST /api/rebirth` answer 409 (#182, #171).
 - The test exports the document, corrects it and saves it through the API. The gateway restarts and publishes NBIRTH.
-- **#468:** with the partition that does not mount, the shell `config load` formats LittleFS, saves the document and restarts. The next boot loads `config.json`. The shell task `console_repl` keeps at least `SHELL_STACK_MIN_B` of its stack free.
+- **#468:** with the partition that does not mount, the shell `config load` formats LittleFS, saves the document (node `GW52`) and restarts. The next boot loads `config.json`. The shell task `console_repl` keeps at least `SHELL_STACK_MIN_B` of its stack free.
 - Without a file, the gateway uses the embedded configuration.
 - **#280:** a blank `storage` partition with a blank NVS, as after a flash with a full erase and no LittleFS image. The boot formats the partition and starts in commissioning mode: not the example configuration, no NBIRTH, no Modbus request. The shell command `access` gives the mode, the login, the state of each interface and the URL. Its commissioning password and its fingerprint are the values of the boot lines. The next boot mounts the partition and stays in commissioning mode, with the same commissioning password.
 
@@ -137,7 +137,7 @@ Nodes `GW07`, `GW08`, `GW09`, `GW10`, `GW11`: the BOOT button, commissioning and
 - **#248 (`GW09`):** an NVS with the hash of a web password and no PMK, made with `nvs_partition_gen.py`. The access point uses the commissioning password, and the log shows the warning. The same password as a new value of `web.password` gives the PMK. This check does not run in the secure variant.
 - **#203, #209:** the factory reset by the shell and the API, and the restart into safe mode on request.
 - **#320:** the answers of `POST /api/ap/stop`, `POST /api/restart`, `POST /api/restart?safe=1` and `POST /api/factory-reset?confirm=1` have the status, the keys and the JSON types of `writes` in `idf/test/web/fixtures/api.json`, as in [web](#web). These writes restart the gateway or erase data, so the scenario `web` does not send them.
-- **#266 (`GW10`):** a power cut during a factory reset, at two points: after the erase of LittleFS, and after the erase of the NVS. The emulator-only command `resetcut <step>` stops the firmware after that step, and the harness ends QEMU. The next boot completes the reset and restarts in commissioning mode. It loads no configuration and publishes no NBIRTH, the old web password gives 401, and the flash has nothing of the old configuration and of the old secrets. The host test `test_freset` examines each cut point. After the cut after the erase of the NVS, the gateway is in commissioning mode, and a full shell `factory-reset` follows. The shell task `console_repl` keeps at least `SHELL_STACK_MIN_B` of its stack free (#468).
+- **#266 (`GW10`):** a power cut during a factory reset, at two points: after the erase of LittleFS, and after the erase of the NVS. The emulator-only command `resetcut <step>` stops the firmware after that step, and the harness ends QEMU. The next boot completes the reset and restarts in commissioning mode. It loads no configuration and publishes no NBIRTH, the old web password gives 401, and the flash has nothing of the old configuration and of the old secrets. The host test `test_freset` examines each cut point. After these checks, one more boot on the flash of the cut after the erase of the NVS runs a full shell `factory-reset` in commissioning mode. The shell task `console_repl` keeps at least `SHELL_STACK_MIN_B` of its stack free (#468).
 - **#280 (`GW11`):** with a web password set, the shell command `access` gives the login with the web password and no commissioning password. `web-password remove` gives an orderly restart: the old password gives 401, the commissioning password of `access` opens the web UI, the PMK is not in the NVS, and the exported configuration is the same. The commissioning password is in no syslog datagram and in no line of the live log. A second `web-password remove` changes nothing and does not restart the gateway.
 - **#74:** a boot with the DO expander absent: the retry gets an answer, and all DOs are off.
 - **#192, #193:** `ap.request_via_ap` is true after `claimsim 600 eth`.

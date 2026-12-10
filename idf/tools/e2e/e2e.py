@@ -8712,7 +8712,10 @@ def run_config_failsafe(args, work, slave):
             asked = time.monotonic()
             gw.console("config load")
             gw.wait_log(r"^paste the JSON document", 10, asked)
-            gw.sock.sendall(good + b"\n")
+            # a node of its own: the next boot can connect before the kill
+            doc = json.loads(good)
+            doc["sparkplug"]["edge_node_id"] = "GW52"
+            gw.sock.sendall(json.dumps(doc, indent=2).encode() + b"\n")
             formatted = gw.wait_log(r"storage: LittleFS 'storage' not mountable .*: formatting it "
                                     r"to save", 30, asked)
             saved = gw.wait_log(r"^config: saved \(\d+ bytes\); restarting", 30, asked)
@@ -11787,14 +11790,6 @@ def check_reset_power_cut(args, work):
         time.sleep(3)
         loaded = gw.find(r"main: configuration from ", t_cut)
         births = [m for m in CAPTURE if m[0] >= t_cut and "/NBIRTH/" in m[1]]
-        if step == 4:
-            # issue #468: a full 'factory-reset' from the shell runs the erase on the stack of the
-            # shell task (the flash stays without the old data: the checks below still apply)
-            asked = time.monotonic()
-            gw.console("factory-reset")
-            gw.wait_log(r"^factory-reset: this erases the configuration", 5, asked)
-            gw.console("ERASE")
-            check_shell_stack(gw, asked, "after 'factory-reset'", timeout=60)
         gw.kill()
         obs.close()
         image = pathlib.Path(flash).read_bytes()
@@ -11820,6 +11815,18 @@ def check_reset_power_cut(args, work):
               f"{(as_json(b_new) or {}).get('mode')!r}; the old password {st_old}; shell "
               f"{all(h_cfg.values())}; configuration loaded: {loaded[:1] or 'none'}; NBIRTHs "
               f"{len(births)}; stale in the flash: {stale or 'none'}")
+    # issue #468: a full 'factory-reset' from the shell erases on the stack of the shell task. A
+    # boot of its own on the last flash (commissioning mode), after the checks of #266 read it
+    gw = Gateway(args, work / "uart0-resetshell.log", flash)
+    t0 = time.monotonic()
+    gw.start()
+    gw.wait_log(r"main: commissioning: no configuration since the factory reset", 90, t0)
+    asked = time.monotonic()
+    gw.console("factory-reset")
+    gw.wait_log(r"^factory-reset: this erases the configuration", 5, asked)
+    gw.console("ERASE")
+    check_shell_stack(gw, asked, "after 'factory-reset'", timeout=60)
+    gw.kill()
 
 
 def check_ap_without_pmk(args, work):

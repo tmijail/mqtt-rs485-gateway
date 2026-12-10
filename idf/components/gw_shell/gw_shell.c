@@ -89,12 +89,14 @@ static size_t s_out_len;
  * the deepest commands (SHELL_STACK_MIN_B). */
 #define SHELL_STACK_BYTES 6144
 
+#if CONFIG_GW_SHELL_WRITE_COMMANDS
 /* #468: for the E2E, after the deepest commands and before their restart (no 'status' after) */
 static void log_stack(const char *after)
 {
     ESP_LOGI(TAG, "console_repl stack free (high-water mark): %u of %u B after %s",
              (unsigned)uxTaskGetStackHighWaterMark(NULL), (unsigned)SHELL_STACK_BYTES, after);
 }
+#endif
 
 #define CONSOLE_LOCK_MS 500   /* a log line never waits longer than this for an answer */
 
